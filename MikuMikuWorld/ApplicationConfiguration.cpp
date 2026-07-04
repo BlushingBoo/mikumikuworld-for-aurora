@@ -119,6 +119,26 @@ namespace MikuMikuWorld
 
 		if (config.contains("input") && config["input"].contains("bindings"))
 		{
+			auto& bindingsJson = config["input"]["bindings"];
+			if (bindingsJson.contains("previous_comment") && bindingsJson["previous_comment"].is_array())
+			{
+				for (auto& val : bindingsJson["previous_comment"])
+				{
+					if (val == "[") {
+						val = "Ctrl+Down";
+					}
+				}
+			}
+			if (bindingsJson.contains("next_comment") && bindingsJson["next_comment"].is_array())
+			{
+				for (auto& val : bindingsJson["next_comment"])
+				{
+					if (val == "]") {
+						val = "Ctrl+Up";
+					}
+				}
+			}
+
 			for (auto &[key, value] : config["input"]["bindings"].items())
 			{
 				for (int i = 0; i < sizeof(bindings) / sizeof(MultiInputBinding *); ++i)
