@@ -540,36 +540,6 @@ namespace MikuMikuWorld
 			return ImGui::IsAnyPressed(binding);
 		};
 
-		if (hoveredNoteID == -1 && scoreContext.selectedNotes.empty() &&
-		    scoreContext.selectedSpeedChanges.empty())
-		{
-			return;
-		}
-
-		Score prev = scoreContext.score;
-		auto edited = false;
-
-		bool resetProps = isTriggered(config.input.resetNoteProps, true);
-		bool makeFlickLeft = isTriggered(config.input.makeFlickLeft, true);
-		bool makeFlickRight = isTriggered(config.input.makeFlickRight, true);
-		bool makeFlickUp = isTriggered(config.input.makeFlickUp, true);
-		bool makeFlickDown = isTriggered(config.input.makeFlickDown, true);
-		bool shortenPerfect = isTriggered(config.input.shortenToPerfectWindow, true);
-		bool shortenGreat = isTriggered(config.input.shortenToGreatWindow, true);
-		bool shortenGood = isTriggered(config.input.shortenToGoodWindow, true);
-		bool makeHidden = isTriggered(config.input.makeHoldNoteHidden, true);
-		bool makeSkip = isTriggered(config.input.makeMidSkipped, true);
-		bool makeSfxAlt2 = isTriggered(config.input.makeSfxAlt2, true);
-		bool makeSfxAlt3 = isTriggered(config.input.makeSfxAlt3, true);
-		bool makeSfxAlt4 = isTriggered(config.input.makeSfxAlt4, true);
-		bool makeSfxMute = isTriggered(config.input.makeSfxMute, true);
-		bool makeConnSfxMute = isTriggered(config.input.makeConnSfxMute, true);
-		bool makeConnSfxAlt2 = isTriggered(config.input.makeConnSfxAlt2, true);
-		bool makeConnSfxAlt3 = isTriggered(config.input.makeConnSfxAlt3, true);
-		bool makeConnSfxAlt4 = isTriggered(config.input.makeConnSfxAlt4, true);
-
-		bool markNote = isTriggered(config.input.markNote, true);
-		bool clearNoteMarker = isTriggered(config.input.clearNoteMarker, true);
 		bool previousComment = isTriggered(config.input.previousComment, false);
 		bool nextComment = isTriggered(config.input.nextComment, false);
 
@@ -602,6 +572,37 @@ namespace MikuMikuWorld
 				offset = yPos + size.y * 0.25f;
 			}
 		}
+
+		if (hoveredNoteID == -1 && scoreContext.selectedNotes.empty() &&
+		    scoreContext.selectedSpeedChanges.empty())
+		{
+			return;
+		}
+
+		Score prev = scoreContext.score;
+		auto edited = false;
+
+		bool resetProps = isTriggered(config.input.resetNoteProps, true);
+		bool makeFlickLeft = isTriggered(config.input.makeFlickLeft, true);
+		bool makeFlickRight = isTriggered(config.input.makeFlickRight, true);
+		bool makeFlickUp = isTriggered(config.input.makeFlickUp, true);
+		bool makeFlickDown = isTriggered(config.input.makeFlickDown, true);
+		bool shortenPerfect = isTriggered(config.input.shortenToPerfectWindow, true);
+		bool shortenGreat = isTriggered(config.input.shortenToGreatWindow, true);
+		bool shortenGood = isTriggered(config.input.shortenToGoodWindow, true);
+		bool makeHidden = isTriggered(config.input.makeHoldNoteHidden, true);
+		bool makeSkip = isTriggered(config.input.makeMidSkipped, true);
+		bool makeSfxAlt2 = isTriggered(config.input.makeSfxAlt2, true);
+		bool makeSfxAlt3 = isTriggered(config.input.makeSfxAlt3, true);
+		bool makeSfxAlt4 = isTriggered(config.input.makeSfxAlt4, true);
+		bool makeSfxMute = isTriggered(config.input.makeSfxMute, true);
+		bool makeConnSfxMute = isTriggered(config.input.makeConnSfxMute, true);
+		bool makeConnSfxAlt2 = isTriggered(config.input.makeConnSfxAlt2, true);
+		bool makeConnSfxAlt3 = isTriggered(config.input.makeConnSfxAlt3, true);
+		bool makeConnSfxAlt4 = isTriggered(config.input.makeConnSfxAlt4, true);
+
+		bool markNote = isTriggered(config.input.markNote, true);
+		bool clearNoteMarker = isTriggered(config.input.clearNoteMarker, true);
 
 		// Speed change reset
 		if (resetProps)
