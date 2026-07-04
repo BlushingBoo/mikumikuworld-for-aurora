@@ -2073,7 +2073,9 @@ namespace MikuMikuWorld
 			holdLane = hoverLane;
 			holdTick = hoverTick;
 
-			if (currentMode == TimelineMode::InsertTap && !playing)
+			if ((currentMode == TimelineMode::InsertTap ||
+			     currentMode == TimelineMode::InsertHoldStart ||
+			     currentMode == TimelineMode::InsertHoldMid) && !playing)
 			{
 				CustomSoundEffect sfx = CustomSoundEffect::Default;
 				bool sfxChanged = false;
@@ -2102,6 +2104,38 @@ namespace MikuMikuWorld
 				    (note.getType() != NoteType::HoldEnd || note.isFlick()))
 				{
 					note.customSoundEffect = sfx;
+				}
+
+				// Connector SFX modifiers
+				if (note.isHoldStart(scoreContext.score.holdNotes))
+				{
+					CustomSoundEffect connSfx = CustomSoundEffect::Default;
+					bool connSfxChanged = false;
+					if (ImGui::IsAnyDown(config.input.makeConnSfxAlt2))
+					{
+						connSfx = CustomSoundEffect::Alt2;
+						connSfxChanged = true;
+					}
+					else if (ImGui::IsAnyDown(config.input.makeConnSfxAlt3))
+					{
+						connSfx = CustomSoundEffect::Alt3;
+						connSfxChanged = true;
+					}
+					else if (ImGui::IsAnyDown(config.input.makeConnSfxAlt4))
+					{
+						connSfx = CustomSoundEffect::Alt4;
+						connSfxChanged = true;
+					}
+					else if (ImGui::IsAnyDown(config.input.makeConnSfxMute))
+					{
+						connSfx = CustomSoundEffect::Mute;
+						connSfxChanged = true;
+					}
+
+					if (connSfxChanged)
+					{
+						note.connectorSfx = connSfx;
+					}
 				}
 
 				NoteType tapType = NoteType::Tap;
@@ -2135,6 +2169,107 @@ namespace MikuMikuWorld
 						note.setStepType(HoldStepType::Normal);
 					}
 					note.setType(tapType);
+				}
+
+				// Hidden / Skip modifiers
+				bool makeHidden = ImGui::IsAnyDown(config.input.makeHoldNoteHidden);
+				bool makeSkip = ImGui::IsAnyDown(config.input.makeMidSkipped);
+
+				if (makeHidden)
+				{
+					if (note.isHold(scoreContext.score.holdNotes))
+					{
+						if (note.isFlick())
+						{
+							note.flick = FlickType::None;
+							note.setType(
+							    note.isHoldStart(scoreContext.score.holdNotes)
+							        ? NoteType::HoldStart
+							    : note.isHoldEnd(scoreContext.score.holdNotes)
+							        ? NoteType::HoldEnd
+							        : NoteType::HoldMid);
+						}
+						note.setHoldType(scoreContext.score.holdNotes, HoldStepType::Hidden);
+						note.setStepType(HoldStepType::Hidden);
+						note.customSoundEffect = CustomSoundEffect::Default;
+						note.earlyWindowShortenType = ShortenToWindowType::None;
+					}
+				}
+
+				if (makeSkip)
+				{
+					if (note.isHold(scoreContext.score.holdNotes) &&
+					    !note.isHoldStart(scoreContext.score.holdNotes) &&
+					    !note.isHoldEnd(scoreContext.score.holdNotes))
+					{
+						note.setHoldType(scoreContext.score.holdNotes, HoldStepType::Skip);
+						note.setStepType(HoldStepType::Skip);
+					}
+				}
+
+				// Shorten window modifiers
+				bool shortenPerfect = ImGui::IsAnyDown(config.input.shortenToPerfectWindow);
+				bool shortenGreat = ImGui::IsAnyDown(config.input.shortenToGreatWindow);
+				bool shortenGood = ImGui::IsAnyDown(config.input.shortenToGoodWindow);
+
+				if (shortenPerfect)
+				{
+					if (note.getStepType() != HoldStepType::Hidden)
+						note.earlyWindowShortenType = ShortenToWindowType::Perfect;
+				}
+				else if (shortenGreat)
+				{
+					if (note.getStepType() != HoldStepType::Hidden)
+						note.earlyWindowShortenType = ShortenToWindowType::Great;
+				}
+				else if (shortenGood)
+				{
+					if (!((note.isHoldMid(scoreContext.score.holdNotes) && !note.isFlick()) ||
+					      (note.isHoldEnd(scoreContext.score.holdNotes) && !note.isFlick())) &&
+					    note.getStepType() != HoldStepType::Hidden)
+					{
+						note.earlyWindowShortenType = ShortenToWindowType::Good;
+					}
+				}
+
+				// Reset modifier
+				if (ImGui::IsAnyDown(config.input.resetNoteProps))
+				{
+					if (note.connectorSfx != CustomSoundEffect::Default)
+						note.connectorSfx = CustomSoundEffect::Default;
+
+					if (note.earlyWindowShortenType != ShortenToWindowType::None)
+						note.earlyWindowShortenType = ShortenToWindowType::None;
+
+					if (note.customSoundEffect != CustomSoundEffect::Default)
+						note.customSoundEffect = CustomSoundEffect::Default;
+
+					if (note.isHold(scoreContext.score.holdNotes))
+					{
+						note.setHoldType(scoreContext.score.holdNotes, HoldStepType::Normal);
+						note.setStepType(HoldStepType::Normal);
+					}
+
+					if (note.isFlick())
+					{
+						if (note.isHold(scoreContext.score.holdNotes))
+						{
+							if (note.isHoldStart(scoreContext.score.holdNotes))
+								note.setType(NoteType::HoldStart);
+							else if (note.isHoldEnd(scoreContext.score.holdNotes))
+								note.setType(NoteType::HoldEnd);
+							else
+							{
+								note.setType(NoteType::HoldMid);
+								note.setHoldType(scoreContext.score.holdNotes, HoldStepType::Normal);
+								note.setStepType(HoldStepType::Normal);
+							}
+						}
+						else
+						{
+							note.setType(NoteType::Tap);
+						}
+					}
 				}
 			}
 		}
