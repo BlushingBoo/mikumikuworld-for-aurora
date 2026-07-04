@@ -596,12 +596,7 @@ namespace MikuMikuWorld
 			for (const auto noteID : concernedNotes)
 			{
 				auto& currentNote = scoreContext.score.notes[noteID];
-				auto& concernedNote = currentNote.getType() == NoteType::HoldStart &&
-				                              currentMode == TimelineMode::InsertHoldStart &&
-				                              lastUserChange == "Insert hold"
-				                          ? scoreContext.score.notes.at(
-				                                scoreContext.score.holdNotes[noteID].hold_end.ID)
-				                          : currentNote;
+				auto& concernedNote = currentNote;
 
 				if (makeFlickLeft)
 				{
