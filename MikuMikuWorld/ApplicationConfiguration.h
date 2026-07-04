@@ -89,8 +89,8 @@ namespace MikuMikuWorld
 		// Note Comments
 		MultiInputBinding markNote = {"mark_note", { ImGuiKey_M }};
 		MultiInputBinding clearNoteMarker = {"clear_note_marker", { ImGuiKey_N }};
-		MultiInputBinding previousComment = {"previous_comment", { ImGuiKey_LeftBracket }};
-		MultiInputBinding nextComment = {"next_comment", { ImGuiKey_RightBracket }};
+		MultiInputBinding previousComment = {"previous_comment", { ImGuiKey_UpArrow, ImGuiMod_Ctrl }};
+		MultiInputBinding nextComment = {"next_comment", { ImGuiKey_DownArrow, ImGuiMod_Ctrl }};
 	};
 
 	constexpr size_t maxRecentFilesEntries = 10;

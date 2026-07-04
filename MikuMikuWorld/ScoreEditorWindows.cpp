@@ -463,7 +463,22 @@ namespace MikuMikuWorld
 			}
 			
 			const char* markerTypes[] = {"None", "Mistake", "Question", "Info"};
-			UI::addReadOnlyProperty(getString("note_marker"), markerTypes[std::clamp(note.marker, 0, 3)]);
+			auto markerChanged = UI::addSelectProperty(getString("note_marker"),
+													   note.marker,
+													   markerTypes,
+													   arrayLength(markerTypes));
+			if (markerChanged)
+			{
+				for (const auto id : context.selectedNotes)
+				{
+					context.score.notes.at(id).marker = note.marker;
+					if (note.marker == 0)
+					{
+						context.score.notes.at(id).comment = "";
+					}
+				}
+				edited = true;
+			}
 			if (note.marker > 0)
 			{
 				UI::propertyLabel(getString("note_comment"));

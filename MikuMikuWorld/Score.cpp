@@ -314,8 +314,8 @@ namespace MikuMikuWorld
 					score.notes[currentNoteIndex].earlyWindowShortenType = jsonIO::tryGetValueFromSonolusDataArray<ShortenToWindowType>(jEntityData, 
 																																		"shortenEarlyWindow", 
 																																		std::make_optional(ShortenToWindowType::None));
-					score.notes[currentNoteIndex].marker = jsonIO::tryGetValueFromSonolusDataArray<int>(jEntityData, "marker", std::make_optional(0));
-					score.notes[currentNoteIndex].comment = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "comment", std::make_optional(std::string("")));
+					score.notes[currentNoteIndex].marker = entity.contains("marker") ? entity["marker"].template get<int>() : 0;
+					score.notes[currentNoteIndex].comment = entity.contains("comment") ? entity["comment"].template get<std::string>() : "";
 					// Try new key "sfx" first; fall back to legacy key "customSoundEffect" for old files
 					{
 						const auto sfxVal = jsonIO::tryGetValueFromSonolusDataArray<int>(jEntityData,
@@ -768,15 +768,7 @@ namespace MikuMikuWorld
 			entityData.push_back({{"name", "shortenEarlyWindow"},
 								  {"value", note.earlyWindowShortenType},
 								 });
-			if (note.marker > 0)
-			{
-				entityData.push_back({{"name", "marker"},
-									  {"value", note.marker},
-									 });
-				entityData.push_back({{"name", "comment"},
-									  {"ref", note.comment},
-									 });
-			}
+
 			if (note.getStepType() != HoldStepType::Hidden)
 			{
 				entityData.push_back({{"name", "sfx"},
@@ -851,11 +843,19 @@ namespace MikuMikuWorld
 				} // Skipped note
 			}
 
-			entities.push_back({{"name", std::to_string(note.ID)},
-								{"archetype", noteArchetype},
-								{"origin", origin},
-								{"data", entityData},
-							   });
+			nlohmann::json jEntity;
+			jEntity["name"] = std::to_string(note.ID);
+			jEntity["archetype"] = noteArchetype;
+			jEntity["origin"] = origin;
+			jEntity["data"] = entityData;
+			
+			if (note.marker > 0)
+			{
+				jEntity["marker"] = note.marker;
+				jEntity["comment"] = note.comment;
+			}
+			
+			entities.push_back(jEntity);
 			entityData.clear();
 		}
 

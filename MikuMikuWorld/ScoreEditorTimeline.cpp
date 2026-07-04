@@ -568,8 +568,8 @@ namespace MikuMikuWorld
 		bool makeConnSfxAlt3 = isTriggered(config.input.makeConnSfxAlt3, true);
 		bool makeConnSfxAlt4 = isTriggered(config.input.makeConnSfxAlt4, true);
 
-		bool markNote = isTriggered(config.input.markNote, false);
-		bool clearNoteMarker = isTriggered(config.input.clearNoteMarker, false);
+		bool markNote = isTriggered(config.input.markNote, true);
+		bool clearNoteMarker = isTriggered(config.input.clearNoteMarker, true);
 		bool previousComment = isTriggered(config.input.previousComment, false);
 		bool nextComment = isTriggered(config.input.nextComment, false);
 
@@ -1326,7 +1326,8 @@ namespace MikuMikuWorld
 
 		if (isHoveringNote)
 		{
-			if (const auto noteIt = context.score.notes.find(hoveredNoteID); noteIt != context.score.notes.end())
+			if (const auto noteIt = context.score.notes.find(hoveredNoteID);
+			    noteIt != context.score.notes.end())
 			{
 				const auto& hoverNote = noteIt->second;
 				if (hoverNote.marker > 0 && !hoverNote.comment.empty())
@@ -1791,7 +1792,8 @@ namespace MikuMikuWorld
 				else if (inputNotes.holdStart.connectorSfx == CustomSoundEffect::Mute)
 					connTint = Color(1.0f, 0.0f, 0.0f, hoverTint.a);
 
-				drawHoldCurve(inputNotes.holdStart, inputNotes.holdEnd, connTint, 0, 0, 1.f, 1.f, -1, inputNotes.holdStart.connectorSfx);
+				drawHoldCurve(inputNotes.holdStart, inputNotes.holdEnd, connTint, 0, 0, 1.f, 1.f,
+				              -1, inputNotes.holdStart.connectorSfx);
 				drawNote(inputNotes.holdStart, hoverTint);
 				drawNote(inputNotes.holdEnd, hoverTint);
 			}
@@ -2700,13 +2702,13 @@ namespace MikuMikuWorld
 
 		if (note.marker > 0)
 		{
-			const char* markerTex = note.marker == 1 ? "timeline_mistake_comment"
+			const char* markerTex = note.marker == 1   ? "timeline_mistake_comment"
 			                        : note.marker == 2 ? "timeline_question_comment"
-			                        : "timeline_info_comment";
+			                                           : "timeline_info_comment";
 
 			scoreRenderer->drawSprite(
-			    { notePosition.x - laneWidth * 1.1f, notePosition.y + laneWidth * 0.4f },
-			    { laneWidth * 0.5f, laneWidth * 0.5f }, markerTex, tint, z + 1);
+			    { notePosition.x - laneWidth * 0.01f, notePosition.y + laneWidth * 0.4f },
+			    { laneWidth * 0.35f, laneWidth * 0.35f }, markerTex, tint, z + 1);
 		}
 
 		// Note with a shorten early window
@@ -2723,10 +2725,8 @@ namespace MikuMikuWorld
 		    scoreContext.isNoteSelected(note))
 		{
 			const auto textureName =
-			    note.earlyWindowShortenType == ShortenToWindowType::Perfect
-			        ? "hitbox_early_perfect"
-			    : note.earlyWindowShortenType == ShortenToWindowType::Great
-			        ? "hitbox_early_great"
+			    note.earlyWindowShortenType == ShortenToWindowType::Perfect ? "hitbox_early_perfect"
+			    : note.earlyWindowShortenType == ShortenToWindowType::Great ? "hitbox_early_great"
 			    : note.earlyWindowShortenType == ShortenToWindowType::Good ||
 			            ((note.isHoldMid(scoreContext.score.holdNotes) ||
 			              note.isHoldEnd(scoreContext.score.holdNotes)) &&
@@ -2754,12 +2754,10 @@ namespace MikuMikuWorld
 				                                   : otherNote.second.lane;
 
 				    const auto thisNoteHoldType = note.getStepType();
-				    const auto thisNoteLane = thisNoteHoldType == HoldStepType::Skip
-				                                  ? note.skip_lane
-				                                  : note.lane;
+				    const auto thisNoteLane =
+				        thisNoteHoldType == HoldStepType::Skip ? note.skip_lane : note.lane;
 
-				    return note.ID && otherNote.first != note.ID &&
-				           otherNoteLane == thisNoteLane &&
+				    return note.ID && otherNote.first != note.ID && otherNoteLane == thisNoteLane &&
 				           otherNote.second.tick == note.tick &&
 				           !otherNote.second.overlapWarnShown &&
 				           otherNoteHoldType != HoldStepType::Hidden;
@@ -2774,9 +2772,8 @@ namespace MikuMikuWorld
 				                                   : otherNote.second.lane;
 
 				    const auto thisNoteHoldType = note.getStepType();
-				    const auto thisNoteLane = thisNoteHoldType == HoldStepType::Skip
-				                                  ? note.skip_lane
-				                                  : note.lane;
+				    const auto thisNoteLane =
+				        thisNoteHoldType == HoldStepType::Skip ? note.skip_lane : note.lane;
 
 				    return otherNote.first != note.ID && otherNoteLane == thisNoteLane &&
 				           otherNote.second.tick == note.tick &&
