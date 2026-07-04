@@ -314,6 +314,8 @@ namespace MikuMikuWorld
 					score.notes[currentNoteIndex].earlyWindowShortenType = jsonIO::tryGetValueFromSonolusDataArray<ShortenToWindowType>(jEntityData, 
 																																		"shortenEarlyWindow", 
 																																		std::make_optional(ShortenToWindowType::None));
+					score.notes[currentNoteIndex].marker = jsonIO::tryGetValueFromSonolusDataArray<int>(jEntityData, "marker", std::make_optional(0));
+					score.notes[currentNoteIndex].comment = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "comment", std::make_optional(std::string("")));
 					// Try new key "sfx" first; fall back to legacy key "customSoundEffect" for old files
 					{
 						const auto sfxVal = jsonIO::tryGetValueFromSonolusDataArray<int>(jEntityData,
@@ -766,6 +768,15 @@ namespace MikuMikuWorld
 			entityData.push_back({{"name", "shortenEarlyWindow"},
 								  {"value", note.earlyWindowShortenType},
 								 });
+			if (note.marker > 0)
+			{
+				entityData.push_back({{"name", "marker"},
+									  {"value", note.marker},
+									 });
+				entityData.push_back({{"name", "comment"},
+									  {"ref", note.comment},
+									 });
+			}
 			if (note.getStepType() != HoldStepType::Hidden)
 			{
 				entityData.push_back({{"name", "sfx"},

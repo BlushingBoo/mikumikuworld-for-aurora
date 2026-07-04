@@ -34,6 +34,8 @@ namespace jsonIO
 		note.sublayer_id = tryGetValue<uint8_t>(data, "sublayer_id", 0);
 		note.customSoundEffect = tryGetValue<mmw::CustomSoundEffect>(data, "customSoundEffect", mmw::CustomSoundEffect::Default);
 		note.connectorSfx = tryGetValue<mmw::CustomSoundEffect>(data, "connectorSfx", mmw::CustomSoundEffect::Default);
+		note.marker = tryGetValue<int>(data, "marker", 0);
+		note.comment = tryGetValue<std::string>(data, "comment", "");
 
 		auto flickString = tryGetValue<std::string>(data, "flick", "none");
 		if (flickString != "none")
@@ -72,6 +74,11 @@ namespace jsonIO
 		data["hold_type"] = note.getStepType();
 		data["customSoundEffect"] = note.customSoundEffect;
 		data["connectorSfx"] = note.connectorSfx;
+		if (note.marker > 0)
+		{
+			data["marker"] = note.marker;
+			data["comment"] = note.comment;
+		}
 
 		if (!note.hasEase())
 		{

@@ -522,7 +522,7 @@ namespace MikuMikuWorld
 		}
 	}
 
-	void ScoreEditorTimeline::handleKeyboardShortcuts() const
+	void ScoreEditorTimeline::handleKeyboardShortcuts()
 	{
 		const bool mouseReleased = ImGui::IsMouseReleased(ImGuiMouseButton_Left);
 
@@ -567,6 +567,41 @@ namespace MikuMikuWorld
 		bool makeConnSfxAlt2 = isTriggered(config.input.makeConnSfxAlt2, true);
 		bool makeConnSfxAlt3 = isTriggered(config.input.makeConnSfxAlt3, true);
 		bool makeConnSfxAlt4 = isTriggered(config.input.makeConnSfxAlt4, true);
+
+		bool markNote = isTriggered(config.input.markNote, false);
+		bool clearNoteMarker = isTriggered(config.input.clearNoteMarker, false);
+		bool previousComment = isTriggered(config.input.previousComment, false);
+		bool nextComment = isTriggered(config.input.nextComment, false);
+
+		if (previousComment || nextComment)
+		{
+			int closestTick = -1;
+			int minDiff = INT_MAX;
+			int targetDiffDir = nextComment ? 1 : -1;
+
+			for (const auto& [id, n] : scoreContext.score.notes)
+			{
+				if (n.marker > 0)
+				{
+					int diff = n.tick - scoreContext.cursorTick;
+					if ((targetDiffDir > 0 && diff > 0) || (targetDiffDir < 0 && diff < 0))
+					{
+						if (std::abs(diff) < minDiff)
+						{
+							minDiff = std::abs(diff);
+							closestTick = n.tick;
+						}
+					}
+				}
+			}
+
+			if (closestTick != -1)
+			{
+				scoreContext.cursorTick = closestTick;
+				float yPos = tickToPosition(closestTick);
+				offset = yPos + size.y * 0.25f;
+			}
+		}
 
 		// Speed change reset
 		if (resetProps)
@@ -835,6 +870,22 @@ namespace MikuMikuWorld
 					else if (makeConnSfxAlt4)
 					{
 						concernedNote.connectorSfx = CustomSoundEffect::Alt4;
+						edited = true;
+					}
+				}
+
+				if (markNote)
+				{
+					concernedNote.marker = (concernedNote.marker % 3) + 1; // 0->1, 1->2, 2->3, 3->1
+					edited = true;
+				}
+
+				if (clearNoteMarker)
+				{
+					if (concernedNote.marker != 0 || !concernedNote.comment.empty())
+					{
+						concernedNote.marker = 0;
+						concernedNote.comment = "";
 						edited = true;
 					}
 				}
@@ -1272,6 +1323,18 @@ namespace MikuMikuWorld
 
 		// This function updates isHoveringNote and the hovered note ID
 		updateNotes(edit);
+
+		if (isHoveringNote)
+		{
+			if (const auto noteIt = context.score.notes.find(hoveredNoteID); noteIt != context.score.notes.end())
+			{
+				const auto& hoverNote = noteIt->second;
+				if (hoverNote.marker > 0 && !hoverNote.comment.empty())
+				{
+					ImGui::SetTooltip("%s", hoverNote.comment.c_str());
+				}
+			}
+		}
 
 		// Delete the note under cursor when right clicking on it
 		if (!playing && !pasting && isHoveringNote &&
@@ -2633,6 +2696,17 @@ namespace MikuMikuWorld
 			scoreRenderer->drawSprite(
 			    { notePosition.x + laneWidth * 0.6f, notePosition.y + laneWidth * 0.4f },
 			    { laneWidth * 0.5f, laneWidth * 0.5f }, sfxTex, tint, z + 1);
+		}
+
+		if (note.marker > 0)
+		{
+			const char* markerTex = note.marker == 1 ? "timeline_mistake_comment"
+			                        : note.marker == 2 ? "timeline_question_comment"
+			                        : "timeline_info_comment";
+
+			scoreRenderer->drawSprite(
+			    { notePosition.x - laneWidth * 0.8f, notePosition.y + laneWidth * 0.4f },
+			    { laneWidth * 0.5f, laneWidth * 0.5f }, markerTex, tint, z + 1);
 		}
 
 		// Note with a shorten early window

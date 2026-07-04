@@ -52,5 +52,5 @@ namespace MikuMikuWorld
 	constexpr const char * const shortenWindowTypes[]{"none", "perfect", "great", "good"};
 	constexpr const char * const noGoodShortenWindowTypes[]{"none", "perfect", "great"};
 
-	constexpr const char * const customSoundEffects[]{"default", "alt_2", "alt_3", "alt_4", "mute"};
+	constexpr const char * const customSoundEffects[]{"Default", "Alternative 2", "Alternative 3", "Alternative 4", "Mute"};
 }

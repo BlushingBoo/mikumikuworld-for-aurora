@@ -461,8 +461,27 @@ namespace MikuMikuWorld
 					edited = true;
 				}
 			}
+			
+			const char* markerTypes[] = {"None", "Mistake", "Question", "Info"};
+			UI::addReadOnlyProperty(getString("note_marker"), markerTypes[std::clamp(note.marker, 0, 3)]);
+			if (note.marker > 0)
+			{
+				UI::propertyLabel(getString("note_comment"));
+				char commentBuffer[2048];
+				strcpy_s(commentBuffer, sizeof(commentBuffer), note.comment.c_str());
+				if (ImGui::InputTextMultiline(UI::labelID("note_comment"), commentBuffer, sizeof(commentBuffer), ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 4)))
+				{
+					for (const auto id : context.selectedNotes)
+					{
+						context.score.notes.at(id).comment = commentBuffer;
+					}
+					edited = true;
+				}
+				ImGui::NextColumn();
+			}
 
 			UI::endPropertyColumns();
+
 
 			if (context.hasHoldInSelection())
 			{

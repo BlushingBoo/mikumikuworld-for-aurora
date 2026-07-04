@@ -85,6 +85,12 @@ namespace MikuMikuWorld
 		MultiInputBinding speedChangeBigDecrease = {"speed_change_bd", { ImGuiKey_S }};
 		MultiInputBinding speedChangeSmallIncrease = {"speed_change_si", { ImGuiKey_D }};
 		MultiInputBinding speedChangeSmallDecrease = {"speed_change_sd", { ImGuiKey_A }};
+
+		// Note Comments
+		MultiInputBinding markNote = {"mark_note", { ImGuiKey_M }};
+		MultiInputBinding clearNoteMarker = {"clear_note_marker", { ImGuiKey_N }};
+		MultiInputBinding previousComment = {"previous_comment", { ImGuiKey_LeftBracket }};
+		MultiInputBinding nextComment = {"next_comment", { ImGuiKey_RightBracket }};
 	};
 
 	constexpr size_t maxRecentFilesEntries = 10;
@@ -255,6 +261,12 @@ namespace MikuMikuWorld
 		&config.input.speedChangeBigDecrease,
 		&config.input.speedChangeSmallIncrease,
 		&config.input.speedChangeSmallDecrease,
+
+		// Note Comments
+		&config.input.markNote,
+		&config.input.clearNoteMarker,
+		&config.input.previousComment,
+		&config.input.nextComment,
 	};
 
 	static_assert(sizeof(InputConfiguration) / sizeof(MultiInputBinding) ==

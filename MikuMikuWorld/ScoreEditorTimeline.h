@@ -321,7 +321,7 @@ namespace MikuMikuWorld
 
 		/// @brief Perform respective actions when pressing keyboard shortcuts.
 		/// @brief The actions are performed on the selected notes.
-		void handleKeyboardShortcuts() const;
+		void handleKeyboardShortcuts();
 
 		/// @brief Select all notes and speed changes in a group when:
 		/// @brief - clicking on a grouped note

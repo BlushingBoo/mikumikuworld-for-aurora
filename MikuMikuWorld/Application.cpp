@@ -352,6 +352,10 @@ namespace MikuMikuWorld
 		ResourceManager::loadTexture(timelineTexturesDir + "SFX_Alt4.png");
 		ResourceManager::loadTexture(timelineTexturesDir + "SFX_Mute.png");
 
+		ResourceManager::loadTexture(timelineTexturesDir + "timeline_info_comment.png");
+		ResourceManager::loadTexture(timelineTexturesDir + "timeline_mistake_comment.png");
+		ResourceManager::loadTexture(timelineTexturesDir + "timeline_question_comment.png");
+
 		ResourceManager::loadTexture(toolbarTexturesDir + "toolbar_select.png");
 		ResourceManager::loadTexture(toolbarTexturesDir + "toolbar_tap.png");
 		ResourceManager::loadTexture(toolbarTexturesDir + "toolbar_hold_start.png");

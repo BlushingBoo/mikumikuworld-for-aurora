@@ -166,6 +166,9 @@ namespace MikuMikuWorld
 		CustomSoundEffect customSoundEffect{CustomSoundEffect::Default};
 		CustomSoundEffect connectorSfx{CustomSoundEffect::Default}; // Used for Hold starts
 
+		int marker{0};
+		std::string comment{""};
+
 		bool hasLine{true};
 		/// @brief Whether the note overlap warn glow is drawn for this note or not.
 		bool overlapWarnShown{};
