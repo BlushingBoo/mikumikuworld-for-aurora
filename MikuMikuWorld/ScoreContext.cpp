@@ -1,0 +1,1450 @@
+#include <unordered_map>
+#include <vector>
+
+#include "File.h"
+#include "IO.h"
+#include "JsonIO.h"
+#include "ScoreContext.h"
+#include "UI.h"
+#include "Utilities.h"
+
+using json = nlohmann::json;
+using namespace IO;
+
+namespace MikuMikuWorld
+{
+	static constexpr const auto CLIPBOARD_SIGNATURE = "MikuMikuWorld for Aurora clipboard\n";
+
+	EditorScoreData::EditorScoreData(const ScoreMetadata &metadata, const std::string &filename)
+		: musicFilename{metadata.musicFile}
+		, musicOffset{metadata.musicOffset}
+		, life{metadata.life}
+	{
+		this->filename = filename;
+	}
+
+	void ScoreContext::updateSublayerIDs()
+	{
+		if ((cutSelected && isCutSelectionAlreadyPasted) ||
+			(!cutSelected && copyOrCutSelected))
+		{
+			// Helper variable necessary because we can't update the vector in place
+			decltype(score.sublayers) newSublayers;
+			for (const auto sublayer_id : std::as_const(score.sublayers))
+			{
+				// If any of the pasted notes is grouped, update its sublayer
+				if (std::ranges::any_of(pasteData.notes, [sublayer_id](const auto &pastedNote)
+				{
+					return pastedNote.second.sublayer_id == sublayer_id;
+				}))
+				{
+					newSublayers.push_back(score.nextSublayerID);
+					for (const auto &pastedNote : pasteData.notes)
+					{
+						if (pastedNote.second.sublayer_id == sublayer_id)
+						{
+							score.notes[pastedNote.second.ID].sublayer_id = score.nextSublayerID;
+						}
+					}
+					for (const auto &pastedSpeedChange : pasteData.speedChanges)
+					{
+						if (pastedSpeedChange.second.sublayer_id == sublayer_id)
+						{
+							score.speedChanges[pastedSpeedChange.second.ID].sublayer_id = score.nextSublayerID;
+						}
+					}
+					score.nextSublayerID++;
+				}
+			}
+			score.sublayers.insert(score.sublayers.end(),
+								   make_move_iterator(newSublayers.begin()),
+								   make_move_iterator(newSublayers.end()));
+		}
+	}
+
+	ScoreContext::ScoreContext()
+		: noteIDToTickProjection([this](const auto i)
+	{
+		return score.notes.at(i).tick;
+	})
+		, noteIDToNoteProjection([this](const auto i)
+	{
+		return score.notes.at(i);
+	})
+		, speedChangeIDToSpeedChangeProjection([this](const auto i)
+	{
+		return score.speedChanges.at(i);
+	})
+	{
+	}
+
+	void ScoreContext::setLayer(int layer)
+	{
+		if (selectedNotes.empty())
+		{
+			return;
+		}
+
+		bool edit = false;
+		Score prev = score;
+		for (int id : selectedNotes)
+		{
+			Note &note = score.notes.at(id);
+
+			if (note.layer_id == layer)
+			{
+				continue;
+			}
+			note.layer_id = layer;
+			edit = true;
+		}
+
+		if (edit)
+		{
+			pushHistory("Change layer", prev, score);
+		}
+	}
+
+	void ScoreContext::deleteSelection(const std::unordered_set<int> noteList, const std::unordered_set<int> highSpeedChangeList)
+	{
+		if (noteList.empty() && highSpeedChangeList.empty())
+		{
+			return;
+		}
+
+		auto edited = false;
+		const auto prev = score;
+		for (const auto &id : noteList)
+		{
+			const auto notePos = score.notes.find(id);
+			if (notePos == score.notes.end())
+			{
+				continue;
+			}
+
+			Note &note = notePos->second;
+			HoldNote holdNote;
+			if (score.holdNotes.find(note.parentID) != score.holdNotes.end())
+			{
+				holdNote = score.holdNotes.at(note.parentID);
+			}
+
+			if (!note.isHoldStart(score.holdNotes) &&
+				!note.isHoldEnd(score.holdNotes))
+			{
+				if (note.parentID != -1)
+				{
+					// Find hold step and remove it from the steps data container
+					if (score.holdNotes.find(note.parentID) != score.holdNotes.end())
+					{
+						auto &steps = score.holdNotes.at(note.parentID).steps;
+						const auto it = std::ranges::find_if(steps, [&id](const HoldStep &s)
+						{
+							return s.ID == id;
+						});
+
+						if (it != steps.end())
+						{
+							steps.erase(it);
+						}
+					}
+				}
+				score.notes.erase(id);
+				selectedNotes.erase(id);
+			}
+			else if (note.isHoldStart(score.holdNotes))
+			{
+				// Delete a hold note entirely
+				const HoldNote &hold = score.holdNotes.at(note.ID);
+				score.notes.erase(hold.hold_start.ID);
+				selectedNotes.erase(hold.hold_start.ID);
+				score.notes.erase(hold.hold_end.ID);
+				selectedNotes.erase(hold.hold_end.ID);
+
+				for (const auto &step : hold.steps)
+				{
+					score.notes.erase(step.ID);
+					selectedNotes.erase(step.ID);
+				}
+
+				score.holdNotes.erase(hold.hold_start.ID);
+			}
+			else
+			{
+				// Delete a hold end (proper or flick)
+				HoldNote &hold = score.holdNotes.at(note.parentID);
+				score.notes.erase(hold.hold_end.ID);
+				selectedNotes.erase(hold.hold_end.ID);
+
+				if (hold.steps.empty())
+				{
+					// Delete the whole hold note if there are no hold mids
+					score.notes.erase(hold.hold_start.ID);
+					selectedNotes.erase(hold.hold_start.ID);
+					score.holdNotes.erase(hold.hold_start.ID);
+				}
+				else
+				{
+					// Convert the last hold mid into a hold end if there are hold mids
+					const auto lastHoldStep = hold.steps.back();
+
+					// Promote the last hold step to hold end
+					hold.hold_end.ID = lastHoldStep.ID;
+
+					// Remove it from the list of hold steps
+					hold.steps.pop_back();
+
+					// Change its type if it's not a flick
+					auto &lastHoldStepNote = score.notes.at(lastHoldStep.ID);
+					if (lastHoldStepNote.getType() == NoteType::HoldMid)
+					{
+						lastHoldStepNote.setType(NoteType::HoldEnd);
+					}
+				}
+			}
+
+			edited = true;
+		}
+
+		for (const auto &id : highSpeedChangeList)
+		{
+			if (!score.speedChanges[id].tick)
+			{
+				// Do not allow cutting the default high-speed change
+				continue;
+			}
+
+			score.speedChanges.erase(id);
+			selectedSpeedChanges.erase(id);
+
+			edited = true;
+		}
+
+		if (edited)
+		{
+			pushHistory("Delete notes/high speed changes", prev, score);
+		}
+	}
+
+	void ScoreContext::flipSelection()
+	{
+		if (selectedNotes.empty())
+		{
+			return;
+		}
+
+		const auto [leftMostNoteID, rightMostNoteID] = std::ranges::minmax_element(std::begin(selectedNotes), std::end(selectedNotes), [this](const auto &noteID1, const auto &noteID2)
+		{
+			return score.notes.at(noteID1).lane < score.notes.at(noteID2).lane;
+		});
+		const auto refLane = score.notes.at(*leftMostNoteID).lane + score.notes.at(*rightMostNoteID).lane;
+
+		Score prev = score;
+		for (const auto id : selectedNotes)
+		{
+			Note &note = score.notes.at(id);
+			note.lane = refLane - note.lane - note.width + 1;
+			note.flip();
+		}
+
+		pushHistory("Flip notes", prev, score);
+	}
+
+	void ScoreContext::mirrorSelection()
+	{
+		if (selectedNotes.empty())
+		{
+			return;
+		}
+
+		Score prev = score;
+		for (const auto id : selectedNotes)
+		{
+			Note &note = score.notes.at(id);
+			note.lane = MAX_LANE - note.lane - note.width + 1;
+			note.flip();
+		}
+
+		pushHistory("Mirror notes", prev, score);
+	}
+
+	void ScoreContext::clampSelection()
+	{
+		if (selectedNotes.empty())
+		{
+			return;
+		}
+
+		const auto [leftMostNoteID, rightMostNoteID] = std::minmax_element(std::begin(selectedNotes), std::end(selectedNotes), [this](const auto &noteID1, const auto &noteID2)
+		{
+			return score.notes.at(noteID1).lane < score.notes.at(noteID2).lane;
+		});
+		const auto middleLane = (score.notes.at(*leftMostNoteID).lane + score.notes.at(*rightMostNoteID).lane) / 2;
+
+		Score prev = score;
+		for (const auto id : selectedNotes)
+		{
+			Note &note = score.notes.at(id);
+			if (note.lane < middleLane)
+			{
+				note.lane = std::clamp(note.lane + NOTE_TANDEM_MOVE_STEP, (float)MIN_LANE, (float)MAX_LANE);
+			}
+			else if (note.lane > middleLane)
+			{
+				note.lane = std::clamp(note.lane - NOTE_TANDEM_MOVE_STEP, (float)MIN_LANE, (float)MAX_LANE);
+			}
+		}
+
+		pushHistory("Clamp notes", prev, score);
+	}
+
+	void ScoreContext::spreadSelection()
+	{
+		if (selectedNotes.empty())
+		{
+			return;
+		}
+
+		const auto [leftMostNoteID, rightMostNoteID] = std::minmax_element(std::begin(selectedNotes), std::end(selectedNotes), [this](const auto &noteID1, const auto &noteID2)
+		{
+			return score.notes.at(noteID1).lane < score.notes.at(noteID2).lane;
+		});
+		const auto middleLane = (score.notes.at(*leftMostNoteID).lane + score.notes.at(*rightMostNoteID).lane) / 2;
+
+		Score prev = score;
+		for (const auto id : selectedNotes)
+		{
+			Note &note = score.notes.at(id);
+			if (note.lane < middleLane)
+			{
+				note.lane = std::clamp(note.lane - NOTE_TANDEM_MOVE_STEP, (float)MIN_LANE, (float)MAX_LANE);
+			}
+			else if (note.lane > middleLane)
+			{
+				note.lane = std::clamp(note.lane + NOTE_TANDEM_MOVE_STEP, (float)MIN_LANE, (float)MAX_LANE);
+			}
+		}
+
+		pushHistory("Spread notes", prev, score);
+	}
+
+	void ScoreContext::alignSelection()
+	{
+		const auto [lowestSelectedNoteID, highestSelectedNoteID] = std::ranges::minmax(selectedNotes, {}, [this](const auto i)
+		{
+			return score.notes.at(i).tick;
+		});
+
+		const auto lowestSelectedNoteLane = score.notes.at(lowestSelectedNoteID).lane;
+		const auto highestSelectedNoteLane = score.notes.at(highestSelectedNoteID).lane;
+		const auto lowestSelectedNoteTick = score.notes.at(lowestSelectedNoteID).tick;
+		const auto highestSelectedNoteTick = score.notes.at(highestSelectedNoteID).tick;
+
+		// The denominator is always positive. The numerator's sign will be dictated by who's more to the left: the lowest note or the highest note.
+		const auto horizontalLinearInterpolationFactor = (highestSelectedNoteLane - lowestSelectedNoteLane) / (highestSelectedNoteTick - lowestSelectedNoteTick);
+
+		Score prev = score;
+		for (const auto selectedNoteID : selectedNotes)
+		{
+			if (selectedNoteID == lowestSelectedNoteID ||
+				selectedNoteID == highestSelectedNoteID)
+			{
+				continue;
+			}
+
+			const auto currentSelectedNoteTick = score.notes.at(selectedNoteID).tick;
+			score.notes[selectedNoteID].lane = std::lerp(lowestSelectedNoteLane, currentSelectedNoteTick - lowestSelectedNoteTick, horizontalLinearInterpolationFactor);
+		}
+
+		pushHistory("Align notes", prev, score);
+	}
+
+	void ScoreContext::groupSelection()
+	{
+		Score prev = score;
+
+		for (const auto selectedNoteID : selectedNotes)
+		{
+			score.notes[selectedNoteID].sublayer_id = Score::nextSublayerID;
+		}
+
+		for (const auto selectedSpeedChangeID : selectedSpeedChanges)
+		{
+			score.speedChanges[selectedSpeedChangeID].sublayer_id = Score::nextSublayerID;
+		}
+
+		score.sublayers.emplace_back(Score::nextSublayerID);
+
+		Score::nextSublayerID++;
+
+		pushHistory("Group notes & speed changes", prev, score);
+	}
+
+	void ScoreContext::ungroupSelection()
+	{
+		Score prev = score;
+
+		std::ranges::for_each(selectedNotes, [&selected_entities{score.notes}, &sublayer_ids{score.sublayers}](const auto id)
+		{
+			const auto sublayer_id = selected_entities.at(id).sublayer_id;
+
+			if (!sublayer_id)
+			{
+				return;
+			}
+
+			const auto sublayer_id_it = std::ranges::find(sublayer_ids, sublayer_id);
+			if (sublayer_id_it != sublayer_ids.end())
+			{
+				sublayer_ids.erase(sublayer_id_it);
+			}
+
+			selected_entities.at(id).sublayer_id = 0;
+		});
+
+		std::ranges::for_each(selectedSpeedChanges, [&selected_entities{score.speedChanges}, &sublayer_ids{score.sublayers}](const auto id)
+		{
+			const auto sublayer_id = selected_entities[id].sublayer_id;
+
+			if (!sublayer_id)
+			{
+				return;
+			}
+
+			const auto sublayer_id_it = std::ranges::find(sublayer_ids, sublayer_id);
+			if (sublayer_id_it != sublayer_ids.end())
+			{
+				sublayer_ids.erase(sublayer_id_it);
+			}
+
+			selected_entities[id].sublayer_id = 0;
+		});
+
+		pushHistory("Ungroup notes & speed changes", prev, score);
+	}
+
+	void ScoreContext::doubleBPM(const int currentTick)
+	{
+		Score prev = score;
+
+		// The BPM strictly above the active one
+		auto BPMAbove = std::ranges::upper_bound(score.tempoChanges, currentTick, {}, &Tempo::tick);
+
+		// The BPM strictly above or spot on the active one (if the mouse is exactly on top of it)
+		auto BPMBelow = std::ranges::lower_bound(score.tempoChanges, currentTick, {}, &Tempo::tick);
+
+		// We take advantage of the fact that the BPMs are sorted ascendingly by tick
+		if (BPMAbove == BPMBelow)
+		{
+			--BPMBelow;
+		}
+
+		// First, move all notes and BPMs above the upper BPM, if it exists
+		if (BPMAbove != score.tempoChanges.end())
+		{
+			// Move all notes above
+			std::ranges::for_each(score.notes, [BPMAboveTick = BPMAbove->tick, BPMBelowTick = BPMBelow->tick](auto &note)
+			{
+				if (note.second.tick > BPMAboveTick)
+				{
+					// Move notes above the BPM segment by keeping the relative distance
+					note.second.tick += BPMAboveTick - BPMBelowTick;
+				}
+				else if (note.second.tick > BPMBelowTick)
+				{
+					// Double the relative distance to the BPM below for notes within the BPM segment
+					note.second.tick += note.second.tick - BPMBelowTick;
+				}
+			});
+
+			// Move all BPMs above
+			std::ranges::for_each(score.tempoChanges, [BPMAboveTick = BPMAbove->tick, BPMBelowTick = BPMBelow->tick](auto &bpm)
+			{
+				if (bpm.tick >= BPMAboveTick)
+				{
+					bpm.tick += BPMAboveTick - BPMBelowTick;
+				}
+			});
+		}
+		else
+		{
+			// Second, spread notes between the lower BPM and the upper BPM
+			std::ranges::for_each(score.notes, [BPMBelowTick = BPMBelow->tick](auto &note)
+			{
+				if (note.second.tick > BPMBelowTick)
+				{
+					// No BPM above, double everything above the BPM below
+					note.second.tick += note.second.tick - BPMBelowTick;
+				}
+			});
+		}
+
+		// Update the BPM value, too, for the one below
+		(*BPMBelow).bpm *= 2;
+
+		pushHistory("Double BPM", prev, score);
+	}
+
+	void ScoreContext::halveBPM(const int currentTick)
+	{
+		Score prev = score;
+
+		// The BPM strictly above the active one
+		auto BPMAbove = std::ranges::upper_bound(score.tempoChanges, currentTick, {}, &Tempo::tick);
+
+		// The BPM strictly above or spot on the active one (if the mouse is exactly on top of it)
+		auto BPMBelow = std::ranges::lower_bound(score.tempoChanges, currentTick, {}, &Tempo::tick);
+
+		// We take advantage of the fact that the BPMs are sorted ascendingly by tick
+		if (BPMAbove == BPMBelow)
+		{
+			--BPMBelow;
+		}
+
+		// First, move all notes and BPMs above the upper BPM, if it exists
+		if (BPMAbove != score.tempoChanges.end())
+		{
+			// Move all notes above
+			std::ranges::for_each(score.notes, [BPMAboveTick = BPMAbove->tick, BPMBelowTick = BPMBelow->tick](auto &note)
+			{
+				if (note.second.tick > BPMAboveTick)
+				{
+					// Move notes above the BPM segment by keeping the relative distance
+					note.second.tick -= (BPMAboveTick - BPMBelowTick) / 2;
+				}
+				else if (note.second.tick > BPMBelowTick)
+				{
+					// Double the relative distance to the BPM below for notes within the BPM segment
+					note.second.tick -= (note.second.tick - BPMBelowTick) / 2;
+				}
+			});
+
+			// Move all BPMs above
+			std::ranges::for_each(score.tempoChanges, [BPMAboveTick = BPMAbove->tick, BPMBelowTick = BPMBelow->tick](auto &bpm)
+			{
+				if (bpm.tick >= BPMAboveTick)
+				{
+					bpm.tick -= (BPMAboveTick - BPMBelowTick) / 2;
+				}
+			});
+		}
+		else
+		{
+			// Second, spread notes between the lower BPM and the upper BPM
+			std::ranges::for_each(score.notes, [BPMAbove, BPMBelowTick = BPMBelow->tick, this](auto &note)
+			{
+				if (note.second.tick > BPMBelowTick)
+				{
+					// No BPM above, double everything above the BPM below
+					note.second.tick -= (note.second.tick - BPMBelowTick) / 2;
+				}
+			});
+		}
+
+		// Update the BPM value, too, for the one below
+		(*BPMBelow).bpm /= 2;
+
+		pushHistory("Halve BPM", prev, score);
+	}
+
+	void ScoreContext::cutSelection()
+	{
+		if (!selectedSpeedChanges.empty())
+		{
+			// The first speed change is fixed and non-deletable
+			selectedSpeedChanges.erase(0);
+		}
+
+		copySelection();
+
+		cutSelected = true;
+		isCutSelectionAlreadyPasted = false;
+
+		deleteSelection(selectedNotes, selectedSpeedChanges);
+	}
+
+	void ScoreContext::copySelection()
+	{
+		if (selectedNotes.empty() && selectedSpeedChanges.empty())
+		{
+			return;
+		}
+
+		copyOrCutSelected = true;
+		cutSelected = false;
+
+		auto minTick = INT_MAX;
+		if (!selectedNotes.empty())
+		{
+			minTick = score.notes.at(*std::ranges::min_element(selectedNotes, [this](const int id1, const int id2)
+			{
+				return score.notes.at(id1).tick < score.notes.at(id2).tick;
+			})).tick;
+		}
+		if (!selectedSpeedChanges.empty())
+		{
+			minTick = std::min(minTick, score.speedChanges.at(*std::ranges::min_element(selectedSpeedChanges, [this](const int id1, const int id2)
+			{
+				return score.speedChanges.at(id1).tick < score.speedChanges.at(id2).tick;
+			})).tick);
+		}
+
+		const auto data = jsonIO::serializeSelection(score, selectedNotes, selectedSpeedChanges, minTick);
+
+		std::string clipboard{CLIPBOARD_SIGNATURE};
+		clipboard.append(data.dump());
+		ImGui::SetClipboardText(clipboard.c_str());
+	}
+
+	void ScoreContext::cancelPaste()
+	{
+		pasteData.pasting = false;
+	}
+
+	void ScoreContext::doPasteData(const json &data, const bool flip)
+	{
+		int baseId = 1;
+		pasteData.notes.clear();
+		pasteData.holds.clear();
+		pasteData.speedChanges.clear();
+
+		if (jsonIO::arrayHasData(data, "notes"))
+		{
+			for (const auto &entry : data["notes"])
+			{
+				Note note = jsonIO::jsonToNote(entry, NoteType::Tap, score);
+				note.ID = baseId++;
+				note.layer_id = selectedLayer;
+				pasteData.notes[note.ID] = note;
+			}
+		}
+
+		if (jsonIO::arrayHasData(data, "holds"))
+		{
+			for (const auto &entry : data["holds"])
+			{
+				if (!entry.contains("start") || !entry.contains("end"))
+				{
+					continue;
+				}
+
+				Note start = jsonIO::jsonToNote(entry["start"], NoteType::HoldStart, score);
+				start.ID = baseId++;
+				start.layer_id = selectedLayer;
+
+				Note end = jsonIO::jsonToNote(entry["end"], NoteType::HoldEnd, score);
+				end.ID = baseId++;
+				end.parentID = start.ID;
+				end.layer_id = selectedLayer;
+
+				HoldNote hold;
+
+				const auto hold_start_type = jsonIO::tryGetValue<HoldStepType>(entry["start"], "hold_type", HoldStepType::Normal);
+				hold.hold_start =
+				{
+					start.ID,
+					hold_start_type,
+				};
+				start.setStepType(hold_start_type);
+				pasteData.notes[start.ID] = start;
+
+				const auto hold_end_type = jsonIO::tryGetValue<HoldStepType>(entry["end"], "hold_type", HoldStepType::Normal);
+
+				hold.hold_end =
+				{
+					end.ID,
+					hold_end_type,
+				};
+				end.setStepType(hold_end_type);
+				pasteData.notes[end.ID] = end;
+
+				if (entry.contains("steps"))
+				{
+					hold.steps.reserve(entry["steps"].size());
+					for (const auto &step : entry["steps"])
+					{
+						Note mid = jsonIO::jsonToNote(step, NoteType::HoldMid, score);
+						mid.ID = baseId++;
+						mid.parentID = start.ID;
+						mid.layer_id = selectedLayer;
+						std::string midType = jsonIO::tryGetValue<std::string>(step, "type", "normal");
+						int stepTypeIndex = findArrayItem(midType.c_str(), holdMidStepTypes, arrayLength(holdMidStepTypes));
+						mid.setStepType((HoldStepType)stepTypeIndex);
+						pasteData.notes[mid.ID] = mid;
+
+						hold.steps.push_back({mid.ID, (HoldStepType)stepTypeIndex});
+					}
+				}
+
+				pasteData.holds[hold.hold_start.ID] = hold;
+			}
+		}
+
+		int speedChangeID = 0;
+
+		if (jsonIO::arrayHasData(data, "speedChanges"))
+		{
+			for (const auto &entry : data["speedChanges"])
+			{
+				SpeedChange sc{};
+				sc.ID = speedChangeID++;
+				sc.tick = entry["tick"];
+				sc.speed = entry["speed"];
+				sc.sublayer_id = entry["sublayer_id"];
+
+				pasteData.speedChanges[sc.ID] = sc;
+			}
+		}
+
+		if (flip)
+		{
+			for (auto &[_, note] : pasteData.notes)
+			{
+				note.lane = MAX_LANE - note.lane - note.width + 1;
+
+				note.flip();
+			}
+		}
+
+		pasteData.pasting = !(pasteData.notes.empty() &&
+							  pasteData.holds.empty() &&
+							  pasteData.speedChanges.empty()
+							  );
+		if (pasteData.pasting)
+		{
+			// find the lane in which the cursor is in the middle of pasted notes
+			float left = MAX_LANE + score.metadata.laneExtension;
+			float right = MIN_LANE - score.metadata.laneExtension;
+			float leftmostLane = MAX_LANE + score.metadata.laneExtension;
+			float rightmostLane = MIN_LANE - score.metadata.laneExtension;
+			for (const auto &[_, note] : pasteData.notes)
+			{
+				leftmostLane = std::min((float)leftmostLane, note.lane);
+				rightmostLane = std::max((float)rightmostLane, note.lane + note.width - 1);
+				left = std::min((float)left, note.lane + note.width);
+				right = std::max((float)right, note.lane);
+			}
+
+			pasteData.minLaneOffset = MIN_LANE - score.metadata.laneExtension - leftmostLane;
+			pasteData.maxLaneOffset = MAX_LANE + score.metadata.laneExtension - rightmostLane;
+			pasteData.midLane = (left + right) / 2;
+		}
+	}
+
+	void ScoreContext::confirmPaste()
+	{
+		Score prev = score;
+
+		std::unordered_map<int, int> noteIDMap;
+
+		const auto getNewID = [this, &noteIDMap](int oldID) -> int
+		{
+			if (noteIDMap.find(oldID) != noteIDMap.end())
+			{
+				return noteIDMap[oldID];
+			}
+			const auto id = nextNoteID++;
+			noteIDMap[oldID] = id;
+			return id;
+		};
+
+		// update IDs and copy notes
+		for (auto &[_, note] : pasteData.notes)
+		{
+			note.ID = getNewID(note.ID);
+			if (note.parentID != -1)
+			{
+				note.parentID = getNewID(note.parentID);
+			}
+
+			note.lane += pasteData.offsetLane;
+			note.tick += pasteData.offsetTicks;
+			note.layer_id = selectedLayer;
+			score.notes[note.ID] = note;
+		}
+
+		for (auto &[_, hold] : pasteData.holds)
+		{
+			hold.hold_start.ID = getNewID(hold.hold_start.ID);
+			hold.hold_end.ID = getNewID(hold.hold_end.ID);
+			for (auto &step : hold.steps)
+			{
+				step.ID = getNewID(step.ID);
+			}
+
+			score.holdNotes[hold.hold_start.ID] = hold;
+		}
+
+		for (auto &[_, sc] : pasteData.speedChanges)
+		{
+			sc.ID = nextSpeedChangeID++;
+			sc.layer_id = selectedLayer;
+			sc.tick += pasteData.offsetTicks;
+			score.speedChanges[sc.ID] = sc;
+		}
+
+		// Select newly pasted notes / speed changes
+		selectedNotes.clear();
+		selectedSpeedChanges.clear();
+		std::ranges::transform(pasteData.notes,
+							   std::inserter(selectedNotes, selectedNotes.end()),
+							   [this](const auto &it)
+		{
+			return it.second.ID;
+		});
+		std::ranges::transform(pasteData.speedChanges,
+							   std::inserter(selectedSpeedChanges, selectedSpeedChanges.end()),
+							   [this](const auto &it)
+		{
+			return it.second.ID;
+		});
+
+		pasteData.pasting = false;
+
+		if (cutSelected && !isCutSelectionAlreadyPasted)
+		{
+			isCutSelectionAlreadyPasted = true;
+		}
+
+		updateSublayerIDs();
+
+		pushHistory("Paste notes/high-speed changes", prev, score);
+	}
+
+	void ScoreContext::paste(const bool flip)
+	{
+		const auto clipboardDataPtr = ImGui::GetClipboardText();
+		if (!clipboardDataPtr)
+		{
+			return;
+		}
+
+		const std::string clipboardData(clipboardDataPtr);
+		if (!startsWith(clipboardData, CLIPBOARD_SIGNATURE))
+		{
+			return;
+		}
+
+		doPasteData(json::parse(clipboardData.substr(strlen(CLIPBOARD_SIGNATURE))), flip);
+	}
+
+	void ScoreContext::duplicateSelection(const bool flip)
+	{
+		copySelection();
+		paste(flip);
+	}
+
+	void ScoreContext::shrinkSelection(Direction direction)
+	{
+		if ((selectedNotes.size() + selectedSpeedChanges.size()) < 2)
+		{
+			return;
+		}
+
+		enum class Type
+		{
+			Note,
+			SpeedChange
+		};
+
+		Score prev = score;
+
+		std::vector<std::pair<Type, int>> sortedSelection;
+		for (auto noteID : selectedNotes)
+		{
+			sortedSelection.push_back({Type::Note, noteID});
+		}
+		for (auto scID : selectedSpeedChanges)
+		{
+			sortedSelection.push_back({Type::SpeedChange, scID});
+		}
+		std::sort(sortedSelection.begin(),
+				  sortedSelection.end(),
+				  [this](auto a, auto b)
+		{
+			auto [aType, aId] = a;
+			auto [bType, bId] = b;
+
+			const int n1 = aType == Type::Note ? score.notes.at(aId).tick
+				: score.speedChanges.at(aId).tick;
+			const int n2 = bType == Type::Note ? score.notes.at(bId).tick
+				: score.speedChanges.at(bId).tick;
+			return n1 < n2;
+		});
+
+		int factor = 1; // tick increment/decrement amount
+		if (direction == Direction::Up)
+		{
+			// start from the last note
+			std::reverse(sortedSelection.begin(), sortedSelection.end());
+			factor = -1;
+		}
+
+		const auto first = *sortedSelection.begin();
+
+		const auto firstTick = first.first == Type::Note ? score.notes.at(first.second).tick
+			: score.speedChanges.at(first.second).tick;
+		for (int i = 0; i < sortedSelection.size(); ++i)
+		{
+
+			if (sortedSelection[i].first == Type::Note)
+			{
+				Note &note = score.notes.at(sortedSelection[i].second);
+				note.tick = firstTick + (i * factor);
+			}
+			else
+			{
+				SpeedChange &sc = score.speedChanges.at(sortedSelection[i].second);
+				sc.tick = firstTick + (i * factor);
+			}
+		}
+
+		const std::unordered_set<int> holds = getHoldsFromSelection();
+		for (const auto &hold : holds)
+		{
+			score.holdNotes.at(hold).sortHoldSteps(score);
+		}
+
+		pushHistory("Shrink notes", prev, score);
+	}
+
+	void ScoreContext::connectHoldsInSelection()
+	{
+		if (!selectionCanConnect())
+		{
+			return;
+		}
+
+		Score prev = score;
+		Note &note1 = score.notes[*selectedNotes.begin()];
+		Note &note2 = score.notes[*std::next(selectedNotes.begin())];
+
+		// Determine correct order of notes
+		Note &earlierNote = note1.getType() == NoteType::HoldEnd ? note1 : note2;
+		Note &laterNote = note1.getType() == NoteType::HoldEnd ? note2 : note1;
+
+		HoldNote &earlierHold = score.holdNotes[earlierNote.parentID];
+		HoldNote &laterHold = score.holdNotes[laterNote.ID];
+
+		// Connect both ends
+		earlierHold.hold_end = laterHold.hold_end;
+		laterNote.parentID = earlierHold.hold_start.ID;
+
+		// We need to determine whether the new end will be critical
+		Note &earlierHoldStart = score.notes.at(earlierHold.hold_start.ID);
+		Note &laterHoldEnd = score.notes.at(score.holdNotes.at(laterNote.ID).hold_end.ID);
+
+		// Update later note's end parent ID
+		laterHoldEnd.parentID = earlierHold.hold_start.ID;
+
+		// Copy over later note's steps
+		for (auto &step : laterHold.steps)
+		{
+			earlierHold.steps.push_back(step);
+
+			Note &note = score.notes.at(step.ID);
+			note.parentID = earlierHold.hold_start.ID;
+		}
+
+		// Create new steps to connect both ends
+		Note earlierNoteAsMid = Note(NoteType::HoldMid, earlierNote.tick, earlierNote.lane, earlierNote.width);
+		earlierNoteAsMid.ID = nextNoteID++;
+		earlierNoteAsMid.parentID = earlierHold.hold_start.ID;
+		earlierNoteAsMid.layer_id = earlierHoldStart.layer_id;
+
+		Note laterNoteAsMid = Note(NoteType::HoldMid, laterNote.tick, laterNote.lane, laterNote.width);
+		laterNoteAsMid.ID = nextNoteID++;
+		laterNoteAsMid.parentID = earlierHold.hold_start.ID;
+		laterNoteAsMid.layer_id = earlierHoldStart.layer_id;
+
+		// Insert new steps to their appropriate containers
+		score.notes[earlierNoteAsMid.ID] = earlierNoteAsMid;
+		score.notes[laterNoteAsMid.ID] = laterNoteAsMid;
+		earlierHold.steps.push_back(
+			{
+				earlierNoteAsMid.ID,
+				HoldStepType::Normal,
+			});
+		earlierHold.steps.push_back(
+			{
+				laterNoteAsMid.ID,
+				laterHold.hold_start.step_type,
+			});
+
+		// Remove old notes
+		score.notes.erase(earlierNote.ID);
+		score.notes.erase(laterNote.ID);
+		score.holdNotes.erase(laterHold.hold_start.ID);
+
+		earlierHold.sortHoldSteps(score);
+
+		selectedNotes.clear();
+		selectedSpeedChanges.clear();
+		selectedNotes.insert(earlierNoteAsMid.ID);
+		selectedNotes.insert(laterNoteAsMid.ID);
+
+		pushHistory("Connect holds", prev, score);
+	}
+
+	void ScoreContext::splitHoldInSelection()
+	{
+		if (selectedNotes.size() != 1)
+		{
+
+			return;
+		}
+
+		Score prev = score;
+
+		Note &note = score.notes[*selectedNotes.begin()];
+		if (note.getType() != NoteType::HoldMid)
+		{
+			return;
+		}
+
+		HoldNote &hold = score.holdNotes[note.parentID];
+
+		int pos = hold.getHoldStepIndex(note.ID);
+		if (pos == -1)
+		{
+			return;
+		}
+
+		Note holdStart = score.notes.at(hold.hold_start.ID);
+
+		Note newSlideEnd = Note(NoteType::HoldEnd, note.tick, note.lane, note.width);
+		newSlideEnd.ID = nextNoteID++;
+		newSlideEnd.parentID = hold.hold_start.ID;
+		newSlideEnd.layer_id = holdStart.layer_id;
+
+		Note newSlideStart = Note(NoteType::HoldStart, note.tick, note.lane, note.width);
+		newSlideStart.ID = nextNoteID++;
+		newSlideStart.layer_id = holdStart.layer_id;
+
+		HoldNote newHold;
+		newHold.hold_end = hold.hold_end;
+
+		Note &slideEnd = score.notes.at(hold.hold_end.ID);
+		slideEnd.parentID = newSlideStart.ID;
+
+		hold.hold_end.ID = newSlideEnd.ID;
+		newHold.hold_start = {newSlideStart.ID, HoldStepType::Normal};
+
+		// Backwards loop to avoid incorrect indices after removal
+		for (int i = hold.steps.size() - 1; i > pos; i--)
+		{
+			HoldStep &step = hold.steps[i];
+			Note &stepNote = score.notes.at(step.ID);
+			stepNote.parentID = newSlideStart.ID;
+			newHold.steps.push_back(step);
+			hold.steps.erase(hold.steps.begin() + i);
+		}
+
+		hold.steps.pop_back();
+		score.notes.erase(note.ID);
+
+		hold.sortHoldSteps(score);
+		newHold.sortHoldSteps(score);
+		selectedNotes.clear();
+		selectedSpeedChanges.clear();
+		selectedNotes.insert(newSlideStart.ID);
+		selectedNotes.insert(newSlideEnd.ID);
+
+		score.notes[newSlideEnd.ID] = newSlideEnd;
+		score.notes[newSlideStart.ID] = newSlideStart;
+		score.holdNotes[newSlideStart.ID] = newHold;
+		pushHistory("Split hold", prev, score);
+	}
+
+	void ScoreContext::repeatMidsInSelection(ScoreContext &context)
+	{
+		int selectedTickNum = 0;
+		for (const auto &noteId : context.selectedNotes)
+		{
+			auto &note = context.score.notes.at(noteId);
+			if (note.hasEase())
+			{
+				selectedTickNum += 1;
+			}
+		}
+		if (selectedTickNum < 3)
+		{
+			return;
+		}
+
+		Score prev = score;
+
+		Note &note = score.notes[*selectedNotes.begin()];
+		if (!note.isHold(score.holdNotes) ||
+			note.isHoldEnd(score.holdNotes))
+		{
+			return;
+		}
+
+		int holdIndex;
+
+		if (note.getType() == NoteType::HoldMid)
+		{
+			holdIndex = note.parentID;
+		}
+		else
+		{
+			holdIndex = *selectedNotes.begin();
+		}
+
+		HoldNote &hold = score.holdNotes[holdIndex];
+
+		std::vector<int> sortedSelection;
+
+		for (const auto &noteId : context.selectedNotes)
+		{
+			auto &note = context.score.notes.at(noteId);
+			if (note.hasEase())
+			{
+				sortedSelection.push_back(noteId);
+			}
+		}
+		std::ranges::sort(sortedSelection, [this](const int a, const int b)
+		{
+			return score.notes[a].tick < score.notes[b].tick;
+		});
+
+		const auto &patternStart = score.notes.at(sortedSelection.front());
+		const auto &patternEnd = score.notes.at(sortedSelection.back());
+
+		const auto &holdStart = score.notes.at(hold.hold_start.ID);
+		Note &holdEnd = score.notes.at(hold.hold_end.ID);
+
+		const auto patternHeight = patternEnd.tick - patternStart.tick;
+
+		const auto iterations = std::floor((holdEnd.tick - holdStart.tick) / patternHeight);
+
+		float minLane = MIN_LANE - context.score.metadata.laneExtension;
+		float maxLane = MAX_LANE + context.score.metadata.laneExtension + 1;
+
+		for (int j = 1; j < sortedSelection.size(); j++)
+		{
+			Note &currentRep = score.notes.at(sortedSelection[j]);
+			auto jPos = hold.getHoldStepIndex(currentRep.ID);
+
+			for (int i = 1; i < iterations; i++)
+			{
+				const auto lane = std::clamp(currentRep.lane + i * (patternEnd.lane - patternStart.lane),
+											 minLane,
+											 maxLane - currentRep.width);
+
+				if (j == sortedSelection.size() - 1 &&
+					i == iterations - 1)
+				{
+					holdEnd.tick = currentRep.tick + patternHeight * i;
+					holdEnd.lane = lane;
+					holdEnd.width = currentRep.width;
+					continue;
+				}
+
+				auto nextMid = Note(NoteType::HoldMid,
+									currentRep.tick + patternHeight * i,
+									lane,
+									currentRep.width);
+
+				nextMid.parentID = hold.hold_start.ID;
+				nextMid.layer_id = currentRep.layer_id;
+
+				nextMid.ID = nextNoteID++;
+				score.notes[nextMid.ID] = nextMid;
+
+				HoldStepType type = jPos == -1 ? hold.steps[0].step_type : hold.steps[jPos].step_type;
+
+				const auto temp = jPos;
+
+				if (j == sortedSelection.size() - 1)
+				{
+					jPos = hold.getHoldStepIndex(score.notes.at(sortedSelection[0]).ID);
+				}
+
+				jPos = temp;
+
+				hold.steps.push_back({nextMid.ID, type});
+			}
+		}
+
+		hold.sortHoldSteps(score);
+
+		pushHistory("Repeat hold mids", prev, score);
+	}
+
+	void ScoreContext::lerpSpeedChanges(const int division)
+	{
+		if (selectedSpeedChanges.size() < 2)
+		{
+			return;
+		}
+
+		Score prev = score;
+
+		std::vector<int> sortedSelection;
+		sortedSelection.insert(sortedSelection.end(),
+							   selectedSpeedChanges.begin(),
+							   selectedSpeedChanges.end());
+		std::sort(sortedSelection.begin(), sortedSelection.end(), [this](const int a, const int b)
+		{
+			return score.speedChanges[a].tick < score.speedChanges[b].tick;
+		});
+
+		for (int i = 0; i < sortedSelection.size() - 1; i++)
+		{
+			const auto &first = score.speedChanges[sortedSelection[i]];
+			const auto &second = score.speedChanges[sortedSelection[i + 1]];
+
+			int currentDivision = TICKS_PER_BEAT / (division / 4);
+
+			const auto firstDivisionTick = first.tick - first.tick % currentDivision + currentDivision;
+			for (auto tick = firstDivisionTick; tick < second.tick; tick += currentDivision)
+			{
+				const auto t = ((float)tick - (float)first.tick) /
+					((float)second.tick - (float)first.tick); // inverse lerp
+				const auto speed = (float)first.speed + t * ((float)second.speed - (float)first.speed); // lerp
+
+				// Remapping the current tick to the speed
+				const auto id = nextSpeedChangeID++;
+				score.speedChanges[id] =
+				{
+					id,
+					tick,
+					speed,
+					selectedLayer
+				};
+			}
+		}
+
+		pushHistory("Lerp speed changes", prev, score);
+	}
+
+	void ScoreContext::undo()
+	{
+		if (history.hasUndo())
+		{
+			score = history.undo();
+			clearSelection();
+
+			UI::setWindowTitle((workingData.filename.size()
+								? File::getFilename(workingData.filename)
+								: windowUntitled) +
+							   "*");
+			upToDate = false;
+
+			scoreStats.calculateStats(score, cursorTick);
+		}
+	}
+
+	void ScoreContext::redo()
+	{
+		if (history.hasRedo())
+		{
+			score = history.redo();
+			clearSelection();
+
+			UI::setWindowTitle((workingData.filename.size()
+								? File::getFilename(workingData.filename)
+								: windowUntitled) +
+							   "*");
+			upToDate = false;
+
+			scoreStats.calculateStats(score, cursorTick);
+		}
+	}
+
+	void ScoreContext::pushHistory(std::string_view description, const Score &prev, const Score &curr)
+	{
+		history.pushHistory(description, prev, curr);
+
+		UI::setWindowTitle((workingData.filename.size() ? File::getFilename(workingData.filename)
+							: windowUntitled) + "*");
+		scoreStats.calculateStats(score, cursorTick);
+
+		upToDate = false;
+	}
+
+	std::string_view ScoreContext::getLastUserChange() const
+	{
+		return history.peekUndo();
+	}
+
+	bool ScoreContext::hasSelection() const
+	{
+		return selectedNotes.size() > 0 || selectedSpeedChanges.size() > 0;
+	}
+
+	bool ScoreContext::hasHoldInSelection() const
+	{
+		for (const auto id : selectedNotes)
+		{
+			const Note &n = score.notes.at(id);
+			if (n.isHold(score.holdNotes))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	std::unordered_set<int> ScoreContext::getHoldsFromSelection() const
+	{
+		std::unordered_set<int> holds;
+		for (const auto id : selectedNotes)
+		{
+			const auto &note = score.notes.at(id);
+			if (note.isHoldStart(score.holdNotes))
+			{
+				holds.insert(note.ID);
+			}
+			else if (note.parentID != -1)
+			{
+				holds.insert(note.parentID);
+			}
+		}
+
+		return holds;
+	}
+
+	double ScoreContext::getTimeAtCurrentTick() const
+	{
+		return accumulateDuration(cursorTick, TICKS_PER_BEAT, score.tempoChanges);
+	}
+
+	bool ScoreContext::selectionHasStep() const
+	{
+		return std::any_of(selectedNotes.begin(), selectedNotes.end(), [this](const auto id)
+		{
+			return score.notes.at(id).getType() == NoteType::HoldMid;
+		});
+	}
+
+	bool ScoreContext::selectionCanConnect() const
+	{
+		if (selectedNotes.size() != 2)
+		{
+			return false;
+		}
+
+		const auto &note1 = score.notes.at(*selectedNotes.begin());
+		const auto &note2 = score.notes.at(*std::next(selectedNotes.begin()));
+		if (note1.tick == note2.tick)
+		{
+			return (note1.isHoldStart(score.holdNotes) && note2.isHoldEnd(score.holdNotes)) ||
+				(note1.isHoldEnd(score.holdNotes) && note2.isHoldStart(score.holdNotes));
+		}
+
+		const auto noteTickCompareFunc = [](const Note &n1, const Note &n2)
+		{
+			return n1.tick < n2.tick;
+		};
+
+		const auto earlierNote = std::min(note1, note2, noteTickCompareFunc);
+		const auto laterNote = std::max(note1, note2, noteTickCompareFunc);
+
+		return earlierNote.isHoldEnd(score.holdNotes) &&
+			laterNote.isHoldStart(score.holdNotes);
+	}
+
+	bool ScoreContext::selectionCanAlign() const
+	{
+		if (selectedNotes.size() < 3)
+		{
+			return false;
+		}
+
+		const auto [lowestSelectedNoteID, highestSelectedNoteID] = std::ranges::minmax(selectedNotes, {}, noteIDToTickProjection);
+
+		const auto lowestSelectedNoteTick = score.notes.at(lowestSelectedNoteID).tick;
+		const auto highestSelectedNoteTick = score.notes.at(highestSelectedNoteID).tick;
+
+		const auto notesOnLowestTick = std::ranges::count(selectedNotes, lowestSelectedNoteTick, noteIDToTickProjection);
+
+		if (notesOnLowestTick > 1)
+		{
+			return false;
+		}
+
+		const auto notesOnHighestTick = std::ranges::count(selectedNotes, highestSelectedNoteTick, noteIDToTickProjection);
+
+		if (notesOnHighestTick > 1)
+		{
+			return false;
+		}
+
+		return true;
+	}
+
+	bool ScoreContext::selectionCanGroup() const
+	{
+		if (!selectedNotes.size() || !selectedSpeedChanges.size())
+		{
+			return false;
+		}
+
+		return std::ranges::all_of(selectedNotes,
+								   [](const auto &note)
+		{
+			return !note.sublayer_id;
+		},
+								   noteIDToNoteProjection)
+			&&
+			std::ranges::all_of(selectedSpeedChanges,
+								[](const auto &speed_change)
+		{
+			return !speed_change.sublayer_id;
+		},
+								speedChangeIDToSpeedChangeProjection)
+			;
+	}
+
+	bool ScoreContext::selectionCanUngroup() const
+	{
+		return std::ranges::any_of(selectedNotes,
+								   [](const auto &note)
+		{
+			return note.sublayer_id;
+		},
+								   noteIDToNoteProjection)
+			||
+			std::ranges::any_of(selectedSpeedChanges,
+								[](const auto &speed_change)
+		{
+			return speed_change.sublayer_id;
+		},
+								speedChangeIDToSpeedChangeProjection)
+			;
+	}
+
+	bool ScoreContext::isNoteSelected(const Note &note) const
+	{
+		return selectedNotes.find(note.ID) != selectedNotes.end();
+	}
+
+	void ScoreContext::selectAll()
+	{
+		selectedNotes.clear();
+		for (auto &it : score.notes)
+		{
+			selectedNotes.insert(it.first);
+		}
+	}
+
+	void ScoreContext::clearSelection()
+	{
+		selectedNotes.clear();
+		selectedSpeedChanges.clear();
+	}
+
+	ScoreMetadata EditorScoreData::toScoreMetadata() const
+	{
+		return
+		{
+			musicFilename,
+			musicOffset,
+			0, // The lane extension is handled separately
+			life
+		};
+	}
+}

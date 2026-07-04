@@ -1,0 +1,1026 @@
+#include <fstream>
+#include <string>
+
+#define CPPHTTPLIB_ZLIB_SUPPORT
+#include <cpp-httplib/httplib.h>
+
+#include "Score.h"
+#include "IO.h"
+#include "Constants.h"
+
+using namespace IO;
+using namespace std::string_literals;
+
+namespace MikuMikuWorld
+{
+	Score::Score(const bool isDefault)
+	{
+		if (isDefault)
+		{
+			// Set some defaults when creating a new score
+			tempoChanges.emplace_back(Tempo());
+			timeSignatures[0] = {0, 4, 4};
+			speedChanges[0] = SpeedChange{0, 0, 1.f, 0};
+			layers.emplace_back(Layer{"default"});
+			nextNoteID = 1;
+			nextSpeedChangeID = 1;
+			nextSublayerID = 1;
+		}
+	}
+
+	Score deserializeScore(const std::string& filename)
+	{
+		// Read the raw data
+		const std::wstring wFilename = IO::mbToWideStr(filename);
+		std::ifstream saveFile(wFilename, std::ios::binary);
+
+		// Read the length of the string (size) from the file
+		saveFile.seekg(0, std::ios::end);
+		std::streamsize contentSize = saveFile.tellg();
+		saveFile.seekg(0, std::ios::beg);
+
+		// Allocate memory for the string and read the data
+		char *fileContent = new char[contentSize + 1];
+		saveFile.read(fileContent, contentSize);
+
+		std::string compressedSaveFile;
+		compressedSaveFile.append(fileContent, contentSize);
+		delete[] fileContent;
+		fileContent = nullptr;
+
+		std::string decompressedData;
+		httplib::detail::gzip_decompressor decompressor;
+		const auto ret = decompressor.decompress(compressedSaveFile.c_str(), 
+												 compressedSaveFile.size(),
+												 [&](const char *decompressed_data, const size_t decompressed_data_len)
+		{
+			decompressedData.append(decompressed_data, decompressed_data_len);
+			return true;
+		});
+
+		saveFile.close();
+
+		// Start the deserialization
+		Score score(false); // This is not a new score, this is an existing score we're loading from the save file, so no defaults please
+		const nlohmann::json saveFileRoot = nlohmann::json::parse(decompressedData);
+		const nlohmann::json entities = saveFileRoot["entities"];
+		uint8_t currentLayer = 0;      // Assumption: no more than 256 layers
+		uint16_t currentNoteIndex = 0; // Assumption: no more than 65536 notes in a score
+		std::string sEntityArchetype;
+		std::string sEntityName;
+		nlohmann::json jEntityData = nlohmann::json::array();
+		HoldNote *currentHoldNote = nullptr;
+		// The native type of a deserialized note
+		NoteType noteType = NoteType::None;
+		// This is the lane of the skip mid which is stored alongside the lane of its outline for Sonolus purposes
+		auto skipLane = std::numeric_limits<float>::infinity();
+		// This stores the types of all hold mids; filled when parsing a note; consumed when parsing the connectors
+		std::unordered_map<int, HoldStepType> holdStepTypes;
+		auto nEntityOrigin = (uint8_t)0;
+
+		// Main loop
+		for (const auto &entity : entities)
+		{
+			sEntityArchetype = entity["archetype"].template get<std::string>();
+
+			if (sEntityArchetype == "SimLine")
+			{
+				// Simultaneous lines do not exist in MMW4CC, simply ignore them
+				continue;
+			}
+
+			if (sEntityArchetype != "Initialization" &&
+				sEntityArchetype != "Stage" &&
+				sEntityArchetype != "#BPM_CHANGE" &&
+				sEntityArchetype != "TimeSignature" &&
+				sEntityArchetype != "Waypoint")
+			{
+				sEntityName = entity["name"].template get<std::string>();
+			}
+
+			if (sEntityArchetype != "Waypoint")
+			{
+				jEntityData = entity["data"];
+			}
+
+			// Deserialize hit points count
+			if (sEntityArchetype == "Initialization")
+			{
+				score.metadata.life = jsonIO::tryGetValueFromSonolusDataArray<int>(jEntityData, "life", std::make_optional(DEFAULT_HITPOINTS_NUMBER));
+			}
+
+			// Deserialize time signatures
+			if (sEntityArchetype == "TimeSignature")
+			{
+				const auto measureID = jsonIO::tryGetValueFromSonolusDataArray<int>(jEntityData, "measure");
+				score.timeSignatures[measureID] =
+				{
+					measureID,
+					jsonIO::tryGetValueFromSonolusDataArray<int>(jEntityData, "numerator"),
+					jsonIO::tryGetValueFromSonolusDataArray<int>(jEntityData, "denominator"),
+				};
+			}
+
+			// Deserialize tempo changes
+			if (sEntityArchetype == "#BPM_CHANGE")
+			{
+				score.tempoChanges.emplace_back(Tempo
+				{
+					static_cast<int>(TICKS_PER_BEAT * jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT")),
+					jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BPM"),
+				});
+			}
+
+			// Deserialize layers
+			if (sEntityArchetype == "TimeScaleGroup")
+			{
+				if (sEntityName[0] == 'g')
+				{
+					// Layer
+					const auto note_speed = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "noteSpeed", std::make_optional(-1.f));
+					score.layers.emplace_back(Layer
+											  {
+												  sEntityName.substr(1),
+												  note_speed != -1.f ? std::format("{:.1f}", note_speed) : "",
+											  }
+											  );
+				}
+				else if (sEntityName[0] == 's')
+				{
+					// Sublayer
+					score.sublayers.push_back(std::stoi(sEntityName.substr(1)));
+				}
+				else
+				{
+					// Unsupported timescale group type
+					continue;
+				}
+				// The reference to the first speed change is not used in this application, so we're ignoring it completely
+				currentLayer = score.layers.size() - 1; // This is needed by the speed changes
+			}
+
+			// Deserialize speed changes
+			if (sEntityArchetype == "TimeScaleChange")
+			{
+				if (sEntityName[0] == 't')
+				{
+					// Ungrouped speed change
+					const auto tscIndex = std::stoi(sEntityName.substr(1));
+					score.speedChanges[tscIndex] =
+					{
+						tscIndex,
+						static_cast<int>(TICKS_PER_BEAT * jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT")),
+						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#TIMESCALE"),
+						currentLayer,
+					};
+					// The reference to the layer name is not used in this application, so we're ignoring it completely
+					// The reference to the next speed change is not used in this application, so we're ignoring it completely
+				}
+				else if (sEntityName.find('e') != std::string::npos)
+				{
+					// Grouped speed change
+					const auto tscIndex = std::stoi(sEntityName.substr(sEntityName.find('e') + 1));
+					const auto sublayer = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "group");
+					score.speedChanges[tscIndex] =
+					{
+						tscIndex,
+						static_cast<int>(TICKS_PER_BEAT * jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT")),
+						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "original_timescale"),
+						currentLayer,
+						static_cast<uint8_t>(std::stoi(sublayer.substr(1))),
+					};
+					// The reference to the layer name is not used in this application, so we're ignoring it completely
+					// The reference to the next speed change is not used in this application, so we're ignoring it completely
+				}
+				else
+				{
+					// Unsupported timescale group type or implicit speed change (these have already been deserialized by now via their "t" counterparts)
+					continue;
+				}
+			}
+
+			// Deserialize waypoints
+			if (sEntityArchetype == "Waypoint")
+			{
+				score.waypoints.emplace_back(entity);
+			}
+
+			// Deserialize notes
+			if (sEntityArchetype.find("Note") != std::string::npos)
+			{
+					currentNoteIndex = std::stoi(sEntityName);
+					holdStepTypes[currentNoteIndex] = HoldStepType::Normal;
+
+					noteType = NoteType::None;
+					if (sEntityArchetype == "TapNote")
+					{
+						noteType = NoteType::Tap;
+					}
+					
+					if (sEntityArchetype == "FlickNote")
+					{
+						const auto flickDirection = jsonIO::tryGetValueFromSonolusDataArray<uint8_t>(jEntityData, "direction");
+						noteType = flickDirection == 0 ? NoteType::FlickLeft :
+							flickDirection == 1 ? NoteType::FlickRight :
+							flickDirection == 2 ? NoteType::FlickUp :
+							NoteType::FlickDown;
+
+						nEntityOrigin = entity.contains("origin") ? entity["origin"].template get<uint8_t>() : (uint8_t)0;
+						if (nEntityOrigin == 1)
+						{
+							// We don't know much at this point about the hold in its entirety, we need to look at the hold connectors, see below
+							score.holdNotes[currentNoteIndex] =
+							{
+								{
+									currentNoteIndex,
+								}, // The starting hold step i.e. the hold start
+							};
+
+							currentHoldNote = &score.holdNotes.at(currentNoteIndex);
+						}
+					}
+					
+					if (sEntityArchetype == "HoldStartNote")
+					{
+						noteType = NoteType::HoldStart;
+
+						// We don't know much at this point about the hold in its entirety, we need to look at the hold connectors, see below
+						score.holdNotes[currentNoteIndex] =
+						{
+							{
+								currentNoteIndex,
+							}, // The starting hold step i.e. the hold start
+						};
+
+						currentHoldNote = &score.holdNotes.at(currentNoteIndex);
+					}
+					
+					if (sEntityArchetype == "HoldTickNote" ||
+						sEntityArchetype == "FlickNote")
+					{
+						skipLane = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "skip", std::make_optional(std::numeric_limits<float>::infinity()));
+						if (skipLane != std::numeric_limits<float>::infinity())
+						{
+							holdStepTypes[currentNoteIndex] = HoldStepType::Skip;
+						}
+					}
+					
+					if (sEntityArchetype == "IgnoredNote") // This is a hidden hold element
+					{
+						nEntityOrigin = entity.contains("origin") ? entity["origin"].template get<uint8_t>() : (uint8_t)0;
+						if (nEntityOrigin == 0)
+						{
+							noteType = NoteType::HoldMid;
+						}
+						else if (nEntityOrigin == 1)
+						{
+							noteType = NoteType::HoldStart;
+
+							// We don't know much at this point about the hold in its entirety, we need to look at the hold connectors, see below
+							score.holdNotes[currentNoteIndex] =
+							{
+								{
+									currentNoteIndex,
+								}, // The starting hold step i.e. the hold start
+							};
+
+							currentHoldNote = &score.holdNotes.at(currentNoteIndex);
+						}
+						else if (nEntityOrigin == 2)
+						{
+							noteType = NoteType::HoldEnd;
+
+							// Pre-initialization to support deserialization of hidden hold ends
+							currentHoldNote->hold_end.ID = currentNoteIndex;
+						}
+						holdStepTypes[currentNoteIndex] = HoldStepType::Hidden;
+					}
+
+					// Add the note to the score
+					// Hold steps are added in a second pass to the holds, see below
+					score.notes[currentNoteIndex] = Note
+					{
+						noteType,
+						static_cast<int>(TICKS_PER_BEAT * jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT")),
+						2 * jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "lane") + NUM_LANES / 2,
+						std::stoi(sEntityName),
+						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", std::make_optional(1.f)),
+					}; // We assume that the note IDs in the file are correct
+					const auto noteGroup = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "group");
+					const auto noteSublayerID = noteGroup[0] == 's' ? std::stoi(noteGroup.substr(1)) : 0;
+					const auto noteLayerName = noteGroup[0] == 's' ? jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "parent_layer").substr(1) : noteGroup.substr(1);
+					const auto layerIter = std::ranges::find(std::as_const(score.layers), noteLayerName, &Layer::layer_name);
+					score.notes[currentNoteIndex].layer_id = layerIter != score.layers.cend() ? layerIter - score.layers.cbegin() : 0;
+					score.notes[currentNoteIndex].earlyWindowShortenType = jsonIO::tryGetValueFromSonolusDataArray<ShortenToWindowType>(jEntityData, 
+																																		"shortenEarlyWindow", 
+																																		std::make_optional(ShortenToWindowType::None));
+					// Try new key "sfx" first; fall back to legacy key "customSoundEffect" for old files
+					{
+						const auto sfxVal = jsonIO::tryGetValueFromSonolusDataArray<int>(jEntityData,
+						                                                                    "sfx",
+						                                                                    std::make_optional(-1));
+						if (sfxVal >= 0)
+						{
+							score.notes[currentNoteIndex].customSoundEffect = fromSfxInt(sfxVal);
+						}
+						else
+						{
+							// Legacy field name
+							score.notes[currentNoteIndex].customSoundEffect =
+							    jsonIO::tryGetValueFromSonolusDataArray<CustomSoundEffect>(jEntityData,
+								                                                             "customSoundEffect",
+								                                                             std::make_optional(CustomSoundEffect::Default));
+						}
+					}
+					
+					// Connector SFX
+					{
+						const auto holdSfxVal = jsonIO::tryGetValueFromSonolusDataArray<int>(jEntityData,
+						                                                                    "holdSfx",
+						                                                                    std::make_optional(-1));
+						if (holdSfxVal >= 0)
+						{
+							score.notes[currentNoteIndex].connectorSfx = fromSfxInt(holdSfxVal);
+						}
+					}
+					score.notes[currentNoteIndex].sublayer_id = noteSublayerID;
+					if (skipLane != std::numeric_limits<float>::infinity())
+					{
+						score.notes[currentNoteIndex].lane = 2 * skipLane + NUM_LANES / 2;
+						skipLane = std::numeric_limits<float>::infinity();
+					}
+					if (nEntityOrigin)
+					{
+						if (nEntityOrigin == 2)
+						{
+							score.notes[currentNoteIndex].parentID = currentHoldNote->hold_start.ID;
+
+						}
+						score.notes[currentNoteIndex].setHoldType(score.holdNotes, HoldStepType::Hidden); // We can only have normal or hidden starts/ends
+						score.notes[currentNoteIndex].setStepType(HoldStepType::Hidden); // We can only have normal or hidden starts/ends
+						nEntityOrigin = (uint8_t)0;
+					}
+					score.notes[currentNoteIndex].setStepType(holdStepTypes[currentNoteIndex]);
+			} // End of note entity handling
+
+			// Complete the deserialization of the notes by using the information from the hold connectors
+			if (sEntityArchetype == "HoldConnector")
+			{
+				const auto tailNoteID = std::stoi(jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "tail"));
+
+				if (!jsonIO::getIndexOfElemFromSonolusDataArray(jEntityData, "head"))
+				{
+					//Assumption: if the name of the first element of the data is "head", then it's the first connector of a hold
+
+					// Hold connectors are serialized in order, taking advantage of this to speed up their processing
+					currentHoldNote = &score.holdNotes.at(std::stoi(jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "head")));
+
+					if (jEntityData.size() == 2)
+					{
+						// Hold with no mids
+						currentHoldNote->hold_end.ID = tailNoteID;
+						score.notes[tailNoteID].parentID = currentHoldNote->hold_start.ID;
+						if (!score.notes[tailNoteID].isFlick())
+						{
+							score.notes[tailNoteID].setType(NoteType::HoldEnd);
+						}
+					}
+					else if (jEntityData.size() == 3)
+					{
+						// Hold with at least 1 mid
+						currentHoldNote->steps.emplace_back(HoldStep
+															{
+																tailNoteID,
+																holdStepTypes[tailNoteID],
+															}
+															);
+						score.notes[tailNoteID].parentID = currentHoldNote->hold_start.ID;
+						if (!score.notes[tailNoteID].isFlick())
+						{
+							score.notes[tailNoteID].setType(NoteType::HoldMid);
+						}
+					}
+				}
+				else
+				{
+					// Assumption: if the name of the first element of the data is not "head", then it's a middle or an ending connector of a hold
+
+					if (jEntityData.size() == 3)
+					{
+						// End of the hold
+						currentHoldNote->hold_end.ID = tailNoteID;
+						score.notes[tailNoteID].parentID = currentHoldNote->hold_start.ID;
+						if (!score.notes[tailNoteID].isFlick())
+						{
+							score.notes[tailNoteID].setType(NoteType::HoldEnd);
+						}
+					}
+					else if (jEntityData.size() == 4)
+					{
+						// Hold with subsequent mids
+						currentHoldNote->steps.emplace_back(HoldStep
+															{
+																tailNoteID,
+																holdStepTypes[tailNoteID],
+															}
+															);
+						score.notes[tailNoteID].parentID = currentHoldNote->hold_start.ID;
+						if (!score.notes[tailNoteID].isFlick())
+						{
+							score.notes[tailNoteID].setType(NoteType::HoldMid);
+						}
+					}
+				}
+			} // End of hold connector handling
+		} // End of loop over the entities
+
+		// Update the note ID counter
+		// Since notes can be inserted and deleted at will and in no particular order, the next note ID is actually to be determined
+		const auto maxNoteID = std::ranges::max_element(std::as_const(score.notes), [](const auto &p1, const auto &p2)
+		{
+			return p1.first < p2.first;
+		});
+
+		nextNoteID = maxNoteID != score.notes.cend() ? maxNoteID->first + 1 : 1;
+
+		// Update the speed change ID counter
+		// Since speed changes can be inserted and deleted at will and in no particular order, the next speed change ID is actually to be determined
+		const auto maxHighSpeedID = std::ranges::max_element(std::as_const(score.speedChanges), [](const auto &p1, const auto &p2)
+		{
+			return p1.first < p2.first;
+		});
+
+		nextSpeedChangeID = maxHighSpeedID != score.speedChanges.cend() ? maxHighSpeedID->first + 1 : 1;
+
+		// Update the sublayer ID counter
+		// Since notes & speed changes can be grouped and ungrouped at will and in no particular order, the next sublayer ID is actually to be determined
+		const auto maxSublayerID = score.sublayers.size() ? std::ranges::max(std::as_const(score.sublayers)) : 0;
+
+		score.nextSublayerID = maxSublayerID + 1;
+
+		score.metadata.musicOffset = - saveFileRoot["bgmOffset"].template get<float>() * 1'000;
+
+		// The code simply assumes that the list of time signatures is never empty,
+		// which is true for scores created with this application, but not for scores
+		// created with Sonolus, fixing it in the simplest possible way.
+		if (score.timeSignatures.empty())
+		{
+			score.timeSignatures[0] = {0, 4, 4};
+		}
+
+		// The code simply assumes that the list of layers is never empty,
+		// which is true for scores created with this application, but not for scores
+		// created with Sonolus, fixing it in the simplest possible way.
+		if (score.layers.empty())
+		{
+			score.layers.emplace_back(Layer{"default"});
+		}
+
+		return score;
+	}
+
+	void serializeScore(const Score& score, const std::string& filename)
+	{
+		std::vector<nlohmann::json> entities = nlohmann::json::array();
+
+		// This will store the data for each entity no matter its archetype
+		// It needs to be emptied after each stage so that it can be reused
+		std::vector<nlohmann::json> entityData = nlohmann::json::array();
+
+		entityData.push_back({{"name", "life"},
+							  {"value", score.metadata.life},
+							 });
+
+		entities.push_back({{"archetype", "Initialization"},
+							{"data", entityData},
+						   });
+
+		entityData.clear();
+
+		entities.push_back(R"(
+        {
+            "archetype": "Stage",
+            "data": []
+        }
+		)"_json);
+
+		// Serialize time signatures
+		for (const auto &[id, timeSignature] : score.timeSignatures)
+		{
+			entityData.push_back({{"name", "measure"},
+								  {"value", timeSignature.measure}, // These are the numbered ticks on the timeline - the only valid place to add time signatures
+								 });
+			entityData.push_back({{"name", "numerator"},
+								  {"value", timeSignature.numerator},
+								 });
+			entityData.push_back({{"name", "denominator"},
+								  {"value", timeSignature.denominator},
+								 });
+			entities.push_back({{"archetype", "TimeSignature"},
+								{"data", entityData},
+							   });
+			entityData.clear();
+		}
+
+		// Serialize tempo changes
+		for (const auto &tempoChange : score.tempoChanges)
+		{
+			entityData.push_back({{"name", "#BEAT"},
+							      {"value", tempoChange.tick / static_cast<float>(TICKS_PER_BEAT)},
+								 });
+			entityData.push_back({{"name", "#BPM"},
+								  {"value", tempoChange.bpm},
+								 });
+			entities.push_back({{"archetype", "#BPM_CHANGE"},
+							    {"data", entityData},
+							   });
+			entityData.clear();
+		}
+
+		// Serialize layers, sublayers and speed changes
+		for (const auto &layer : score.layers)
+		{
+			const auto layerID = &layer - &score.layers[0];
+
+			// Extract the layer's ungrouped speed changes into a vector because that's sortable
+			std::vector<decltype(score.speedChanges)::mapped_type> ungroupedLayerSpeedChanges;
+			std::ranges::for_each(std::as_const(score.speedChanges), [&ungroupedLayerSpeedChanges, layerID](const auto &elem)
+			{
+				if (elem.second.layer_id == layerID &&
+					!elem.second.sublayer_id)
+				{
+					ungroupedLayerSpeedChanges.push_back(elem.second);
+				}
+			});
+
+			// Sort the layer's ungrouped speed changes ascendingly by tick
+			std::ranges::sort(ungroupedLayerSpeedChanges, {}, &SpeedChange::tick);
+
+			// Only serialize the notes' speed if it's set
+			if (layer.note_speed.size())
+			{
+				entityData.push_back({{"name", "noteSpeed"},
+									  {"value", std::stof(layer.note_speed)},
+									 });
+			}
+
+			// Serialize the layer
+			if (ungroupedLayerSpeedChanges.size())
+			{
+				entityData.push_back({{"name", "head"},
+									  {"ref", "t" + std::to_string(ungroupedLayerSpeedChanges[0].ID)},
+									 });
+				entities.push_back({{"name", "g" + layer.layer_name},
+									{"archetype", "TimeScaleGroup"},
+									{"data", entityData},
+								   });
+			}
+			else
+			{
+				entities.push_back({{"name", "g" + layer.layer_name},
+									{"archetype", "TimeScaleGroup"},
+								   });
+			}
+			entityData.clear();
+
+			// Serialize the layer's ungrouped speed changes
+			for (const auto &ungroupedSpeedChange : ungroupedLayerSpeedChanges)
+			{
+				entityData.push_back({{"name", "group"},
+									  {"ref", "g" + layer.layer_name},
+									 });
+				entityData.push_back({{"name", "#BEAT"},
+									  {"value", ungroupedSpeedChange.tick / static_cast<float>(TICKS_PER_BEAT)},
+									 });
+				entityData.push_back({{"name", "#TIMESCALE"},
+									  {"value", ungroupedSpeedChange.speed},
+									 });
+				if (&ungroupedSpeedChange != &ungroupedLayerSpeedChanges.back())
+				{
+					// Set the reference of an intermediate speed change to the next speed change
+					const auto nextSpeedChange = std::next(&ungroupedSpeedChange);
+					entityData.push_back({{"name", "next"},
+										  {"ref", "t" + std::to_string(nextSpeedChange->ID)},
+										 });
+				}
+				entities.push_back({{"name", "t" + std::to_string(ungroupedSpeedChange.ID)},
+									{"archetype", "TimeScaleChange"},
+									{"data", entityData}
+								   });
+				entityData.clear();
+			} // End of loop over the ungrouped speed changes
+
+			// Serialize the layer's sublayers
+			for (const auto sublayerID : std::as_const(score.sublayers))
+			{
+				if (!std::ranges::any_of(score.speedChanges, [layerID, sublayerID](const auto &speedChange)
+				{
+					return speedChange.second.layer_id == layerID &&
+						speedChange.second.sublayer_id == sublayerID;
+				}))
+				{
+					// This is the sublayer of a different layer
+					continue;
+				}
+
+				// Extract the sublayer's speed changes into a vector because that's sortable
+				std::vector<decltype(score.speedChanges)::mapped_type> sublayerSpeedChanges;
+				std::ranges::for_each(score.speedChanges, [&sublayerSpeedChanges, sublayerID](const auto &speedChange)
+				{
+					if (speedChange.second.sublayer_id == sublayerID)
+					{
+						sublayerSpeedChanges.push_back(speedChange.second);
+					}
+				});
+
+				// Sort the sublayer's speed changes ascendingly by tick
+				std::ranges::sort(sublayerSpeedChanges, {}, &SpeedChange::tick);
+
+				// These are the speed changes that we are going to serialize for the sublayers
+				// Sorted ascendingly by tick
+				std::vector<decltype(score.speedChanges)::mapped_type> consideredSpeedChanges;
+				std::ranges::merge(ungroupedLayerSpeedChanges, sublayerSpeedChanges, std::back_inserter(consideredSpeedChanges), {}, &SpeedChange::tick, &SpeedChange::tick);
+
+				// Serialize the sublayer
+				entityData.push_back({{"name", "head"},
+									  {"ref", "s" + std::to_string(sublayerID) + "i" + std::to_string(consideredSpeedChanges[0].ID)},
+									 });
+
+				// Only serialize the notes' speed if it's set on the parent layer
+				if (layer.note_speed.size())
+				{
+					entityData.push_back({{"name", "noteSpeed"},
+										  {"value", std::stof(layer.note_speed)},
+										 });
+				}
+
+				entities.push_back({{"name", "s" + std::to_string(sublayerID)},
+									{"archetype", "TimeScaleGroup"},
+									{"parent_layer", "g" + layer.layer_name},
+									{"data", entityData}
+									});
+				entityData.clear();
+
+				SpeedChange currentLayerSpeedChange{};
+				SpeedChange currentSublayerSpeedChange{};
+				std::string speedChangeNamePrefix;
+				for (const auto &speedChange : std::as_const(consideredSpeedChanges))
+				{
+					// Ungrouped speed changes on the same tick with a grouped speed change don't get serialized,
+					// but they influence the speed of the respective grouped speed change which is the next
+					// speed change normally, due to them being sorted by tick
+					if (!speedChange.sublayer_id &&
+						std::ranges::any_of(sublayerSpeedChanges, [&speedChange](const auto &sublayerSpeedChange)
+					{
+						return sublayerSpeedChange.tick == speedChange.tick;
+					}))
+					{
+						currentLayerSpeedChange = speedChange;
+						continue;
+					}
+
+					entityData.push_back({{"name", "group"},
+										  {"ref", "s" + std::to_string(sublayerID)},
+										 });
+					entityData.push_back({{"name", "#BEAT"},
+										  {"value", speedChange.tick / static_cast<float>(TICKS_PER_BEAT)},
+										 });
+					if (speedChange.sublayer_id)
+					{
+						entityData.push_back({{"name", "#TIMESCALE"},
+											  {"value", currentLayerSpeedChange.speed ? currentLayerSpeedChange.speed * speedChange.speed : speedChange.speed},
+											 });
+						entityData.push_back({{"name", "original_timescale"},
+											  {"value", speedChange.speed},
+											 });
+						speedChangeNamePrefix = "e";
+						currentSublayerSpeedChange = speedChange;
+					}
+					else
+					{
+						entityData.push_back({{"name", "#TIMESCALE"},
+											  {"value", currentSublayerSpeedChange.speed ? currentSublayerSpeedChange.speed * speedChange.speed : speedChange.speed},
+											 });
+						speedChangeNamePrefix = "i";
+						currentLayerSpeedChange = speedChange;
+					}
+					if (&speedChange != &consideredSpeedChanges.back())
+					{
+						// Set the reference of an intermediate speed change to the next speed change
+						const auto nextSpeedChange = std::next(&speedChange);
+						entityData.push_back({{"name", "next"},
+											  {"ref", "s" + std::to_string(sublayerID) + (nextSpeedChange->sublayer_id ? "e" : "i") + std::to_string(nextSpeedChange->ID)},
+											 });
+					}
+					entities.push_back({{"name", "s" + std::to_string(sublayerID) + speedChangeNamePrefix + std::to_string(speedChange.ID)},
+										{"archetype", "TimeScaleChange"},
+										{"data", entityData}
+									   });
+					entityData.clear();
+				} // End of loop over the sublayer's speed changes
+			} // End of loop over the sublayers
+		} // End of loop over the layers
+
+		// Serialize waypoints
+		for (const auto &waypoint : score.waypoints)
+		{
+			entities.push_back(waypoint);
+		}
+
+		// Extract the notes into a vector because that's sortable
+		std::vector<decltype(score.notes)::mapped_type> notesSortedByID;
+		std::ranges::transform(score.notes, std::back_inserter(notesSortedByID), [](const auto &n)
+		{
+			return n.second;
+		});
+		// Sort the notes ascendingly by ID (to ensure save file consistency)
+		std::ranges::sort(notesSortedByID, {}, &Note::ID);
+
+		// Serialize notes
+		for (const auto &note : notesSortedByID)
+		{
+			entityData.push_back({{"name", "#BEAT"},
+								  {"value", note.tick / static_cast<float>(TICKS_PER_BEAT)},
+							     });
+			entityData.push_back({{"name", "lane"},
+							      {"value", (note.lane - NUM_LANES / 2) / 2},
+							     });
+			entityData.push_back({{"name", "width"},
+							      {"value", note.width},
+							     });
+			if (note.sublayer_id)
+			{
+				entityData.push_back({{"name", "group"},
+								      {"ref", "s" + std::to_string(note.sublayer_id)},
+									 });
+				entityData.push_back({{"name", "parent_layer"},
+								      {"ref", "g" + score.layers[note.layer_id].layer_name},
+									 });
+			}
+			else
+			{
+				entityData.push_back({{"name", "group"},
+								      {"ref", "g" + score.layers[note.layer_id].layer_name},
+									 });
+			}
+			entityData.push_back({{"name", "shortenEarlyWindow"},
+								  {"value", note.earlyWindowShortenType},
+								 });
+			if (note.getStepType() != HoldStepType::Hidden)
+			{
+				entityData.push_back({{"name", "sfx"},
+									  {"value", toSfxInt(note.customSoundEffect)},
+									 });
+				if (note.getType() == NoteType::HoldStart)
+				{
+					entityData.push_back({{"name", "holdSfx"},
+										  {"value", toSfxInt(note.connectorSfx)},
+										 });
+				}
+			}
+			if (note.isFlick())
+			{
+				entityData.push_back({{"name", "direction"},
+									  {"value", note.getFlickDirectionID()},
+								     });
+			}
+
+			auto noteArchetype = note.getTypeName4Aurora();
+			uint8_t origin = 0; // The original note - needed because different notes can generate the same archetype
+
+			if (note.isHoldStart(score.holdNotes))
+			{
+				origin = 1;
+			}
+			else if (note.isHoldEnd(score.holdNotes))
+			{
+				origin = 2;
+			}
+
+			if (note.getType() == NoteType::HoldStart && // Flick starts cannot be hidden
+				note.getStepType() == HoldStepType::Hidden)
+			{
+				noteArchetype = "IgnoredNote";
+			}
+			else if (note.getType() == NoteType::HoldEnd && // Flick ends cannot be hidden
+					 note.getStepType() == HoldStepType::Hidden)
+			{
+				noteArchetype = "IgnoredNote";
+			}
+			else if (note.getType() == NoteType::HoldMid ||
+				(note.isFlick() && note.parentID != -1))
+			{
+				const auto &holdStart = score.holdNotes.at(note.parentID);
+				const auto pos = holdStart.getHoldStepIndex(note.ID);
+				if (pos != -1 &&
+					holdStart.steps[pos].step_type == HoldStepType::Hidden)
+				{
+					noteArchetype = "IgnoredNote";
+				}
+				if (pos != -1 &&
+					holdStart.steps[pos].step_type == HoldStepType::Skip)
+				{
+					// Replace the lane proper with the calculated lane of the outline, because this is what Sonolus expects
+					const auto [holdNoteBelow, holdNoteAbove] = note.getNonSkippedHoldStepNeighbours(score);
+
+					const auto outlineLane = ((note.tick - holdNoteBelow.value().get().tick) / (float)(holdNoteAbove.value().get().tick - holdNoteBelow.value().get().tick)) * (holdNoteAbove.value().get().lane - NUM_LANES / 2) / 2
+											 +
+											 ((holdNoteAbove.value().get().tick - note.tick) / (float)(holdNoteAbove.value().get().tick - holdNoteBelow.value().get().tick)) * (holdNoteBelow.value().get().lane - NUM_LANES / 2) / 2;
+					// The lane is always the 2nd element in the data array
+					entityData[1] =
+					{
+						{"name", "lane"},
+						{"value", outlineLane},
+					};
+
+					// This stores the lane of the note, not the lane of the outline (which don't coincide for tilted holds)
+					entityData.push_back({{"name", "skip"},
+										  {"value", (note.lane - NUM_LANES / 2) / 2},
+										 });
+				} // Skipped note
+			}
+
+			entities.push_back({{"name", std::to_string(note.ID)},
+								{"archetype", noteArchetype},
+								{"origin", origin},
+								{"data", entityData},
+							   });
+			entityData.clear();
+		}
+
+		// Create hold connectors
+		for (const auto &[id, holdNote] : score.holdNotes)
+		{
+			// Hold connector without mids
+			if (holdNote.steps.empty())
+			{
+				entityData.push_back({{"name", "head"},
+									  {"ref", std::to_string(holdNote.hold_start.ID)},
+									 });
+				entityData.push_back({{"name", "tail"},
+									  {"ref", std::to_string(holdNote.hold_end.ID)},
+									 });
+			}
+			else
+			{
+				// Hold connector with mids
+				const auto firstMid = holdNote.steps.front();
+				entityData.push_back({{"name", "head"},
+									  {"ref", std::to_string(holdNote.hold_start.ID)},
+									 });
+				entityData.push_back({{"name", "tail"},
+									  {"ref", std::to_string(firstMid.ID)},
+									 });
+				entityData.push_back({{"name", "next"},
+									  {"ref", "h" + std::to_string(firstMid.ID)},
+									 });
+			}
+
+			entities.push_back({{"name", "h" + std::to_string(holdNote.hold_start.ID)},
+								{"archetype", "HoldConnector"},
+								{"data", entityData},
+							   });
+			// Empty the connector data for the eventual mids
+			// Even if there are no mids in the current hold, it still needs to be emptied for the next hold
+			entityData.clear();
+
+			for (const auto &step : holdNote.steps)
+			{
+				// Set the previous entity
+				if (&step == &holdNote.steps.front())
+				{
+					// For the first mid set the previous entity to be the hold start
+					entityData.push_back({{"name", "prev"},
+									      {"ref", "h" + std::to_string(holdNote.hold_start.ID)},
+										 });
+				}
+				else
+				{
+					// For an intermediate mid set the previous entity to be the previous mid
+					const auto previousHoldMid = std::prev(&step);
+					entityData.push_back({{"name", "prev"},
+										  {"ref", "h" + std::to_string(previousHoldMid->ID)},
+										 });
+				}
+
+				// The head is always the hold mid ID
+				entityData.push_back({{"name", "head"},
+									  {"ref", std::to_string(step.ID)},
+									  });
+
+				// Set the tail and, if it's the case, the next entity
+				if (&step == &holdNote.steps.back())
+				{
+					// Set the tail of the last mid to the hold end; there will be no next entity in this case
+					entityData.push_back({{"name", "tail"},
+										  {"ref", std::to_string(holdNote.hold_end.ID)},
+										 });
+				}
+				else
+				{
+					// Set the tail of an intermediate mid to the next mid
+					const auto nextHoldMid = std::next(&step);
+					entityData.push_back({{"name", "tail"},
+										  {"ref", std::to_string(nextHoldMid->ID)},
+										 });
+
+					// For an intermediate mid set the next entity to be the next mid
+					entityData.push_back({{"name", "next"},
+										  {"ref", "h" + std::to_string(nextHoldMid->ID)},
+										 });
+				}
+
+				entities.push_back({{"name", "h" + std::to_string(step.ID)},
+									{"archetype", "HoldConnector"},
+									{"data", entityData}
+								   });
+				entityData.clear();
+			} // End of loop over the mids
+		} // End of loop over the holds
+
+		// Create simultaneous lines
+		std::vector<std::pair<int, Note>> notesSortedByLane(score.notes.begin(), score.notes.end());
+		std::ranges::sort(notesSortedByLane, [](const auto &n1, const auto &n2)
+		{
+			return n1.second.lane < n2.second.lane;
+		});
+		for (const auto &[id1, note1] : score.notes)
+		{
+			if (note1.getType() == NoteType::HoldMid ||
+				note1.getType() == NoteType::HoldEnd)
+			{
+				continue;
+			}
+
+			const auto it = std::ranges::find_if(std::as_const(notesSortedByLane), [&note1](const auto &note2)
+			{
+				if (note2.second.tick != note1.tick)
+				{
+					return false;
+				}
+
+				if (note2.second.layer_id != note1.layer_id)
+				{
+					return false;
+				}
+
+				if (note2.second.sublayer_id != note1.sublayer_id)
+				{
+					return false;
+				}
+
+				if (note2.second.lane <= note1.lane)
+				{
+					return false;
+				}
+
+				if (note2.second.getType() == NoteType::HoldMid ||
+					note2.second.getType() == NoteType::HoldEnd)
+				{
+					return false;
+				}
+
+				return true;
+			});
+
+			if (it == notesSortedByLane.cend())
+			{
+				continue;
+			}
+
+			entityData.push_back({{"name", "l"},
+									{"ref", std::to_string(note1.ID)},
+								});
+			entityData.push_back({{"name", "r"},
+									{"ref", std::to_string(it->second.ID)},
+								});
+			entities.push_back({{"archetype", "SimLine"},
+								{"data", entityData}
+								});
+			entityData.clear();
+		}
+
+		nlohmann::json saveFileRoot;
+		saveFileRoot["bgmOffset"] = - score.metadata.musicOffset / 1'000;
+		saveFileRoot["entities"] = entities;
+
+		const auto dataToCompress = saveFileRoot.dump();
+		std::string compressedSaveFile;
+
+		httplib::detail::gzip_compressor compressor;
+		const auto ret = compressor.compress(dataToCompress.c_str(),
+											 dataToCompress.size(), 
+											 true,
+											 [&](const char *compressed_data, const size_t compressed_data_len)
+		{
+			compressedSaveFile.append(compressed_data, compressed_data_len);
+			return true;
+		});
+
+		const std::wstring wFilename = IO::mbToWideStr(filename);
+		std::ofstream saveFile(wFilename, std::ofstream::binary);
+		saveFile << compressedSaveFile;
+		saveFile.flush();
+		saveFile.close();
+	}
+}

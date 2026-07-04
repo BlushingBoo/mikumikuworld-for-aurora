@@ -1,0 +1,3623 @@
+#include <algorithm>
+#include <execution>
+#include <string>
+
+#include "Application.h"
+#include "ApplicationConfiguration.h"
+#include "Colors.h"
+#include "Constants.h"
+#include "IconsFontAwesome5.h"
+#include "ResourceManager.h"
+#include "ScoreEditorTimeline.h"
+#include "Tempo.h"
+#include "UI.h"
+#include "Utilities.h"
+
+namespace MikuMikuWorld
+{
+	ScoreEditorTimeline::ScoreEditorTimeline(ScoreContext& context,
+	                                         std::unique_ptr<Renderer>& renderer)
+	    : scoreContext(context), scoreRenderer(renderer)
+	{
+		framebuffer = std::make_unique<Framebuffer>(1'920, 1'080);
+		playbackSpeed = 1.f;
+
+		background.load(config.backgroundImage.empty()
+		                    ? (Application::getAppDir() + R"(res\textures\default.png)")
+		                    : config.backgroundImage);
+		background.setBrightness(.67f);
+	}
+
+	float ScoreEditorTimeline::getNoteYPosFromTick(const int tick) const
+	{
+		return position.y + tickToPosition(tick) - visualOffset + size.y;
+	}
+
+	int ScoreEditorTimeline::positionToTick(const double pos) const
+	{
+		return roundf(pos / (UNIT_HEIGHT * zoom));
+	}
+
+	float ScoreEditorTimeline::tickToPosition(const int tick) const
+	{
+		return tick * UNIT_HEIGHT * zoom;
+	}
+
+	float ScoreEditorTimeline::positionToLane(const float pos) const
+	{
+		return (pos - laneOffset) / laneWidth;
+	}
+
+	float ScoreEditorTimeline::laneToPosition(const float lane) const
+	{
+		return laneOffset + (std::abs(lane) * laneWidth);
+	}
+
+	constexpr float ScoreEditorTimeline::getTimelineStartX() const
+	{
+		return position.x + laneOffset;
+	}
+
+	constexpr float ScoreEditorTimeline::getTimelineEndX() const
+	{
+		return getTimelineStartX() + (laneWidth * NUM_LANES);
+	}
+
+	constexpr float ScoreEditorTimeline::getTimelineStartX(const Score& score) const
+	{
+		return getTimelineStartX() - (laneWidth * score.metadata.laneExtension);
+	}
+
+	constexpr float ScoreEditorTimeline::getTimelineEndX(const Score& score) const
+	{
+		return getTimelineEndX() + (laneWidth * score.metadata.laneExtension);
+	}
+
+	bool ScoreEditorTimeline::isNoteVisible(const Note& note, const int offsetTicks) const
+	{
+		const auto y = getNoteYPosFromTick(note.tick + offsetTicks);
+		return y >= 0 && y <= size.y + position.y + 100;
+	}
+
+	float ScoreEditorTimeline::getZoom() const { return zoom; }
+
+	void ScoreEditorTimeline::setZoom(const float value)
+	{
+		auto tick = positionToTick(offset - size.y);
+		auto x1 = position.y - tickToPosition(tick) + offset;
+
+		zoom = std::clamp(value, MIN_ZOOM, MAX_ZOOM);
+
+		// Prevent jittery movement when zooming
+		auto x2 = position.y - tickToPosition(tick) + offset;
+		visualOffset = offset = std::max(offset + x1 - x2, minOffset);
+	}
+
+	int ScoreEditorTimeline::getDivision() const { return division; }
+
+	void ScoreEditorTimeline::setDivision(const int div) { division = std::clamp(div, 4, 1920); }
+
+	SnapMode ScoreEditorTimeline::getSnapMode() const { return snapMode; }
+
+	void ScoreEditorTimeline::setSnapMode(const SnapMode sm) { snapMode = sm; }
+
+	int ScoreEditorTimeline::snapTickFromPos(const double posY) const
+	{
+		return snapTick(positionToTick(posY), division);
+	}
+
+	int ScoreEditorTimeline::laneFromCenterPosition(const Score& score, const int lane,
+	                                                const int width)
+	{
+		return std::clamp(lane - (width / 2), MIN_LANE - score.metadata.laneExtension,
+		                  MAX_LANE - width + 1 + score.metadata.laneExtension);
+	}
+
+	void ScoreEditorTimeline::focusCursor(const ScoreContext& context, const Direction direction)
+	{
+		const auto cursorY = tickToPosition(context.cursorTick);
+		if (direction == Direction::Down)
+		{
+			const auto timelineOffset = size.y * (1.0f - config.cursorPositionThreshold);
+			if (cursorY <= offset - timelineOffset)
+			{
+				offset = cursorY + timelineOffset;
+			}
+		}
+		else
+		{
+			const auto timelineOffset = size.y * config.cursorPositionThreshold;
+			if (cursorY >= offset - timelineOffset)
+			{
+				offset = cursorY + timelineOffset;
+			}
+		}
+	}
+
+	void ScoreEditorTimeline::updateScrollbar()
+	{
+		const auto drawList = ImGui::GetWindowDrawList();
+
+		if (!drawList)
+		{
+			return;
+		}
+
+		const auto scrollbarWidth = ImGui::GetStyle().ScrollbarSize;
+		const auto paddingY = 30.0f;
+		const auto windowEndTop = ImGui::GetWindowPos() +
+		                          ImVec2{ ImGui::GetWindowSize().x - scrollbarWidth - 4, paddingY };
+		const auto windowEndBottom =
+		    windowEndTop +
+		    ImVec2{ scrollbarWidth + 2,
+			        ImGui::GetWindowSize().y - (paddingY * 1.3f) - UI::toolbarBtnSize.y - 5 };
+
+		// Calculate handle height
+		const auto heightRatio = size.y / ((maxOffset - minOffset) * zoom);
+		const auto handleHeight =
+		    std::max(20.0f, ((windowEndBottom.y - windowEndTop.y) * heightRatio) + 30.0f);
+		const auto scrollHeight = windowEndBottom.y - windowEndTop.y - handleHeight;
+
+		// Calculate handle position
+		const auto currentOffset = offset - minOffset;
+		auto positionRatio = std::min(1.0f, currentOffset / ((maxOffset * zoom) - minOffset));
+		auto handlePosition = windowEndBottom.y - (scrollHeight * positionRatio) - handleHeight;
+
+		// Make handle slightly narrower than the background
+		const auto scrollHandleMin = ImVec2{ windowEndTop.x + 2, handlePosition };
+		const auto scrollHandleMax =
+		    ImVec2{ windowEndTop.x + scrollbarWidth - 2, handlePosition + handleHeight };
+
+		// Handle "button"
+		ImGuiCol handleColor = ImGuiCol_ScrollbarGrab;
+		ImGui::SetCursorScreenPos(scrollHandleMin);
+		ImGui::InvisibleButton("##scroll_handle", ImVec2{ scrollbarWidth, handleHeight });
+		if (ImGui::IsItemHovered())
+		{
+			handleColor = ImGuiCol_ScrollbarGrabHovered;
+		}
+
+		if (ImGui::IsItemActivated())
+		{
+			scrollStartY = ImGui::GetMousePos().y;
+		}
+
+		if (ImGui::IsItemActive())
+		{
+			handleColor = ImGuiCol_ScrollbarGrabActive;
+			const float dragDeltaY = scrollStartY - ImGui::GetMousePos().y;
+			if (abs(dragDeltaY) > 0)
+			{
+				// convert handle position to timeline offset
+				handlePosition -= dragDeltaY;
+				positionRatio =
+				    std::min(1.0f, 1 - ((handlePosition - windowEndTop.y) / scrollHeight));
+				const float newOffset = ((maxOffset * zoom) - minOffset) * positionRatio;
+
+				offset = newOffset + minOffset;
+				scrollStartY = ImGui::GetMousePos().y;
+			}
+		}
+
+		if (!ImGui::IsItemActive() && positionRatio >= 0.92f)
+		{
+			maxOffset += 2000;
+		}
+
+		ImGui::SetCursorScreenPos(windowEndTop);
+		ImGui::InvisibleButton("##scroll_background",
+		                       ImVec2{ scrollbarWidth, scrollHeight + handleHeight },
+		                       ImGuiTreeNodeFlags_AllowOverlap);
+		if (ImGui::IsItemActivated())
+		{
+			const auto yPos = std::clamp(ImGui::GetMousePos().y, windowEndTop.y,
+			                             windowEndBottom.y - handleHeight);
+
+			// Convert handle position to timeline offset
+			positionRatio = std::clamp(1 - ((yPos - windowEndTop.y)) / scrollHeight, 0.0f, 1.0f);
+			const auto newOffset = ((maxOffset * zoom) - minOffset) * positionRatio;
+
+			offset = newOffset + minOffset;
+		}
+
+		const auto scrollBgColor =
+		    ImGui::ColorConvertFloat4ToU32(ImGui::GetStyleColorVec4(ImGuiCol_ScrollbarBg));
+		const auto scrollHandleColor =
+		    ImGui::ColorConvertFloat4ToU32(ImGui::GetStyleColorVec4(handleColor));
+		drawList->AddRectFilled(windowEndTop, windowEndBottom, scrollBgColor, 0);
+		drawList->AddRectFilled(scrollHandleMin, scrollHandleMax, scrollHandleColor,
+		                        ImGui::GetStyle().ScrollbarRounding, ImDrawFlags_RoundCornersAll);
+	}
+
+	void ScoreEditorTimeline::calculateMaxOffsetFromScore(const Score& score)
+	{
+		int maxTick = 0;
+		for (const auto& [id, note] : score.notes)
+		{
+			maxTick = std::max(maxTick, note.tick);
+		}
+
+		// Current offset may be greater than calculated offset from score
+		maxOffset = std::max(offset / zoom, (maxTick * UNIT_HEIGHT) + 1000);
+	}
+
+	void ScoreEditorTimeline::updateScrollingPosition()
+	{
+		if (config.useSmoothScrolling)
+		{
+			const auto scrollAmount = offset - visualOffset;
+			auto remainingScroll = abs(scrollAmount);
+			const auto delta =
+			    scrollAmount / (config.smoothScrollingTime / (ImGui::GetIO().DeltaTime * 1000));
+
+			visualOffset += std::min(remainingScroll, delta);
+			remainingScroll = std::max(0.0f, remainingScroll - abs(delta));
+		}
+		else
+		{
+			visualOffset = offset;
+		}
+	}
+
+	void ScoreEditorTimeline::contextMenu() const
+	{
+		// The BeginPopupContextWindow function displays the context menu on right click *release*
+		if (ImGui::BeginPopupContextWindow(IMGUI_TITLE(ICON_FA_MUSIC, "notes_timeline")))
+		{
+			if (ImGui::MenuItem(getString("delete"), ToShortcutString(config.input.deleteSelection),
+			                    false, !scoreContext.selectedNotes.empty()))
+			{
+				scoreContext.deleteSelection(scoreContext.selectedNotes,
+				                             scoreContext.selectedSpeedChanges);
+			}
+
+			ImGui::Separator();
+
+			if (ImGui::MenuItem(getString("cut"), ToShortcutString(config.input.cutSelection),
+			                    false, !scoreContext.selectedNotes.empty()))
+			{
+				scoreContext.cutSelection();
+			}
+
+			if (ImGui::MenuItem(getString("copy"), ToShortcutString(config.input.copySelection),
+			                    false, !scoreContext.selectedNotes.empty()))
+			{
+				scoreContext.copySelection();
+			}
+
+			if (ImGui::MenuItem(getString("paste"), ToShortcutString(config.input.paste), false,
+			                    scoreContext.copyOrCutSelected))
+			{
+				scoreContext.paste(false);
+			}
+
+			if (ImGui::MenuItem(getString("flip_paste"), ToShortcutString(config.input.flipPaste),
+			                    false, scoreContext.copyOrCutSelected))
+			{
+				scoreContext.paste(true);
+			}
+
+			if (ImGui::MenuItem(getString("duplicate"), ToShortcutString(config.input.duplicate),
+			                    false, !scoreContext.selectedNotes.empty()))
+			{
+				scoreContext.duplicateSelection(false);
+			}
+
+			if (ImGui::MenuItem(getString("flip_duplicate"),
+			                    ToShortcutString(config.input.flipDuplicate), false,
+			                    !scoreContext.selectedNotes.empty()))
+			{
+				scoreContext.duplicateSelection(true);
+			}
+
+			if (ImGui::MenuItem(getString("flip"), ToShortcutString(config.input.flip), false,
+			                    !scoreContext.selectedNotes.empty()))
+			{
+				scoreContext.flipSelection();
+			}
+
+			if (ImGui::MenuItem(getString("mirror"), ToShortcutString(config.input.mirror), false,
+			                    !scoreContext.selectedNotes.empty()))
+			{
+				scoreContext.mirrorSelection();
+			}
+
+			if (ImGui::MenuItem(getString("clamp"), ToShortcutString(config.input.clamp), false,
+			                    !scoreContext.selectedNotes.empty()))
+			{
+				scoreContext.clampSelection();
+			}
+
+			if (ImGui::MenuItem(getString("spread"), ToShortcutString(config.input.spread), false,
+			                    !scoreContext.selectedNotes.empty()))
+			{
+				scoreContext.spreadSelection();
+			}
+
+			if (ImGui::MenuItem(getString("align"), nullptr, false,
+			                    scoreContext.selectionCanAlign()))
+			{
+				scoreContext.alignSelection();
+			}
+
+			ImGui::Separator();
+
+			if (ImGui::BeginMenu(getString("layer"), scoreContext.selectedNotes.size()))
+			{
+				for (int i = 0; i < scoreContext.score.layers.size(); ++i)
+				{
+					if (ImGui::MenuItem(scoreContext.score.layers[i].layer_name.c_str()))
+					{
+						scoreContext.setLayer(i);
+					}
+				}
+				ImGui::EndMenu();
+			}
+
+			if (ImGui::MenuItem(getString("group"), ToShortcutString(config.input.group), false,
+			                    scoreContext.selectionCanGroup()))
+			{
+				scoreContext.groupSelection();
+			}
+
+			if (ImGui::MenuItem(getString("ungroup"), ToShortcutString(config.input.ungroup), false,
+			                    scoreContext.selectionCanUngroup()))
+			{
+				scoreContext.ungroupSelection();
+			}
+
+			ImGui::Separator();
+
+			if (ImGui::MenuItem(getString("double_bpm"), NULL, false, hasRightClickedBPM))
+			{
+				scoreContext.doubleBPM(rightClickedTempoTick);
+			}
+
+			if (ImGui::MenuItem(getString("halve_bpm"), NULL, false, hasRightClickedBPM))
+			{
+				scoreContext.halveBPM(rightClickedTempoTick);
+			}
+
+			ImGui::Separator();
+
+			const auto canShrink =
+			    (scoreContext.selectedNotes.size() + scoreContext.selectedSpeedChanges.size()) >= 1;
+			if (ImGui::MenuItem(getString("shrink_up"), NULL, false, canShrink))
+			{
+				scoreContext.shrinkSelection(Direction::Up);
+			}
+
+			if (ImGui::MenuItem(getString("shrink_down"), NULL, false, canShrink))
+			{
+				scoreContext.shrinkSelection(Direction::Down);
+			}
+
+			ImGui::Separator();
+
+			if (ImGui::MenuItem(getString("connect_holds"), NULL, false,
+			                    scoreContext.selectionCanConnect()))
+			{
+				scoreContext.connectHoldsInSelection();
+			}
+
+			if (ImGui::MenuItem(getString("split_hold"), NULL, false,
+			                    scoreContext.selectionHasStep() &&
+			                        scoreContext.selectedNotes.size() == 1))
+			{
+				scoreContext.splitHoldInSelection();
+			}
+
+			int selectedMidNum = 0;
+			int selectedStartNum = 0;
+			for (const auto& noteId : scoreContext.selectedNotes)
+			{
+				const auto note = scoreContext.score.notes.at(noteId);
+				if (note.isHoldStart(scoreContext.score.holdNotes))
+				{
+					selectedStartNum += 1;
+				}
+				else if (note.isHold(scoreContext.score.holdNotes) &&
+				         !note.isHoldEnd(scoreContext.score.holdNotes))
+				{
+					selectedMidNum += 1;
+				}
+			}
+			int selectedTickNum = selectedMidNum + selectedStartNum;
+
+			if (ImGui::MenuItem(getString("repeat_hold_mids"), NULL, false,
+			                    selectedTickNum >= 3 and selectedStartNum < 2))
+			{
+				scoreContext.repeatMidsInSelection(scoreContext);
+			}
+
+			ImGui::Separator();
+
+			if (ImGui::MenuItem(getString("lerp_speed_changes"), NULL, false,
+			                    scoreContext.selectedSpeedChanges.size() >= 2))
+			{
+				scoreContext.lerpSpeedChanges(division);
+			}
+
+			ImGui::EndPopup();
+		}
+	}
+
+	void ScoreEditorTimeline::updateHolds()
+	{
+		// This is where we extend a hold note if the user places a hold mid above a hold end
+		const float minLane = MIN_LANE - scoreContext.score.metadata.laneExtension;
+		const float maxLane = MAX_LANE + scoreContext.score.metadata.laneExtension;
+
+		const auto holds = scoreContext.getHoldsFromSelection();
+		for (const auto id : holds)
+		{
+			HoldNote& hold = scoreContext.score.holdNotes.at(id);
+			Note& start = scoreContext.score.notes.at(id);
+			Note& end = scoreContext.score.notes.at(hold.hold_end.ID);
+
+			// Ensure the start is below the end
+			if (start.tick > end.tick)
+			{
+				// Enable undo/redo mechanism for these changes
+				auto prev = scoreContext.score;
+
+				std::swap(start.tick, end.tick);
+				std::swap(start.lane, end.lane);
+
+				scoreContext.pushHistory("Swap hold start with hold end", prev, scoreContext.score);
+			}
+
+			// Ensure the mids are between the start and the end
+			if (hold.steps.size())
+			{
+				hold.sortHoldSteps(scoreContext.score);
+
+				Note& firstMid = scoreContext.score.notes.at(hold.steps[0].ID);
+				if (start.tick > firstMid.tick)
+				{
+					// Enable undo/redo mechanism for these changes
+					auto prev = scoreContext.score;
+
+					std::swap(start.tick, firstMid.tick);
+					std::swap(start.lane, firstMid.lane);
+					start.lane = std::clamp(start.lane, minLane, maxLane - start.width + 1);
+					firstMid.lane =
+					    std::clamp(firstMid.lane, minLane, maxLane - firstMid.width + 1);
+
+					scoreContext.pushHistory("Swap hold start with the first hold mid", prev,
+					                         scoreContext.score);
+				}
+
+				// Moving mids above ends handling
+				Note& lastMid = scoreContext.score.notes.at(hold.steps[hold.steps.size() - 1].ID);
+				if (end.tick < lastMid.tick)
+				{
+					// Hold note extension handling
+					if (!end.isFlick())
+					{
+						// A flick stays a flick no matter if it's a mid or an end
+						// Otherwise switch its type
+						end.setType(NoteType::HoldMid);
+					}
+					if (!lastMid.isFlick())
+					{
+						// A flick stays a flick no matter if it's a mid or an end
+						// Otherwise switch its type
+						lastMid.setType(NoteType::HoldEnd);
+					}
+
+					// Swap hold type
+					const auto lastMidStepType = lastMid.getStepType();
+					lastMid.setStepType(end.getStepType());
+					end.setStepType(lastMidStepType);
+
+					// Swap the hold mid with the hold end
+					hold.hold_end.ID = lastMid.ID;
+					hold.steps.back().ID = end.ID;
+				}
+			}
+
+			hold.sortHoldSteps(scoreContext.score);
+			skipUpdateAfterSortingSteps = true;
+		}
+	}
+
+	void ScoreEditorTimeline::handleKeyboardShortcuts() const
+	{
+		const bool mouseReleased = ImGui::IsMouseReleased(ImGuiMouseButton_Left);
+
+		// Helper to check if a binding is triggered
+		// For hold keys: triggers when the mouse is released while the key is held down
+		auto isTriggered = [mouseReleased](const MultiInputBinding& binding, bool isHoldKey)
+		{
+			if (isHoldKey)
+			{
+				if (mouseReleased)
+					return ImGui::IsAnyDown(binding);
+				return false;
+			}
+
+			return ImGui::IsAnyPressed(binding);
+		};
+
+		if (hoveredNoteID == -1 && scoreContext.selectedNotes.empty() &&
+		    scoreContext.selectedSpeedChanges.empty())
+		{
+			return;
+		}
+
+		Score prev = scoreContext.score;
+		auto edited = false;
+
+		bool resetProps = isTriggered(config.input.resetNoteProps, true);
+		bool makeFlickLeft = isTriggered(config.input.makeFlickLeft, true);
+		bool makeFlickRight = isTriggered(config.input.makeFlickRight, true);
+		bool makeFlickUp = isTriggered(config.input.makeFlickUp, true);
+		bool makeFlickDown = isTriggered(config.input.makeFlickDown, true);
+		bool shortenPerfect = isTriggered(config.input.shortenToPerfectWindow, true);
+		bool shortenGreat = isTriggered(config.input.shortenToGreatWindow, true);
+		bool shortenGood = isTriggered(config.input.shortenToGoodWindow, true);
+		bool makeHidden = isTriggered(config.input.makeHoldNoteHidden, true);
+		bool makeSkip = isTriggered(config.input.makeMidSkipped, true);
+		bool makeSfxAlt2 = isTriggered(config.input.makeSfxAlt2, true);
+		bool makeSfxAlt3 = isTriggered(config.input.makeSfxAlt3, true);
+		bool makeSfxAlt4 = isTriggered(config.input.makeSfxAlt4, true);
+		bool makeSfxMute = isTriggered(config.input.makeSfxMute, true);
+		bool makeConnSfxMute = isTriggered(config.input.makeConnSfxMute, true);
+		bool makeConnSfxAlt2 = isTriggered(config.input.makeConnSfxAlt2, true);
+		bool makeConnSfxAlt3 = isTriggered(config.input.makeConnSfxAlt3, true);
+		bool makeConnSfxAlt4 = isTriggered(config.input.makeConnSfxAlt4, true);
+
+		// Speed change reset
+		if (resetProps)
+		{
+			for (const auto id : scoreContext.selectedSpeedChanges)
+			{
+				auto& speedChange = scoreContext.score.speedChanges.at(id);
+				if (speedChange.speed != 1.0f)
+				{
+					speedChange.speed = 1.0f;
+					edited = true;
+				}
+			}
+		}
+
+		if (hoveredNoteID != -1 || !scoreContext.selectedNotes.empty())
+		{
+			// If multiple notes are selected but the modifier is pressed while hovering one, apply
+			// the modifier to the hovered note
+			const auto concernedNotes = hoveredNoteID != -1 ? std::initializer_list{ hoveredNoteID }
+			                                                : scoreContext.selectedNotes;
+
+			// If the insert hold tool is selected and a modifier is pressed while above the hold
+			// start, no longer apply the modifier to the hold end
+			const auto lastUserChange = scoreContext.getLastUserChange();
+
+			for (const auto noteID : concernedNotes)
+			{
+				auto& currentNote = scoreContext.score.notes[noteID];
+				auto& concernedNote = currentNote.getType() == NoteType::HoldStart &&
+				                              currentMode == TimelineMode::InsertHoldStart &&
+				                              lastUserChange == "Insert hold"
+				                          ? scoreContext.score.notes.at(
+				                                scoreContext.score.holdNotes[noteID].hold_end.ID)
+				                          : currentNote;
+
+				if (makeFlickLeft)
+				{
+					if (concernedNote.getStepType() == HoldStepType::Hidden)
+					{
+						concernedNote.setHoldType(scoreContext.score.holdNotes,
+						                          HoldStepType::Normal);
+						concernedNote.setStepType(HoldStepType::Normal);
+					}
+					concernedNote.setType(NoteType::FlickLeft);
+					edited = true;
+				}
+
+				if (makeFlickRight)
+				{
+					if (concernedNote.getStepType() == HoldStepType::Hidden)
+					{
+						concernedNote.setHoldType(scoreContext.score.holdNotes,
+						                          HoldStepType::Normal);
+						concernedNote.setStepType(HoldStepType::Normal);
+					}
+					concernedNote.setType(NoteType::FlickRight);
+					edited = true;
+				}
+
+				if (makeFlickUp)
+				{
+					if (concernedNote.getStepType() == HoldStepType::Hidden)
+					{
+						concernedNote.setHoldType(scoreContext.score.holdNotes,
+						                          HoldStepType::Normal);
+						concernedNote.setStepType(HoldStepType::Normal);
+					}
+					concernedNote.setType(NoteType::FlickUp);
+					edited = true;
+				}
+
+				if (makeFlickDown)
+				{
+					if (concernedNote.getStepType() == HoldStepType::Hidden)
+					{
+						concernedNote.setHoldType(scoreContext.score.holdNotes,
+						                          HoldStepType::Normal);
+						concernedNote.setStepType(HoldStepType::Normal);
+					}
+					concernedNote.setType(NoteType::FlickDown);
+					edited = true;
+				}
+
+				if (shortenPerfect)
+				{
+					if (concernedNote.getStepType() != HoldStepType::Hidden)
+					{
+						concernedNote.earlyWindowShortenType = ShortenToWindowType::Perfect;
+						edited = true;
+					}
+				}
+
+				if (shortenGreat)
+				{
+					if (concernedNote.getStepType() != HoldStepType::Hidden)
+					{
+						concernedNote.earlyWindowShortenType = ShortenToWindowType::Great;
+						edited = true;
+					}
+				}
+
+				if (shortenGood)
+				{
+					if (!((concernedNote.isHoldMid(scoreContext.score.holdNotes) &&
+					       !concernedNote.isFlick()) ||
+					      concernedNote.isHoldEnd(scoreContext.score.holdNotes) &&
+					          !concernedNote.isFlick()) &&
+					    concernedNote.getStepType() != HoldStepType::Hidden)
+					{
+						concernedNote.earlyWindowShortenType = ShortenToWindowType::Good;
+						edited = true;
+					}
+				}
+
+				if (makeHidden)
+				{
+					if (concernedNote.isHold(scoreContext.score.holdNotes))
+					{
+						if (concernedNote.isFlick())
+						{
+							concernedNote.flick = FlickType::None;
+							concernedNote.setType(
+							    concernedNote.isHoldStart(scoreContext.score.holdNotes)
+							        ? NoteType::HoldStart
+							    : concernedNote.isHoldEnd(scoreContext.score.holdNotes)
+							        ? NoteType::HoldEnd
+							        : NoteType::HoldMid);
+						}
+						concernedNote.setHoldType(scoreContext.score.holdNotes,
+						                          HoldStepType::Hidden);
+						concernedNote.setStepType(HoldStepType::Hidden);
+						// Clear SFX when hiding (hidden notes don't play sounds)
+						// but preserve connectorSfx on hold starts
+						concernedNote.customSoundEffect = CustomSoundEffect::Default;
+						concernedNote.earlyWindowShortenType = ShortenToWindowType::None;
+						edited = true;
+					}
+				}
+
+				if (makeSkip) // Hold starts and ends cannot be skipped
+				{
+					if (concernedNote.isHold(scoreContext.score.holdNotes) &&
+					    !concernedNote.isHoldStart(scoreContext.score.holdNotes) &&
+					    !concernedNote.isHoldEnd(scoreContext.score.holdNotes))
+					{
+						concernedNote.setHoldType(scoreContext.score.holdNotes, HoldStepType::Skip);
+						concernedNote.setStepType(HoldStepType::Skip);
+						edited = true;
+					}
+				}
+
+				// Note reset
+				if (resetProps)
+				{
+					if (concernedNote.connectorSfx != CustomSoundEffect::Default)
+					{
+						concernedNote.connectorSfx = CustomSoundEffect::Default;
+						edited = true;
+					}
+
+					if (concernedNote.earlyWindowShortenType != ShortenToWindowType::None)
+					{
+						concernedNote.earlyWindowShortenType = ShortenToWindowType::None;
+						edited = true;
+					}
+
+					if (concernedNote.customSoundEffect != CustomSoundEffect::Default)
+					{
+						concernedNote.customSoundEffect = CustomSoundEffect::Default;
+						edited = true;
+					}
+
+					if (concernedNote.isHold(scoreContext.score.holdNotes))
+					{
+						// Hold note
+						concernedNote.setHoldType(scoreContext.score.holdNotes,
+						                          HoldStepType::Normal);
+						concernedNote.setStepType(HoldStepType::Normal);
+						edited = true;
+					}
+
+					if (concernedNote.isFlick())
+					{
+						// Flick
+						if (concernedNote.isHold(scoreContext.score.holdNotes))
+						{
+							if (concernedNote.isHoldStart(scoreContext.score.holdNotes))
+							{
+								// Hold start flick
+								concernedNote.setType(NoteType::HoldStart);
+							}
+							else if (concernedNote.isHoldEnd(scoreContext.score.holdNotes))
+							{
+								// Hold end flick
+								concernedNote.setType(NoteType::HoldEnd);
+							}
+							else
+							{
+								// Hold mid (step) flick
+								concernedNote.setType(NoteType::HoldMid);
+								concernedNote.setHoldType(scoreContext.score.holdNotes,
+								                          HoldStepType::Normal);
+								concernedNote.setStepType(HoldStepType::Normal);
+							}
+						}
+						else
+						{
+							// Standalone flick
+							concernedNote.setType(NoteType::Tap);
+						}
+						edited = true;
+					}
+				}
+
+				// Sound effects modifiers
+				if (makeSfxAlt2)
+				{
+					if (concernedNote.getStepType() != HoldStepType::Hidden)
+					{
+						concernedNote.customSoundEffect = CustomSoundEffect::Alt2;
+						edited = true;
+					}
+				}
+
+				if (makeSfxAlt3)
+				{
+					if (concernedNote.getStepType() != HoldStepType::Hidden)
+					{
+						concernedNote.customSoundEffect = CustomSoundEffect::Alt3;
+						edited = true;
+					}
+				}
+
+				if (makeSfxAlt4)
+				{
+					if (concernedNote.getStepType() != HoldStepType::Hidden)
+					{
+						concernedNote.customSoundEffect = CustomSoundEffect::Alt4;
+						edited = true;
+					}
+				}
+
+				if (makeSfxMute)
+				{
+					if (concernedNote.getStepType() != HoldStepType::Hidden)
+					{
+						concernedNote.customSoundEffect = CustomSoundEffect::Mute;
+						edited = true;
+					}
+				}
+
+				// Connector SFX modifiers
+				if (concernedNote.isHoldStart(scoreContext.score.holdNotes))
+				{
+					if (makeConnSfxMute)
+					{
+						concernedNote.connectorSfx = CustomSoundEffect::Mute;
+						edited = true;
+					}
+					else if (makeConnSfxAlt2)
+					{
+						concernedNote.connectorSfx = CustomSoundEffect::Alt2;
+						edited = true;
+					}
+					else if (makeConnSfxAlt3)
+					{
+						concernedNote.connectorSfx = CustomSoundEffect::Alt3;
+						edited = true;
+					}
+					else if (makeConnSfxAlt4)
+					{
+						concernedNote.connectorSfx = CustomSoundEffect::Alt4;
+						edited = true;
+					}
+				}
+			} // End of the loop over the selected notes
+		}
+
+		if (edited)
+		{
+			scoreContext.pushHistory("Update objects with the modifier keys", prev,
+			                         scoreContext.score);
+		}
+	}
+
+	void ScoreEditorTimeline::handleGroupSelection()
+	{
+		if (!playing && !scoreContext.pasteData.pasting &&
+		    ImGui::IsMouseReleased(ImGuiMouseButton_Left) && currentMode == TimelineMode::Select)
+		{
+
+			for (const auto sublayer_id : scoreContext.score.sublayers)
+			{
+				if (std::ranges::any_of(
+				        scoreContext.selectedNotes, [this, sublayer_id](const auto i)
+				        { return scoreContext.score.notes[i].sublayer_id == sublayer_id; }) ||
+				    std::ranges::any_of(
+				        scoreContext.selectedSpeedChanges, [this, sublayer_id](const auto i)
+				        { return scoreContext.score.speedChanges[i].sublayer_id == sublayer_id; }))
+				{
+					for (const auto& note : scoreContext.score.notes)
+					{
+						if (note.second.sublayer_id == sublayer_id)
+						{
+							scoreContext.selectedNotes.insert(note.first);
+						}
+					}
+					for (const auto& speed_change : scoreContext.score.speedChanges)
+					{
+						if (speed_change.second.sublayer_id == sublayer_id)
+						{
+							scoreContext.selectedSpeedChanges.insert(speed_change.first);
+						}
+					}
+				}
+			}
+		}
+	}
+
+	void ScoreEditorTimeline::update(ScoreContext& context, EditArgs& edit)
+	{
+		prevSize = size;
+		prevPos = position;
+
+		// Make space for the scrollbar and the status bar
+		size = ImGui::GetContentRegionAvail() -
+		       ImVec2{ ImGui::GetStyle().ScrollbarSize, UI::toolbarBtnSize.y };
+		position = ImGui::GetCursorScreenPos();
+		boundaries = ImRect(position, position + size);
+		mouseInTimeline = ImGui::IsMouseHoveringRect(position, position + size);
+
+		laneOffset = (size.x * .5f) - (NUM_LANES * laneWidth * .5f);
+		minOffset = size.y - 50;
+
+		ImDrawList* const drawList = ImGui::GetWindowDrawList();
+		drawList->PushClipRect(boundaries.Min, boundaries.Max, true);
+		drawList->AddRectFilled(boundaries.Min, boundaries.Max, 0xff202020);
+
+		if (background.isDirty())
+		{
+			background.resize({ size.x, size.y });
+			background.process(scoreRenderer.get());
+		}
+		else if (prevSize.x != size.x || prevSize.y != size.y)
+		{
+			background.resize({ size.x, size.y });
+		}
+
+		if (config.drawBackground)
+		{
+			const float bgWidth = static_cast<float>(background.getWidth());
+			const float bgHeight = static_cast<float>(background.getHeight());
+			const ImVec2 bgPos{ position.x - (abs(bgWidth - size.x) / 2.0f),
+				                position.y - (abs(bgHeight - size.y) / 2.0f) };
+			drawList->AddImage((ImTextureID)background.getTextureID(), bgPos,
+			                   bgPos + ImVec2{ bgWidth, bgHeight });
+		}
+
+		// Remember whether the last mouse left click was in the timeline or not
+		static bool clickedOnTimeline = false;
+		if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+		{
+			clickedOnTimeline = mouseInTimeline;
+		}
+
+		const bool pasting = context.pasteData.pasting;
+		const ImGuiIO& io = ImGui::GetIO();
+		// Get mouse position relative to timeline
+		mousePos = io.MousePos - position;
+		mousePos.y -= offset;
+		if (mouseInTimeline && !UI::isAnyPopupOpen())
+		{
+			if (io.KeyCtrl)
+			{
+				setZoom(zoom + (io.MouseWheel * 0.1f));
+			}
+			else
+			{
+				float scrollAmount = io.MouseWheel * SCROLL_UNIT;
+				offset += scrollAmount *
+				          (io.KeyShift ? config.scrollSpeedShift : config.scrollSpeedNormal);
+			}
+
+			if (!isHoveringNote && !isHoldingNote && !insertingHold && !pasting &&
+			    currentMode == TimelineMode::Select)
+			{
+				// Clicked inside timeline, the current mouse position is the first drag point
+				if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+				{
+					dragStart = mousePos;
+					if (!io.KeyCtrl && !io.KeyAlt &&
+					    !ImGui::IsPopupOpen(IMGUI_TITLE(ICON_FA_MUSIC, "notes_timeline")))
+					{
+						context.selectedNotes.clear();
+						context.selectedSpeedChanges.clear();
+					}
+				}
+
+				// Clicked and dragging inside the timeline
+				if (clickedOnTimeline && ImGui::IsMouseDown(ImGuiMouseButton_Left) &&
+				    ImGui::IsMouseDragPastThreshold(0, 10.f))
+				{
+					dragging = true;
+				}
+			}
+		}
+
+		offset = std::max(offset, minOffset);
+		updateScrollingPosition();
+
+		// Draw the selection rectangle after notes are rendered
+		if (dragging && ImGui::IsMouseReleased(ImGuiMouseButton_Left) && !pasting)
+		{
+			// Calculate drag selection
+			const float left = std::min(dragStart.x, mousePos.x);
+			const float right = std::max(dragStart.x, mousePos.x);
+			const float top = std::min(dragStart.y, mousePos.y);
+			const float bottom = std::max(dragStart.y, mousePos.y);
+
+			if (!io.KeyAlt && !io.KeyCtrl)
+			{
+				context.selectedNotes.clear();
+				context.selectedSpeedChanges.clear();
+			}
+
+			const float yThreshold = (notesHeight * .5f) + 2.f;
+			for (const auto& [id, note] : context.score.notes)
+			{
+				const bool layerHidden = context.score.layers.at(note.layer_id).hidden;
+				if ((layerHidden || note.layer_id != context.selectedLayer) &&
+				    !context.showAllLayers)
+				{
+					continue;
+				}
+				const float x1 = laneToPosition(note.lane);
+				const float x2 = laneToPosition(note.lane + note.width);
+				const float y = -tickToPosition(note.tick);
+
+				if (right > x1 && left < x2 &&
+				    isWithinRange(y, top - yThreshold, bottom + yThreshold))
+				{
+					if (io.KeyAlt)
+						context.selectedNotes.erase(id);
+					else
+						context.selectedNotes.insert(id);
+				}
+			}
+			for (const auto& [id, sc] : context.score.speedChanges)
+			{
+				const float lx =
+				    laneToPosition(MAX_LANE + context.score.metadata.laneExtension + 1) + 123;
+				const float rx =
+				    laneToPosition(MAX_LANE + context.score.metadata.laneExtension + 1) + 180;
+				const float y = -tickToPosition(sc.tick);
+
+				if (right > lx && left < rx &&
+				    (sc.layer_id == context.selectedLayer || context.showAllLayers) &&
+				    isWithinRange(y, top - yThreshold / 2, bottom + yThreshold / 2))
+				{
+					if (io.KeyAlt)
+						context.selectedSpeedChanges.erase(id);
+					else
+						context.selectedSpeedChanges.insert(id);
+				}
+			}
+
+			dragging = false;
+		}
+
+		const float x1 = getTimelineStartX();
+		const float x2 = getTimelineEndX();
+		const float exX1 = getTimelineStartX(context.score);
+		const float exX2 = getTimelineEndX(context.score);
+
+		// Draw the lanes
+		for (uint8_t l = -context.score.metadata.laneExtension;
+		     l < NUM_LANES + context.score.metadata.laneExtension; ++l)
+		{
+			const auto x = position.x + laneToPosition(l);
+			const bool isBoldLane = !(l & 1);
+			const bool isMainLane = (l + 2) % 4 == 0;
+			drawList->AddRectFilled(
+			    { x, position.y }, { x + laneWidth, position.y + size.y },
+			    isMainLane
+			        ? Color::abgrToInt(std::clamp((int)(config.laneOpacity * 255), 0, 255),
+			                           config.mainLaneColor.b * 255, config.mainLaneColor.g * 255,
+			                           config.mainLaneColor.r * 255)
+			    : isBoldLane
+			        ? Color::abgrToInt(std::clamp((int)(config.laneOpacity * 255), 0, 255),
+			                           config.laneColor.b * 255, config.laneColor.g * 255,
+			                           config.laneColor.r * 255)
+			        : Color::abgrToInt(std::clamp((int)(config.laneOpacity * 255), 0, 255),
+			                           config.subLaneColor.b * 255, config.subLaneColor.g * 255,
+			                           config.subLaneColor.r * 255));
+		}
+
+		// Draw the measures, the beats and the dividers
+		// The measures are the thick horizontal lines on the timeline (including the beats)
+		// The beats are the numbered horizontal lines on the timeline
+		// The dividers are the thin horizontal lines on the timeline
+		int firstTick = std::max(0, positionToTick(visualOffset - size.y));
+		const int lastTick = positionToTick(visualOffset);
+		int measure = accumulateMeasures(firstTick, TICKS_PER_BEAT, context.score.timeSignatures);
+		firstTick = measureToTicks(measure, TICKS_PER_BEAT, context.score.timeSignatures);
+
+		int tsIndex = findTimeSignature(measure, context.score.timeSignatures);
+		int ticksPerMeasure =
+		    beatsPerMeasure(context.score.timeSignatures[tsIndex]) * TICKS_PER_BEAT;
+		// How many ticks in a beat; influenced by the numerator of time signatures
+		int beatTicks = ticksPerMeasure / context.score.timeSignatures[tsIndex].numerator;
+		// The distance in ticks between 2 dividers
+		const int subdivision = TICKS_PER_BEAT / (division / 4);
+
+		tsIndex = findTimeSignature(measure, context.score.timeSignatures);
+		ticksPerMeasure = beatsPerMeasure(context.score.timeSignatures[tsIndex]) * TICKS_PER_BEAT;
+
+		// For the measures we're overdrawing one beat to make sure the measure string is always
+		// visible
+		for (auto tick = firstTick; tick < lastTick + ticksPerMeasure; tick += ticksPerMeasure)
+		{
+			if (context.score.timeSignatures.find(measure) != context.score.timeSignatures.end())
+			{
+				tsIndex = measure;
+				ticksPerMeasure =
+				    beatsPerMeasure(context.score.timeSignatures[tsIndex]) * TICKS_PER_BEAT;
+			}
+
+			const std::string sMeasure = std::to_string(measure);
+			const float txtPos =
+			    exX1 - MEASURE_WIDTH - (ImGui::CalcTextSize(sMeasure.c_str()).x * 0.5f);
+			const int y = position.y - tickToPosition(tick) + visualOffset;
+
+			drawList->AddLine(ImVec2(exX1 - MEASURE_WIDTH, y), ImVec2(exX2 + MEASURE_WIDTH, y),
+			                  ImGui::ColorConvertFloat4ToU32(config.measureAndBeatColor.toImVec4()),
+			                  primaryLineThickness);
+			drawShadedText(drawList, ImVec2(txtPos, y), 26, measureTxtColor, sMeasure.c_str());
+
+			++measure;
+		}
+
+		// For the dividers, snap to the sub-division before the current measure to prevent the
+		// lines from jumping around
+		uint8_t lineExtensionWidth{};
+		int lowerBeatTick{};
+		for (int tick = firstTick - (firstTick % subdivision); tick <= lastTick;
+		     tick += subdivision)
+		{
+			const int y = position.y - tickToPosition(tick) + visualOffset;
+			const int currentMeasure =
+			    accumulateMeasures(tick, TICKS_PER_BEAT, context.score.timeSignatures);
+
+			// Time signature changes on current measure
+			if (context.score.timeSignatures.find(currentMeasure) !=
+			        context.score.timeSignatures.end() &&
+			    currentMeasure != tsIndex)
+			{
+				tsIndex = currentMeasure;
+				ticksPerMeasure =
+				    beatsPerMeasure(context.score.timeSignatures[tsIndex]) * TICKS_PER_BEAT;
+				beatTicks = ticksPerMeasure / context.score.timeSignatures[tsIndex].numerator;
+
+				// snap to sub-division again on time signature change
+				tick = measureToTicks(currentMeasure, TICKS_PER_BEAT, context.score.timeSignatures);
+				tick -= tick % subdivision;
+			}
+
+			// determine whether the tick is a beat relative to its measure's tick
+			const int measureTicks =
+			    measureToTicks(currentMeasure, TICKS_PER_BEAT, context.score.timeSignatures);
+
+			ImU32 color;
+			float thickness;
+			if (!((tick - measureTicks) % beatTicks))
+			{
+				// Beats
+				color = ImGui::ColorConvertFloat4ToU32(config.measureAndBeatColor.toImVec4());
+				thickness = primaryLineThickness;
+				lowerBeatTick = tick;
+				lineExtensionWidth = MEASURE_WIDTH;
+			}
+			else if (division >= 192)
+			{
+				// Maximum division factor attained
+				continue;
+			}
+			else
+			{
+				// Dividers
+				const auto denominator = beatTicks / std::gcd(tick - lowerBeatTick, beatTicks);
+				config.dividerColor.a = 1.2 / sqrtf(denominator);
+				lineExtensionWidth = 30 / sqrtf(denominator);
+				color = ImGui::ColorConvertFloat4ToU32(config.dividerColor.toImVec4());
+				thickness = secondaryLineThickness;
+			}
+
+			drawList->AddLine(ImVec2(x1 - lineExtensionWidth, y),
+			                  ImVec2(x2 + lineExtensionWidth, y), color, thickness);
+		} // End of the loop over the ticks
+
+		// Draw the waveform
+		if (config.drawWaveform)
+		{
+			drawWaveform();
+		}
+
+		// Update some useful informations
+		hoverTick = snapTickFromPos(-mousePos.y);
+		hoverLane = positionToLane(mousePos.x);
+		hoveredNoteID = -1;
+		isHoveringNote = false;
+
+		// Draw the cursor behind notes
+		const float y = position.y - tickToPosition(context.cursorTick) + visualOffset;
+		const int triPtOffset = 6;
+		const int triXPos = exX1 - (triPtOffset * 2);
+		drawList->AddTriangleFilled(ImVec2(triXPos, y - triPtOffset),
+		                            ImVec2(triXPos, y + triPtOffset),
+		                            ImVec2(triXPos + (triPtOffset * 2), y), cursorColor);
+		drawList->AddLine(ImVec2(exX1, y), ImVec2(exX2, y), cursorColor,
+		                  primaryLineThickness + 1.f);
+
+		// Edit the speed changes
+		for (auto& [id, speedChange] : context.score.speedChanges)
+		{
+			if (speedChangeControl(speedChange))
+			{
+				eventEdit.editIndex = id;
+				eventEdit.editSpeedChange = speedChange.speed;
+				eventEdit.editEventType = EventType::SpeedChange;
+				ImGui::OpenPopup("edit_event");
+			}
+		}
+
+		// Edit the time signature changes
+		for (auto& [measure, ts] : context.score.timeSignatures)
+		{
+			if (timeSignatureControl(
+			        context.score, ts.numerator, ts.denominator,
+			        measureToTicks(ts.measure, TICKS_PER_BEAT, context.score.timeSignatures),
+			        !playing))
+			{
+				eventEdit.editIndex = measure;
+				eventEdit.editTimeSignatureNumerator = ts.numerator;
+				eventEdit.editTimeSignatureDenominator = ts.denominator;
+				eventEdit.editEventType = EventType::TimeSignature;
+				ImGui::OpenPopup("edit_event");
+			}
+		}
+
+		// Edit the BPM changes
+		for (size_t index = 0; index < context.score.tempoChanges.size(); ++index)
+		{
+			Tempo& tempo = context.score.tempoChanges[index];
+			if (bpmControl(context.score, tempo))
+			{
+				eventEdit.editIndex = index;
+				eventEdit.editBpm = tempo.bpm;
+				eventEdit.editEventType = EventType::BPM;
+				ImGui::OpenPopup("edit_event");
+			}
+		}
+
+		// Edit the waypoints
+		for (size_t index = 0; index < context.score.waypoints.size(); ++index)
+		{
+			Waypoint& wp = context.score.waypoints[index];
+			if (waypointControl(context.score, wp))
+			{
+				eventEdit.editIndex = index;
+				eventEdit.editWaypointName = wp.waypoint_name;
+				eventEdit.editEventType = EventType::Waypoint;
+				ImGui::OpenPopup("edit_event");
+			}
+		}
+
+		// Automatically open the editor for a newly created waypoint
+		if (newWaypointCreated)
+		{
+			// The only reliable way to get the new waypoint (given that the list of waypoints is
+			// sorted after each addition), is by its tick.
+			const auto newWaypoint =
+			    std::ranges::find(context.score.waypoints, context.cursorTick, &Waypoint::tick);
+			eventEdit.editIndex = newWaypoint - context.score.waypoints.begin();
+			eventEdit.editWaypointName = newWaypoint->waypoint_name;
+			eventEdit.editEventType = EventType::Waypoint;
+			ImGui::OpenPopup("edit_event");
+			newWaypointCreated = false;
+		}
+
+		eventEditor();
+
+		// Update the song boundaries
+		if (context.audio.isMusicInitialized())
+		{
+			int startTick = accumulateTicks(context.workingData.musicOffset / 1000, TICKS_PER_BEAT,
+			                                context.score.tempoChanges);
+			int endTick = accumulateTicks(context.audio.getMusicEndTime(), TICKS_PER_BEAT,
+			                              context.score.tempoChanges);
+
+			float x = getTimelineEndX(context.score);
+			float y1 = position.y - tickToPosition(startTick) + visualOffset;
+			float y2 = position.y - tickToPosition(endTick) + visualOffset;
+
+			drawList->AddTriangleFilled({ x, y1 }, { x + 10, y1 }, { x + 10, y1 - 10 }, 0xFFCCCCCC);
+			drawList->AddTriangleFilled({ x, y2 }, { x + 10, y2 }, { x + 10, y2 + 10 }, 0xFFCCCCCC);
+		}
+
+		// This function updates isHoveringNote and the hovered note ID
+		updateNotes(edit);
+
+		// Delete the note under cursor when right clicking on it
+		if (!playing && !pasting && isHoveringNote &&
+		    ImGui::IsMouseReleased(ImGuiMouseButton_Right) && currentMode != TimelineMode::Select)
+		{
+			context.deleteSelection({ hoveredNoteID });
+		}
+		else
+		{
+			contextMenu();
+
+			if (!ImGui::IsPopupOpen(IMGUI_TITLE(ICON_FA_MUSIC, "notes_timeline")))
+			{
+				hasRightClickedBPM = false;
+			}
+		}
+
+		handleGroupSelection();
+
+		// Update cursor tick after determining whether a note is hovered
+		// The cursor tick should not change if a note is hovered
+		if (((ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+		      currentMode == TimelineMode::Select) ||
+		     ImGui::IsMouseClicked(ImGuiMouseButton_Middle)) &&
+		    !isHoveringNote && mouseInTimeline && !playing && !pasting && !UI::isAnyPopupOpen() &&
+		    ImGui::IsWindowFocused())
+		{
+			context.cursorTick = hoverTick;
+			lastSelectedTick = context.cursorTick;
+			context.scoreStats.calculateStats(context.score, context.cursorTick);
+		}
+
+		// Note selection boxes
+		for (const int id : context.selectedNotes)
+		{
+			const Note& note = context.score.notes.at(id);
+
+			if (!isNoteVisible(note))
+			{
+				continue;
+			}
+
+			if (drawHitBoxes && note.getStepType() != HoldStepType::Hidden)
+			{
+				continue;
+			}
+
+			const float x = position.x;
+			const float y = position.y - tickToPosition(note.tick) + visualOffset;
+
+			const ImVec2 p1{ x + laneToPosition(note.lane) - 3, y - (notesHeight * .5f) - 3 };
+			const ImVec2 p2{ x + laneToPosition(note.lane + note.width) + 3,
+				             y + (notesHeight * .5f) + 3 };
+
+			drawList->AddRectFilled(p1, p2, 0x20f4f4f4, 2.f, ImDrawFlags_RoundCornersAll);
+			drawList->AddRect(p1, p2, 0xcccccccc, 2.f, ImDrawFlags_RoundCornersAll, 2.f);
+		}
+
+		if (dragging && !pasting)
+		{
+			const float startX = std::min(position.x + dragStart.x, position.x + mousePos.x);
+			const float endX = std::max(position.x + dragStart.x, position.x + mousePos.x);
+			const float startY =
+			    std::min(position.y + dragStart.y, position.y + mousePos.y) + visualOffset;
+			const float endY =
+			    std::max(position.y + dragStart.y, position.y + mousePos.y) + visualOffset;
+			const ImVec2 start{ startX, startY };
+			const ImVec2 end{ endX, endY };
+
+			drawList->AddRectFilled(start, end, selectionColor);
+			drawList->AddRect(start, end, 0xbbcccccc, 0.2f, ImDrawFlags_RoundCornersAll, 1.0f);
+
+			ImVec2 iconPos = ImVec2(position + dragStart);
+			iconPos.y += visualOffset;
+			if (io.KeyCtrl)
+			{
+				drawList->AddText(ImGui::GetFont(), 12, iconPos, 0xdddddddd, ICON_FA_PLUS_CIRCLE);
+			}
+			else if (io.KeyAlt)
+			{
+				drawList->AddText(ImGui::GetFont(), 12, iconPos, 0xdddddddd, ICON_FA_MINUS_CIRCLE);
+			}
+		}
+
+		drawList->PopClipRect();
+
+		drawStatusbar();
+
+		updateScrollbar();
+
+		updateNoteSE();
+
+		timeLastFrame = time;
+		if (playing)
+		{
+			time += ImGui::GetIO().DeltaTime * playbackSpeed;
+			context.cursorTick = accumulateTicks(time, TICKS_PER_BEAT, context.score.tempoChanges);
+			context.scoreStats.calculateStats(context.score, context.cursorTick);
+
+			const float cursorY = tickToPosition(context.cursorTick);
+			if (config.followCursorInPlayback)
+			{
+				const float timelineOffset = size.y * (1.0f - config.cursorPositionThreshold);
+				if (cursorY >= offset - timelineOffset)
+				{
+					visualOffset = offset = cursorY + timelineOffset;
+				}
+			}
+			else if (cursorY > offset)
+			{
+				visualOffset = offset = cursorY + size.y;
+			}
+		}
+		else
+		{
+			time =
+			    accumulateDuration(context.cursorTick, TICKS_PER_BEAT, context.score.tempoChanges);
+		}
+	}
+
+	void ScoreEditorTimeline::updateNotes(const EditArgs& edit)
+	{
+		// directxmath dies
+		if (size.y < 10 || size.x < 10)
+		{
+			return;
+		}
+
+		Shader* const shader = ResourceManager::app_shaders[0];
+		shader->use();
+		shader->setMatrix4("projection", camera.getOffCenterOrthographicProjection(
+		                                     0, size.x, position.y, position.y + size.y));
+
+		glEnable(GL_FRAMEBUFFER_SRGB);
+		framebuffer->bind();
+		framebuffer->clear();
+		scoreRenderer->beginBatch();
+
+		minNoteYDistance = INT_MAX;
+		for (auto& [id, note] : scoreContext.score.notes)
+		{
+			const bool layerHidden = scoreContext.score.layers.at(note.layer_id).hidden;
+			if (!isNoteVisible(note) || (layerHidden && !scoreContext.showAllLayers))
+			{
+				continue;
+			}
+
+			if (note.getType() == NoteType::Tap ||
+			    (note.isFlick() && note.parentID == -1 &&
+			     !note.isHoldStart(scoreContext.score.holdNotes)))
+			{
+				updateNote(note);
+				drawNote(note,
+				         (scoreContext.showAllLayers || note.layer_id == scoreContext.selectedLayer)
+				             ? currentLayerTint
+				             : otherLayerTint,
+				         0, 0,
+				         scoreContext.showAllLayers || note.layer_id == scoreContext.selectedLayer);
+			}
+		}
+
+		for (auto& [id, hold] : scoreContext.score.holdNotes)
+		{
+			Note& start = scoreContext.score.notes.at(hold.hold_start.ID);
+			Note& end = scoreContext.score.notes.at(hold.hold_end.ID);
+
+			const auto startLayerHidden = scoreContext.score.layers.at(start.layer_id).hidden;
+			const auto endLayerHidden = scoreContext.score.layers.at(end.layer_id).hidden;
+			if ((startLayerHidden || endLayerHidden) && !scoreContext.showAllLayers)
+			{
+				continue;
+			}
+
+			if (isNoteVisible(start))
+			{
+				updateNote(start);
+			}
+
+			if (isNoteVisible(end))
+			{
+				updateNote(end);
+			}
+
+			for (const auto& step : hold.steps)
+			{
+				Note& mid = scoreContext.score.notes.at(step.ID);
+
+				if (isNoteVisible(mid))
+				{
+					updateNote(mid);
+				}
+
+				if (skipUpdateAfterSortingSteps)
+				{
+					break;
+				}
+			}
+
+			drawHoldNote(scoreContext.score.notes, hold, currentLayerTint,
+			             scoreContext.showAllLayers ? -1 : scoreContext.selectedLayer);
+		}
+		skipUpdateAfterSortingSteps = false;
+
+		scoreRenderer->endBatch();
+		scoreRenderer->beginBatch();
+
+		const auto pasting = scoreContext.pasteData.pasting;
+		if (pasting && mouseInTimeline && !playing)
+		{
+			scoreContext.pasteData.offsetTicks = hoverTick;
+			scoreContext.pasteData.offsetLane = hoverLane;
+			previewPaste();
+			if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+			{
+				scoreContext.confirmPaste();
+			}
+			else if (ImGui::IsMouseClicked(ImGuiMouseButton_Right))
+			{
+				scoreContext.cancelPaste();
+			}
+		}
+
+		if (mouseInTimeline && !isHoldingNote && currentMode != TimelineMode::Select && !pasting &&
+		    !playing && !UI::isAnyPopupOpen())
+		{
+			previewInput(edit);
+			if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && hoverTick >= 0 && !isHoveringNote)
+			{
+				executeInput(edit);
+			}
+
+			if (insertingHold && !ImGui::IsMouseDown(ImGuiMouseButton_Left))
+			{
+				insertHold(edit);
+				insertingHold = false;
+			}
+		}
+		else
+		{
+			insertingHold = false;
+		}
+
+		scoreRenderer->endBatch();
+
+		glDisable(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_DEPTH_TEST);
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+		ImDrawList* const drawList = ImGui::GetWindowDrawList();
+		drawList->AddImage((ImTextureID)framebuffer->getTexture(), position, position + size);
+
+		handleKeyboardShortcuts();
+	}
+
+	void ScoreEditorTimeline::previewPaste()
+	{
+		scoreContext.pasteData.offsetLane =
+		    std::clamp(hoverLane - scoreContext.pasteData.midLane,
+		               scoreContext.pasteData.minLaneOffset, scoreContext.pasteData.maxLaneOffset);
+
+		for (auto& [_, note] : scoreContext.pasteData.notes)
+		{
+			if (isNoteVisible(note, hoverTick) && !note.isHold(scoreContext.score.holdNotes))
+			{
+				drawNote(note, hoverTint, hoverTick, scoreContext.pasteData.offsetLane,
+				         scoreContext.showAllLayers || note.layer_id == scoreContext.selectedLayer);
+			}
+		}
+
+		for (const auto& [_, hold] : scoreContext.pasteData.holds)
+		{
+			drawHoldNote(scoreContext.pasteData.notes, hold, hoverTint, -1, hoverTick,
+			             scoreContext.pasteData.offsetLane);
+		}
+
+		for (const auto& [_, sc] : scoreContext.pasteData.speedChanges)
+		{
+			speedChangeControl(sc.tick + hoverTick, sc.speed, -1, sc.sublayer_id);
+		}
+	}
+
+	void ScoreEditorTimeline::updateInputNotes(const Score& score, const EditArgs& edit)
+	{
+		int lane = laneFromCenterPosition(score, hoverLane, edit.noteWidth);
+		int width = edit.noteWidth;
+		int tick = hoverTick;
+
+		inputNotes.tap.lane = lane;
+		inputNotes.tap.width = width;
+		inputNotes.tap.tick = tick;
+
+		NoteType flickType = NoteType::Tap;
+		if (ImGui::IsAnyDown(config.input.makeFlickLeft))
+			flickType = NoteType::FlickLeft;
+		else if (ImGui::IsAnyDown(config.input.makeFlickRight))
+			flickType = NoteType::FlickRight;
+		else if (ImGui::IsAnyDown(config.input.makeFlickUp))
+			flickType = NoteType::FlickUp;
+		else if (ImGui::IsAnyDown(config.input.makeFlickDown))
+			flickType = NoteType::FlickDown;
+
+		inputNotes.tap.setType(flickType);
+
+		inputNotes.holdStep.lane = lane;
+		inputNotes.holdStep.width = width;
+		inputNotes.holdStep.tick = tick;
+		inputNotes.holdStep.setType(flickType == NoteType::Tap ? NoteType::HoldMid : flickType);
+
+		HoldStepType holdStepType = HoldStepType::Normal;
+		if (ImGui::IsAnyDown(config.input.makeMidSkipped))
+			holdStepType = HoldStepType::Skip;
+		else if (ImGui::IsAnyDown(config.input.makeHoldNoteHidden))
+			holdStepType = HoldStepType::Hidden;
+		inputNotes.holdStep.setStepType(holdStepType);
+
+		HoldStepType holdStartEndType = HoldStepType::Normal;
+		if (ImGui::IsAnyDown(config.input.makeHoldNoteHidden))
+			holdStartEndType = HoldStepType::Hidden;
+
+		if (insertingHold)
+		{
+			inputNotes.holdEnd.lane = lane;
+			inputNotes.holdEnd.width = width;
+			inputNotes.holdEnd.tick = tick;
+			inputNotes.holdEnd.setStepType(holdStartEndType);
+			inputNotes.holdEnd.setType(flickType == NoteType::Tap ? NoteType::HoldEnd : flickType);
+		}
+		else
+		{
+			inputNotes.holdStart.lane = lane;
+			inputNotes.holdStart.width = width;
+			inputNotes.holdStart.tick = tick;
+			inputNotes.holdStart.setStepType(holdStartEndType);
+		}
+
+		inputNotes.flickLeft.lane = lane;
+		inputNotes.flickLeft.width = width;
+		inputNotes.flickLeft.tick = tick;
+
+		inputNotes.flickRight.lane = lane;
+		inputNotes.flickRight.width = width;
+		inputNotes.flickRight.tick = tick;
+
+		inputNotes.flickUp.lane = lane;
+		inputNotes.flickUp.width = width;
+		inputNotes.flickUp.tick = tick;
+
+		inputNotes.flickDown.lane = lane;
+		inputNotes.flickDown.width = width;
+		inputNotes.flickDown.tick = tick;
+
+		CustomSoundEffect sfx = CustomSoundEffect::Default;
+		if (ImGui::IsAnyDown(config.input.makeSfxAlt2))
+			sfx = CustomSoundEffect::Alt2;
+		else if (ImGui::IsAnyDown(config.input.makeSfxAlt3))
+			sfx = CustomSoundEffect::Alt3;
+		else if (ImGui::IsAnyDown(config.input.makeSfxAlt4))
+			sfx = CustomSoundEffect::Alt4;
+		else if (ImGui::IsAnyDown(config.input.makeSfxMute))
+			sfx = CustomSoundEffect::Mute;
+
+		inputNotes.tap.customSoundEffect = sfx;
+		inputNotes.holdStart.customSoundEffect = sfx;
+		inputNotes.flickLeft.customSoundEffect = sfx;
+		inputNotes.flickRight.customSoundEffect = sfx;
+		inputNotes.flickUp.customSoundEffect = sfx;
+		inputNotes.flickDown.customSoundEffect = sfx;
+
+		CustomSoundEffect connSfx = CustomSoundEffect::Default;
+		if (ImGui::IsAnyDown(config.input.makeConnSfxAlt2))
+			connSfx = CustomSoundEffect::Alt2;
+		else if (ImGui::IsAnyDown(config.input.makeConnSfxAlt3))
+			connSfx = CustomSoundEffect::Alt3;
+		else if (ImGui::IsAnyDown(config.input.makeConnSfxAlt4))
+			connSfx = CustomSoundEffect::Alt4;
+		else if (ImGui::IsAnyDown(config.input.makeConnSfxMute))
+			connSfx = CustomSoundEffect::Mute;
+
+		inputNotes.holdStart.connectorSfx = connSfx;
+	}
+
+	void ScoreEditorTimeline::insertEvent(const EditArgs& edit)
+	{
+		if (currentMode == TimelineMode::InsertBPM)
+		{
+			for (const auto& tempo : scoreContext.score.tempoChanges)
+			{
+				if (tempo.tick == hoverTick)
+				{
+					return;
+				}
+			}
+
+			Score prev = scoreContext.score;
+			scoreContext.score.tempoChanges.push_back({ hoverTick, edit.bpm });
+			std::sort(scoreContext.score.tempoChanges.begin(),
+			          scoreContext.score.tempoChanges.end(),
+			          [](const auto& a, const auto& b) { return a.tick < b.tick; });
+			scoreContext.pushHistory("Insert BPM change", prev, scoreContext.score);
+		}
+		else if (currentMode == TimelineMode::InsertTimeSign)
+		{
+			const auto measure =
+			    accumulateMeasures(hoverTick, TICKS_PER_BEAT, scoreContext.score.timeSignatures);
+			if (scoreContext.score.timeSignatures.find(measure) !=
+			    scoreContext.score.timeSignatures.end())
+			{
+				return;
+			}
+
+			Score prev = scoreContext.score;
+			scoreContext.score.timeSignatures[measure] = { measure, edit.timeSignatureNumerator,
+				                                           edit.timeSignatureDenominator };
+			scoreContext.pushHistory("Insert time signature", prev, scoreContext.score);
+		}
+		else if (currentMode == TimelineMode::InsertSpeedChange)
+		{
+			for (const auto& [_, sc] : scoreContext.score.speedChanges)
+			{
+				if (sc.tick == hoverTick && sc.layer_id == scoreContext.selectedLayer)
+				{
+					return;
+				}
+			}
+
+			Score prev = scoreContext.score;
+
+			const auto id = nextSpeedChangeID++;
+			scoreContext.score.speedChanges[id] = { id, hoverTick, edit.speedChangeValue,
+				                                    scoreContext.selectedLayer };
+
+			scoreContext.clearSelection();
+			scoreContext.selectedSpeedChanges.insert(id);
+
+			scoreContext.pushHistory("Insert speed (timescale) change", prev, scoreContext.score);
+		}
+	}
+
+	void ScoreEditorTimeline::previewInput(const EditArgs& edit)
+	{
+		updateInputNotes(scoreContext.score, edit);
+		switch (currentMode)
+		{
+		case TimelineMode::InsertHoldStart:
+			if (insertingHold)
+			{
+				Color connTint = hoverTint;
+				if (inputNotes.holdStart.connectorSfx == CustomSoundEffect::Alt2)
+					connTint = Color(1.0f, 0.5f, 0.0f, hoverTint.a);
+				else if (inputNotes.holdStart.connectorSfx == CustomSoundEffect::Alt3)
+					connTint = Color(0.0f, 0.75f, 0.75f, hoverTint.a);
+				else if (inputNotes.holdStart.connectorSfx == CustomSoundEffect::Alt4)
+					connTint = Color(0.5f, 0.0f, 0.5f, hoverTint.a);
+				else if (inputNotes.holdStart.connectorSfx == CustomSoundEffect::Mute)
+					connTint = Color(1.0f, 0.0f, 0.0f, hoverTint.a);
+
+				drawHoldCurve(inputNotes.holdStart, inputNotes.holdEnd, connTint, 0, 0, 1.f, 1.f, -1, inputNotes.holdStart.connectorSfx);
+				drawNote(inputNotes.holdStart, hoverTint);
+				drawNote(inputNotes.holdEnd, hoverTint);
+			}
+			else
+			{
+				drawNote(inputNotes.holdStart, hoverTint);
+			}
+			break;
+
+		case TimelineMode::InsertHoldMid:
+			drawNote(inputNotes.holdStep, hoverTint);
+			break;
+
+		case TimelineMode::InsertBPM:
+			bpmControl(scoreContext.score, edit.bpm, hoverTick, false);
+			break;
+
+		case TimelineMode::InsertTimeSign:
+			timeSignatureControl(scoreContext.score, edit.timeSignatureNumerator,
+			                     edit.timeSignatureDenominator, hoverTick, false);
+			break;
+
+		case TimelineMode::InsertSpeedChange:
+			speedChangeControl(hoverTick, edit.speedChangeValue, -1);
+			break;
+
+		case TimelineMode::InsertFlickLeft:
+			drawNote(inputNotes.flickLeft, hoverTint);
+			break;
+
+		case TimelineMode::InsertFlickRight:
+			drawNote(inputNotes.flickRight, hoverTint);
+			break;
+
+		case TimelineMode::InsertFlickUp:
+			drawNote(inputNotes.flickUp, hoverTint);
+			break;
+
+		case TimelineMode::InsertFlickDown:
+			drawNote(inputNotes.flickDown, hoverTint);
+			break;
+
+		default:
+			drawNote(inputNotes.tap, hoverTint);
+			break;
+		}
+	}
+
+	void ScoreEditorTimeline::executeInput(const EditArgs& edit)
+	{
+		scoreContext.showAllLayers = false;
+		switch (currentMode)
+		{
+		case TimelineMode::InsertTap:
+			insertTap(edit);
+			break;
+
+		case TimelineMode::InsertFlickLeft:
+			insertFlickLeft(edit);
+			break;
+
+		case TimelineMode::InsertFlickRight:
+			insertFlickRight(edit);
+			break;
+
+		case TimelineMode::InsertFlickUp:
+			insertFlickUp(edit);
+			break;
+
+		case TimelineMode::InsertFlickDown:
+			insertFlickDown(edit);
+			break;
+
+		case TimelineMode::InsertHoldStart:
+			insertingHold = true;
+			break;
+
+		case TimelineMode::InsertHoldMid:
+		{
+			const auto id = findClosestHold(hoverLane, hoverTick);
+			if (id != -1)
+			{
+				insertHoldStep(edit, id);
+			}
+		}
+		break;
+
+		case TimelineMode::InsertBPM:
+		case TimelineMode::InsertTimeSign:
+		case TimelineMode::InsertSpeedChange:
+			insertEvent(edit);
+			break;
+
+		default:
+			break;
+		}
+	}
+
+	int ScoreEditorTimeline::findClosestHold(const int lane, const int tick) const
+	{
+		const float xt = laneToPosition(lane);
+		const float yt = getNoteYPosFromTick(tick);
+
+		// Prioritize placing a hold mid between a hold start and a hold end
+		// Only if such a hold is not found look to extend another hold
+		for (const auto& [id, hold] : scoreContext.score.holdNotes)
+		{
+			const Note& start = scoreContext.score.notes.at(hold.hold_start.ID);
+			const Note& end = scoreContext.score.notes.at(hold.hold_end.ID);
+
+			// Don't allow hold mid placement below a hold start
+			if (start.tick >= tick)
+			{
+				continue;
+			}
+
+			// Don't allow hold mid placement on the same tick as a hold end
+			if (end.tick == tick)
+			{
+				continue;
+			}
+
+			// Do not take skip steps into account
+			int s1{ -1 }; // This is the index of the previous non skipped mid
+			int s2{ -1 }; // This is the index of the next non skipped mid
+			while (++s2 < hold.steps.size())
+			{
+				if (hold.steps[s2].step_type != HoldStepType::Skip)
+				{
+					break;
+				}
+			}
+
+			if (isArrayIndexInBounds(s2, hold.steps))
+			{
+				// Getting here means we found a non-skip step
+				if ((scoreContext.showAllLayers || start.layer_id == scoreContext.selectedLayer ||
+				     scoreContext.score.notes.at(hold.steps[s2].ID).layer_id ==
+				         scoreContext.selectedLayer) &&
+				    scoreContext.score.notes.at(hold.steps[s2].ID).tick > tick &&
+				    isMouseInHoldPath(start, scoreContext.score.notes.at(hold.steps[s2].ID), xt,
+				                      yt))
+				{
+					// Hold mid between the hold start and the first mid non-skipped
+					return id;
+				}
+
+				s1 = s2;
+				while (++s2 < hold.steps.size())
+				{
+					if (hold.steps[s2].step_type != HoldStepType::Skip)
+					{
+						const Note& m1 = scoreContext.score.notes.at(hold.steps[s1].ID);
+						const Note& m2 = scoreContext.score.notes.at(hold.steps[s2].ID);
+						if ((scoreContext.showAllLayers ||
+						     m1.layer_id == scoreContext.selectedLayer ||
+						     m2.layer_id == scoreContext.selectedLayer) &&
+						    m1.tick < tick && m2.tick > tick && isMouseInHoldPath(m1, m2, xt, yt))
+						{
+							// Hold mid between 2 non-skipped mids
+							return id;
+						}
+
+						s1 = s2;
+					}
+				}
+
+				const int nextId = hold.steps[s1].ID;
+				if ((scoreContext.showAllLayers || start.layer_id == scoreContext.selectedLayer ||
+				     scoreContext.score.notes.at(nextId).layer_id == scoreContext.selectedLayer) &&
+				    scoreContext.score.notes.at(nextId).tick < tick &&
+				    isMouseInHoldPath(scoreContext.score.notes.at(nextId), end, xt, yt))
+				{
+					// Hold mid between the last non-skipped mid and the hold end
+					return id;
+				}
+			}
+			else
+			{
+				// Hold consists of only skip steps or no steps at all
+				if ((scoreContext.showAllLayers || start.layer_id == scoreContext.selectedLayer ||
+				     end.layer_id == scoreContext.selectedLayer) &&
+				    isMouseInHoldPath(start, end, xt, yt))
+				{
+					return id;
+				}
+			}
+		}
+
+		// The mid is not placed between any start/stop, check if we can extend a hold note below
+		// Make a sorted list of distances and their associated notes
+		std::map<float, std::vector<int>> distancesList;
+		for (const auto& [id, hold] : scoreContext.score.holdNotes)
+		{
+			const Note& end = scoreContext.score.notes.at(hold.hold_end.ID);
+
+			if (end.tick >= tick ||
+			    tick - end.tick > TICKS_PER_BEAT * config.hold_extension_max_measure_count)
+			{
+				continue;
+			}
+
+			const auto tickDistance =
+			    tick -
+			    end.tick; // This will always be positive because we're only considering holds below
+			const auto beatDistance = tickDistance / static_cast<float>(TICKS_PER_BEAT);
+			const auto laneDistance = std::abs(lane - end.lane);
+			const auto weightedDistance = laneDistance * config.hold_extension_lane_weight / 2 +
+			                              beatDistance * config.hold_extension_beat_weight;
+			distancesList[weightedDistance].emplace_back(id);
+		}
+
+		if (!distancesList.size())
+		{
+			return -1;
+		}
+
+		// The first element is naturally the one corresponding to the closest hold(s)
+		const auto& closestDistance = distancesList.cbegin()->second;
+		if (closestDistance.size() == 1)
+		{
+			// This is the ideal case where the algorithm finds only one closest hold
+			return closestDistance[0];
+		}
+		else
+		{
+			// Multiple holds are evaluated as being at the same distance from the mid
+			// Re-evaluate the distances by enforcing 100% weights both horizontally and vertically
+			// in order to break the tie
+			std::map<float, std::vector<int>> distancesListForManyClosest;
+			for (const auto& [id, hold] : scoreContext.score.holdNotes)
+			{
+				// Re-evaluate only for the closest holds
+				if (std::find(closestDistance.cbegin(), closestDistance.cend(), id) ==
+				    closestDistance.cend())
+				{
+					continue;
+				}
+
+				const Note& end = scoreContext.score.notes.at(hold.hold_end.ID);
+
+				const auto tickDistance = tick - end.tick;
+				const auto laneDistance = lane - end.lane;
+				const auto weightedDistance = laneDistance * .5f + tickDistance;
+				distancesListForManyClosest[weightedDistance].emplace_back(id);
+			}
+
+			// The first element is naturally the one corresponding to the closest hold
+			const auto& closestDistanceForManyClosest =
+			    distancesListForManyClosest.cbegin()->second;
+			if (closestDistanceForManyClosest.size() == 1)
+			{
+				// This is the ideal case where the algorithm finds only one closest hold
+				return closestDistanceForManyClosest[0];
+			}
+			else
+			{
+				// There are still multiple holds evaluated as being at the same distance from the
+				// mid We're simply taking the first one, too, in this case, in lack of a better tie
+				// breaker
+				return closestDistanceForManyClosest[0];
+			}
+		}
+
+		return -1;
+	}
+
+	bool ScoreEditorTimeline::isMouseInHoldPath(const Note& n1, const Note& n2, const float x,
+	                                            const float y) const
+	{
+		const auto y1 = getNoteYPosFromTick(n1.tick);
+		const auto y2 = getNoteYPosFromTick(n2.tick);
+
+		// Make sure that the hold mid is between both ends of the path
+		if (!isWithinRange(y, y1, y2))
+		{
+			return false;
+		}
+
+		const auto xStart1 = laneToPosition(n1.lane);
+		const auto xStart2 = laneToPosition(n1.lane + n1.width);
+		const auto xEnd1 = laneToPosition(n2.lane);
+		const auto xEnd2 = laneToPosition(n2.lane + n2.width);
+
+		// Take the middle of the starting note
+		const auto xmid1 = std::midpoint(xStart1, xStart2);
+
+		// Take the middle of the ending note
+		const auto xmid2 = std::midpoint(xEnd1, xEnd2);
+
+		if (n1.lane == n2.lane)
+		{
+			// Vertical hold
+			return isWithinRange(x, xmid1 - config.timelineWidth * 3,
+			                     xmid1 + config.timelineWidth * 2);
+		}
+
+		// Tilted hold
+		const auto slope = (y1 - y2) / (xmid1 - xmid2);
+		const auto n = y1 - slope * xmid1;
+		const auto x_connector = (y - n) / slope;
+
+		return isWithinRange(x, x_connector - config.timelineWidth * 3,
+		                     x_connector + config.timelineWidth * 2);
+	}
+
+	bool ScoreEditorTimeline::noteControl(Note& note, const ImVec2& pos, const ImVec2& sz,
+	                                      const char* const id, const ImGuiMouseCursor cursor)
+	{
+		// Do not process notes if the cursor is outside of the timeline
+		// This fixes UI buttons conflicting with note "buttons"
+		if (!mouseInTimeline && !isHoldingNote)
+		{
+			return false;
+		}
+
+		// Do not allow editing notes during playback
+		if (playing)
+		{
+			return false;
+		}
+
+		const float minLane = MIN_LANE - scoreContext.score.metadata.laneExtension;
+		const float maxLane = MAX_LANE + scoreContext.score.metadata.laneExtension;
+
+		ImGui::SetCursorScreenPos(pos);
+
+		// This defines the area in which the hand cursor shall be displayed
+		ImGui::InvisibleButton(id, sz);
+
+		// Note hovered
+		if (mouseInTimeline && ImGui::IsItemHovered() && !dragging)
+		{
+			ImGui::SetMouseCursor(cursor);
+		}
+
+		// Note clicked
+		if (ImGui::IsItemActivated())
+		{
+			prevUpdateScore = scoreContext.score;
+			ctrlMousePos = mousePos;
+			holdLane = hoverLane;
+			holdTick = hoverTick;
+
+			if (currentMode == TimelineMode::InsertTap && !playing)
+			{
+				CustomSoundEffect sfx = CustomSoundEffect::Default;
+				bool sfxChanged = false;
+				if (ImGui::IsAnyDown(config.input.makeSfxAlt2))
+				{
+					sfx = CustomSoundEffect::Alt2;
+					sfxChanged = true;
+				}
+				else if (ImGui::IsAnyDown(config.input.makeSfxAlt3))
+				{
+					sfx = CustomSoundEffect::Alt3;
+					sfxChanged = true;
+				}
+				else if (ImGui::IsAnyDown(config.input.makeSfxAlt4))
+				{
+					sfx = CustomSoundEffect::Alt4;
+					sfxChanged = true;
+				}
+				else if (ImGui::IsAnyDown(config.input.makeSfxMute))
+				{
+					sfx = CustomSoundEffect::Mute;
+					sfxChanged = true;
+				}
+
+				if (sfxChanged && note.getStepType() != HoldStepType::Hidden &&
+				    (note.getType() != NoteType::HoldEnd || note.isFlick()))
+				{
+					note.customSoundEffect = sfx;
+				}
+
+				NoteType tapType = NoteType::Tap;
+				bool flickChanged = false;
+				if (ImGui::IsAnyDown(config.input.makeFlickLeft))
+				{
+					tapType = NoteType::FlickLeft;
+					flickChanged = true;
+				}
+				else if (ImGui::IsAnyDown(config.input.makeFlickRight))
+				{
+					tapType = NoteType::FlickRight;
+					flickChanged = true;
+				}
+				else if (ImGui::IsAnyDown(config.input.makeFlickUp))
+				{
+					tapType = NoteType::FlickUp;
+					flickChanged = true;
+				}
+				else if (ImGui::IsAnyDown(config.input.makeFlickDown))
+				{
+					tapType = NoteType::FlickDown;
+					flickChanged = true;
+				}
+
+				if (flickChanged)
+				{
+					if (note.getStepType() == HoldStepType::Hidden)
+					{
+						note.setHoldType(scoreContext.score.holdNotes, HoldStepType::Normal);
+						note.setStepType(HoldStepType::Normal);
+					}
+					note.setType(tapType);
+				}
+			}
+		}
+
+		// Holding note - only if it's not grouped
+		if (!note.sublayer_id && ImGui::IsItemActive())
+		{
+			ImGui::SetMouseCursor(cursor);
+			isHoldingNote = true;
+			// If the note was moved and it had the overlap marker displayed, re-evaluate it
+			note.overlapWarnShown = false;
+			return true;
+		}
+
+		// Note released
+		if (ImGui::IsItemDeactivated())
+		{
+			bool noChange = false;
+			const auto it = scoreContext.score.notes.find(holdingNote);
+			if (it != scoreContext.score.notes.end())
+			{
+				noChange = noteTransformOrigin.isSame(it->second);
+			}
+
+			isHoldingNote = false;
+			holdingNote = 0;
+
+			if (!noChange)
+			{
+				updateHolds();
+
+				scoreContext.pushHistory("Moved note", prevUpdateScore, scoreContext.score);
+			}
+		}
+
+		return false;
+	}
+
+	void ScoreEditorTimeline::updateNote(Note& note)
+	{
+		if (!(scoreContext.showAllLayers || scoreContext.selectedLayer == note.layer_id))
+		{
+			return;
+		}
+
+		const float minLane = MIN_LANE - scoreContext.score.metadata.laneExtension;
+		const float maxLane = MAX_LANE + scoreContext.score.metadata.laneExtension;
+
+		const auto btnPosY =
+		    position.y - tickToPosition(note.tick) + visualOffset - (notesHeight * 0.5f);
+		const auto btnPosX = laneToPosition(note.lane) + position.x - 2.0f;
+
+		const ImVec2 pos{ btnPosX, btnPosY };
+		const ImVec2 noteSz{ laneToPosition(note.lane + note.width) + position.x + 2.0f - btnPosX,
+			                 notesHeight };
+
+		const auto& io = ImGui::GetIO();
+		if (ImGui::IsMouseHoveringRect(pos, pos + noteSz, false) && mouseInTimeline)
+		{
+			isHoveringNote = true;
+
+			const auto noteYDistance =
+			    std::abs((btnPosY + notesHeight / 2 - visualOffset - position.y) - mousePos.y);
+			if (noteYDistance < minNoteYDistance || io.KeyCtrl)
+			{
+				minNoteYDistance = noteYDistance;
+				hoveredNoteID = note.ID;
+				if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !UI::isAnyPopupOpen())
+				{
+					if (!io.KeyCtrl && !io.KeyAlt && !scoreContext.isNoteSelected(note))
+					{
+						scoreContext.selectedNotes.clear();
+						scoreContext.selectedSpeedChanges.clear();
+					}
+
+					if (io.KeyCtrl && scoreContext.isNoteSelected(note))
+					{
+						scoreContext.selectedNotes.erase(note.ID);
+					}
+					else
+					{
+						scoreContext.selectedNotes.insert(note.ID);
+					}
+
+					if (scoreContext.isNoteSelected(note))
+					{
+						holdingNote = note.ID;
+						noteTransformOrigin = NoteTransform::fromNote(note);
+					}
+				}
+			}
+		}
+
+		// Left resize
+		ImGui::PushID(note.ID);
+
+		// This specifies the size of the area where the hand cursor is displayed
+		// This is actually the area that allows note selection
+		const ImVec2 selectionZoneSize{ laneWidth * note.width + 4, notesHeight };
+
+		// Move / Hover
+		if (noteControl(note, pos, selectionZoneSize, "M", ImGuiMouseCursor_Hand))
+		{
+			const auto curLane = truncf(positionToLane(mousePos.x));
+			const auto grabLane =
+			    truncf(std::clamp(positionToLane(ctrlMousePos.x), minLane, maxLane));
+			const auto grabTick = snapTickFromPos(-ctrlMousePos.y);
+
+			// Manage horizontal movement
+			const int laneDiff = curLane - grabLane;
+			if (abs(laneDiff) > 0)
+			{
+				isMovingNote = true;
+				ctrlMousePos.x = mousePos.x;
+				const auto canMove = !std::any_of(
+				    scoreContext.selectedNotes.begin(), scoreContext.selectedNotes.end(),
+				    [this, laneDiff, minLane, maxLane](const auto id)
+				    {
+					    const Note& n = scoreContext.score.notes.at(id);
+					    const int newLane = n.lane + laneDiff;
+					    return newLane < minLane || newLane + n.width - 1 > maxLane;
+				    });
+
+				if (canMove)
+				{
+					for (const auto id : scoreContext.selectedNotes)
+					{
+						Note& n = scoreContext.score.notes.at(id);
+						n.lane = std::clamp(n.lane + laneDiff, minLane, maxLane - n.width + 1);
+					}
+				}
+			}
+
+			// Manage vertical movement
+			const int tickDiff = hoverTick - grabTick;
+			if (abs(tickDiff) > 0)
+			{
+				isMovingNote = true;
+				ctrlMousePos.y = mousePos.y;
+
+				const auto canMove =
+				    !std::any_of(scoreContext.selectedNotes.begin(),
+				                 scoreContext.selectedNotes.end(), [this, tickDiff](const auto id)
+				                 { return scoreContext.score.notes.at(id).tick + tickDiff < 0; });
+
+				if (canMove)
+				{
+					switch (snapMode)
+					{
+					case SnapMode::Relative:
+					{
+						for (const auto id : scoreContext.selectedNotes)
+						{
+							Note& n = scoreContext.score.notes.at(id);
+							n.tick = std::max(n.tick + tickDiff, 0);
+						}
+						break;
+					}
+					case SnapMode::Absolute:
+					{
+						const auto grabbingNoteTick = note.tick;
+						const auto grabbingNoteTickSnapped =
+						    roundTickDown(grabbingNoteTick + tickDiff, division);
+						const auto actualDiff = grabbingNoteTickSnapped - grabbingNoteTick;
+
+						for (const auto id : scoreContext.selectedNotes)
+						{
+							Note& n = scoreContext.score.notes.at(id);
+							n.tick = std::max(n.tick + actualDiff, 0);
+						}
+
+						break;
+					}
+					case SnapMode::IndividualAbsolute:
+					{
+						std::vector<int> sortedSelectedNotes(scoreContext.selectedNotes.size());
+						std::copy(scoreContext.selectedNotes.begin(),
+						          scoreContext.selectedNotes.end(), sortedSelectedNotes.begin());
+						std::sort(sortedSelectedNotes.begin(), sortedSelectedNotes.end(),
+						          [this](int a, int b)
+						          {
+							          return scoreContext.score.notes.at(a).tick <
+							                 scoreContext.score.notes.at(b).tick;
+						          });
+
+						for (const auto id : sortedSelectedNotes)
+						{
+							Note& n = scoreContext.score.notes.at(id);
+							const auto shiftedTick = n.tick + tickDiff;
+							n.tick = std::max(roundTickDown(shiftedTick, division), 0);
+						}
+
+						break;
+					}
+					default:
+						throw std::runtime_error("Invalid snap mode (Unreachable)");
+					}
+				}
+			}
+		}
+
+		// Per note options here
+		if (ImGui::IsItemDeactivated())
+		{
+			isMovingNote = false;
+		}
+
+		ImGui::PopID();
+	}
+
+	void ScoreEditorTimeline::drawHoldCurve(const Note& n1, const Note& n2, const Color& tint_,
+	                                        const int offsetTick, const int offsetLane,
+	                                        const float startAlpha, const float endAlpha,
+	                                        const int selectedLayer, CustomSoundEffect connectorSfx)
+	{
+		auto tint = tint_;
+
+		const char* texName = "timeline_hold_connector";
+		if (connectorSfx == CustomSoundEffect::Alt2)
+			texName = "timeline_hold_connector_alt2";
+		else if (connectorSfx == CustomSoundEffect::Alt3)
+			texName = "timeline_hold_connector_alt3";
+		else if (connectorSfx == CustomSoundEffect::Alt4)
+			texName = "timeline_hold_connector_alt4";
+		else if (connectorSfx == CustomSoundEffect::Mute)
+			texName = "timeline_hold_connector_mute";
+
+		const auto pathTex = std::ranges::find(std::as_const(ResourceManager::app_textures),
+		                                       texName, &Texture::getName);
+
+		if (pathTex == ResourceManager::app_textures.cend())
+		{
+			return;
+		}
+
+		const int sprIndex = 0;
+		if (!isArrayIndexInBounds(sprIndex, pathTex->sprites))
+		{
+			return;
+		}
+
+		const auto& spr = pathTex->sprites[sprIndex];
+
+		const float startX1 = laneToPosition(n1.lane + offsetLane);
+		const float startX2 = laneToPosition(n1.lane + n1.width + offsetLane);
+		const float startY = getNoteYPosFromTick(n1.tick + offsetTick);
+
+		const float endX1 = laneToPosition(n2.lane + offsetLane);
+		const float endX2 = laneToPosition(n2.lane + n2.width + offsetLane);
+		const float endY = getNoteYPosFromTick(n2.tick + offsetTick);
+
+		const int left = spr.getX() + HOLD_CUTOFF_X;
+		const int right = spr.getX() + spr.getWidth() - HOLD_CUTOFF_X;
+
+		const float steps = std::max(5.f, std::ceilf(abs((endY - startY)) / 10));
+		for (int y = 0; y < steps; ++y)
+		{
+			const float percent1 = y / steps;
+			const float percent2 = (y + 1) / steps;
+
+			const auto xl1 = std::lerp(startX1, endX1, percent1) - 2;
+			const auto xr1 = std::lerp(startX2, endX2, percent1) + 2;
+			const auto y1 = std::lerp(startY, endY, percent1);
+			const auto y2 = std::lerp(startY, endY, percent2);
+			const auto xl2 = std::lerp(startX1, endX1, percent2) - 2;
+			const auto xr2 = std::lerp(startX2, endX2, percent2) + 2;
+
+			const auto z =
+			    (selectedLayer == -1 || ((y < steps / 2) ? n1 : n2).layer_id == selectedLayer)
+			        ? (int)ZIndex::zCount
+			        : 0;
+
+			if (y2 <= 0)
+			{
+				continue;
+			}
+
+			// rest of hold no longer visible
+			if (y1 > size.y + size.y + position.y + 100)
+			{
+				break;
+			}
+
+			auto localTint =
+			    selectedLayer == -1
+			        ? currentLayerTint
+			        : Color::lerp(n1.layer_id == selectedLayer ? currentLayerTint : otherLayerTint,
+			                      n2.layer_id == selectedLayer ? currentLayerTint : otherLayerTint,
+			                      percent1);
+
+			localTint.a = tint.a * std::lerp(0.7, 1, std::lerp(startAlpha, endAlpha, percent1));
+
+			Vector2 p1{ xl1, y1 };
+			Vector2 p2{ xl1 + HOLD_SLICE_SIZE, y1 };
+			Vector2 p3{ xl2, y2 };
+			Vector2 p4{ xl2 + HOLD_SLICE_SIZE, y2 };
+
+			scoreRenderer->drawQuad(p1, p2, p3, p4, *pathTex, left, left + HOLD_SLICE_WIDTH,
+			                        spr.getY(), spr.getY() + spr.getHeight(), localTint);
+
+			p1.x = xl1 + HOLD_SLICE_SIZE;
+			p2.x = xr1 - HOLD_SLICE_SIZE;
+			p3.x = xl2 + HOLD_SLICE_SIZE;
+			p4.x = xr2 - HOLD_SLICE_SIZE;
+
+			scoreRenderer->drawQuad(p1, p2, p3, p4, *pathTex, left + HOLD_SLICE_WIDTH,
+			                        right - HOLD_SLICE_WIDTH, spr.getY(),
+			                        spr.getY() + spr.getHeight(), localTint);
+
+			p1.x = xr1 - HOLD_SLICE_SIZE;
+			p2.x = xr1;
+			p3.x = xr2 - HOLD_SLICE_SIZE;
+			p4.x = xr2;
+
+			scoreRenderer->drawQuad(p1, p2, p3, p4, *pathTex, right - HOLD_SLICE_WIDTH, right,
+			                        spr.getY(), spr.getY() + spr.getHeight(), localTint);
+		}
+	}
+
+	void ScoreEditorTimeline::drawHoldNote(std::unordered_map<int, Note>& notes,
+	                                       const HoldNote& hold_note, const Color& tint_,
+	                                       const int selectedLayer, const int offsetTicks,
+	                                       const int offsetLane)
+	{
+		auto& holdStart = notes.at(hold_note.hold_start.ID);
+		auto& holdEnd = notes.at(hold_note.hold_end.ID);
+		const auto holdHeight = abs(holdEnd.tick - holdStart.tick);
+		auto tint = tint_;
+
+		CustomSoundEffect previewConnSfx = holdStart.connectorSfx;
+
+		Color connectorTint = tint_;
+		if (previewConnSfx == CustomSoundEffect::Alt2)
+		{
+			connectorTint = Color(1.0f, 0.5f, 0.0f, tint_.a);
+		}
+		else if (previewConnSfx == CustomSoundEffect::Alt3)
+		{
+			connectorTint = Color(0.0f, 0.75f, 0.75f, tint_.a);
+		}
+		else if (previewConnSfx == CustomSoundEffect::Alt4)
+		{
+			connectorTint = Color(0.5f, 0.0f, 0.5f, tint_.a);
+		}
+		else if (previewConnSfx == CustomSoundEffect::Mute)
+		{
+			connectorTint = Color(1.0f, 0.0f, 0.0f, tint_.a);
+		}
+
+		if (hold_note.steps.size())
+		{
+			// Draw the hold mids and the necessary hold connectors of hold notes with at least 1
+			// hold mid
+			static constexpr auto isSkipStep = [](const HoldStep& step)
+			{ return step.step_type == HoldStepType::Skip; };
+
+			int s1 = -1;
+			int s2 = -1;
+
+			// Draw the hold connectors
+			if (holdHeight)
+			{
+				for (int i = 0; i < hold_note.steps.size(); ++i)
+				{
+					if (hold_note.steps[i].step_type == HoldStepType::Skip)
+					{
+						continue;
+					}
+
+					s2 = i;
+					const Note& n1 = s1 == -1 ? holdStart : notes.at(hold_note.steps[s1].ID);
+					const Note& n2 = s2 == -1 ? holdEnd : notes.at(hold_note.steps[s2].ID);
+					drawHoldCurve(n1, n2, connectorTint, offsetTicks, offsetLane, 1, 1,
+					              selectedLayer, previewConnSfx);
+
+					s1 = s2;
+				}
+
+				const Note& n1 = s1 == -1 ? holdStart : notes.at(hold_note.steps[s1].ID);
+				drawHoldCurve(n1, holdEnd, connectorTint, offsetTicks, offsetLane, 1, 1,
+				              selectedLayer, previewConnSfx);
+			}
+
+			s1 = -1;
+			s2 = 1;
+
+			// Draw the (visible) hold mids
+			for (int i = 0; i < hold_note.steps.size(); ++i)
+			{
+				auto& holdMid = notes.at(hold_note.steps[i].ID);
+
+				// Find first non-skipped step
+				s2 = std::distance(hold_note.steps.cbegin(),
+				                   std::find_if(hold_note.steps.cbegin() + std::max(s2, i),
+				                                hold_note.steps.cend(), std::not_fn(isSkipStep)));
+
+				if (isNoteVisible(holdMid, offsetTicks))
+				{
+					// Notes on a hold can be on different layers
+					if (selectedLayer != -1)
+					{
+						tint = holdMid.layer_id != selectedLayer ? otherLayerTint : tint_;
+					}
+
+					drawNote(holdMid, tint, offsetTicks, offsetLane,
+					         selectedLayer == -1 || holdMid.layer_id == selectedLayer);
+				} // End of management of visible notes
+
+				// Update first interpolation point
+				if (hold_note.steps[i].step_type != HoldStepType::Skip)
+				{
+					s1 = i;
+				}
+			} // End of loop over the hold steps
+		} // End of management of holds with mids
+		else
+		{
+			// Draw hold connectors of hold notes with no mids (i.e. hold notes composed of only
+			// start and end notes)
+			drawHoldCurve(holdStart, holdEnd, connectorTint, offsetTicks, offsetLane, 1, 1,
+			              selectedLayer, previewConnSfx);
+		}
+
+		// Draw the hold start and end
+		const std::array<std::reference_wrapper<Note>, 2> holdEdges = { holdStart, holdEnd };
+		for (auto& holdEdge : holdEdges)
+		{
+			// Notes on a hold can be on different layers
+			if (selectedLayer != -1)
+			{
+				tint = holdEdge.get().layer_id != selectedLayer ? otherLayerTint : tint_;
+			}
+
+			drawNote(holdEdge, tint, offsetTicks, offsetLane,
+			         selectedLayer == -1 || holdEdge.get().layer_id == selectedLayer);
+		}
+	}
+
+	void ScoreEditorTimeline::drawNote(Note& note, const Color& tint, const int offsetTick,
+	                                   const int offsetLane, const bool isOnSelectedLayer) const
+	{
+		if (!isNoteVisible(note, offsetTick))
+		{
+			return;
+		}
+
+		Vector2 notePosition{ laneToPosition(note.lane + offsetLane),
+			                  getNoteYPosFromTick(note.tick + offsetTick) };
+
+		const auto z = (isOnSelectedLayer ? (int)ZIndex::zCount : 0) + (int)ZIndex::Note;
+
+		if (note.getStepType() == HoldStepType::Skip)
+		{
+			// Draw the skipped hold mid marker at the placement point
+			scoreRenderer->drawSprite({ notePosition.x - laneWidth / 3 - 2, notePosition.y },
+			                          { 1.75f * laneWidth, 1.75f * laneWidth },
+			                          "timeline_hold_step_skipped", tint, z + 1);
+
+			// Set the display lane of the skipped hold step
+			const auto [holdNoteBelow, holdNoteAbove] =
+			    note.getNonSkippedHoldStepNeighbours(scoreContext.score);
+
+			if (holdNoteBelow.has_value() && holdNoteAbove.has_value())
+			{
+				// Calculate the interpolation ratio based on the positions of the non-skipped hold
+				// note below and the non-skipped hold note above
+				const auto ratio =
+				    (float)(note.tick - holdNoteBelow.value().get().tick) /
+				    (float)(holdNoteAbove.value().get().tick - holdNoteBelow.value().get().tick);
+
+				// The note itself is drawn at the interpolation point not at the placement point
+				// Hence, all subsequent note decorations will be positioned relative to the
+				// interpolation point
+				notePosition.x =
+				    std::lerp(laneToPosition(holdNoteBelow.value().get().lane + offsetLane),
+				              laneToPosition(holdNoteAbove.value().get().lane + offsetLane), ratio);
+
+				// Store the lane of the interpolated position of the note for overlapping detection
+				// purposes
+				note.skip_lane = positionToLane(notePosition.x);
+			}
+		}
+
+		// Draw the note itself
+		scoreRenderer->drawSprite({ notePosition.x - laneWidth / 3 - 2, notePosition.y },
+		                          { 1.75f * laneWidth, 1.75f * laneWidth },
+		                          note.getNoteTexture().getName(), tint, z);
+
+		if (note.customSoundEffect != CustomSoundEffect::Default)
+		{
+			const char* sfxTex = note.customSoundEffect == CustomSoundEffect::Alt2   ? "SFX_Alt2"
+			                     : note.customSoundEffect == CustomSoundEffect::Alt3 ? "SFX_Alt3"
+			                     : note.customSoundEffect == CustomSoundEffect::Alt4 ? "SFX_Alt4"
+			                                                                         : "SFX_Mute";
+
+			scoreRenderer->drawSprite(
+			    { notePosition.x + laneWidth * 0.6f, notePosition.y + laneWidth * 0.4f },
+			    { laneWidth * 0.5f, laneWidth * 0.5f }, sfxTex, tint, z + 1);
+		}
+
+		// Note with a shorten early window
+		const auto textureName =
+		    note.earlyWindowShortenType == ShortenToWindowType::Perfect ? "early_perfect"
+		    : note.earlyWindowShortenType == ShortenToWindowType::Great ? "early_great"
+		    : note.earlyWindowShortenType == ShortenToWindowType::Good  ? "early_good"
+		                                                                : "";
+
+		scoreRenderer->drawSprite(notePosition, { laneWidth, 1.5f * laneWidth }, textureName, tint,
+		                          z + 1);
+
+		if (drawHitBoxes && note.getStepType() != HoldStepType::Hidden &&
+		    scoreContext.isNoteSelected(note))
+		{
+			const auto textureName =
+			    note.earlyWindowShortenType == ShortenToWindowType::Perfect
+			        ? "hitbox_early_perfect"
+			    : note.earlyWindowShortenType == ShortenToWindowType::Great
+			        ? "hitbox_early_great"
+			    : note.earlyWindowShortenType == ShortenToWindowType::Good ||
+			            ((note.isHoldMid(scoreContext.score.holdNotes) ||
+			              note.isHoldEnd(scoreContext.score.holdNotes)) &&
+			             !note.isFlick())
+			        ? "hitbox_early_good"
+			        : "hitbox_early_bad";
+			const auto& activeTempo = getTempoAt(note.tick, scoreContext.score.tempoChanges);
+			scoreRenderer->drawSprite(
+			    { notePosition.x - 1.3f * laneWidth, notePosition.y },
+			    { 3.6f * laneWidth,
+			      HITBOX_BASE_HEIGHT * activeTempo.bpm / 60 *
+			          zoom }, // The hitbox covers the note + 90% of the lane width on each side
+			    textureName, tint, z - 1);
+		}
+
+		if (config.drawNoteOverlapWarnGlow && note.getStepType() != HoldStepType::Hidden)
+		{
+			const auto nonWarnedOverlappingNote = std::ranges::find_if(
+			    scoreContext.score.notes,
+			    [&note](const auto& otherNote)
+			    {
+				    const auto otherNoteHoldType = otherNote.second.getStepType();
+				    const auto otherNoteLane = otherNoteHoldType == HoldStepType::Skip
+				                                   ? otherNote.second.skip_lane
+				                                   : otherNote.second.lane;
+
+				    const auto thisNoteHoldType = note.getStepType();
+				    const auto thisNoteLane = thisNoteHoldType == HoldStepType::Skip
+				                                  ? note.skip_lane
+				                                  : note.lane;
+
+				    return note.ID && otherNote.first != note.ID &&
+				           otherNoteLane == thisNoteLane &&
+				           otherNote.second.tick == note.tick &&
+				           !otherNote.second.overlapWarnShown &&
+				           otherNoteHoldType != HoldStepType::Hidden;
+			    });
+			const auto warnedOverlappingNote = std::ranges::find_if(
+			    scoreContext.score.notes,
+			    [&note](const auto& otherNote)
+			    {
+				    const auto otherNoteHoldType = otherNote.second.getStepType();
+				    const auto otherNoteLane = otherNoteHoldType == HoldStepType::Skip
+				                                   ? otherNote.second.skip_lane
+				                                   : otherNote.second.lane;
+
+				    const auto thisNoteHoldType = note.getStepType();
+				    const auto thisNoteLane = thisNoteHoldType == HoldStepType::Skip
+				                                  ? note.skip_lane
+				                                  : note.lane;
+
+				    return otherNote.first != note.ID && otherNoteLane == thisNoteLane &&
+				           otherNote.second.tick == note.tick &&
+				           otherNote.second.overlapWarnShown &&
+				           otherNoteHoldType != HoldStepType::Hidden;
+			    });
+			if (nonWarnedOverlappingNote != scoreContext.score.notes.cend() &&
+			    warnedOverlappingNote == scoreContext.score.notes.cend())
+			{
+				note.overlapWarnShown = true;
+				scoreRenderer->drawSprite({ notePosition.x - 1.3f * laneWidth, notePosition.y },
+				                          { laneWidth * 3.5f, laneWidth * 3.5f },
+				                          "note_overlap_warn", tint, z - 1);
+			}
+		} // Draw the overlap glow
+
+		if (note.sublayer_id)
+		{
+			scoreRenderer->drawSprite(
+			    { notePosition.x + laneWidth / 1.5f, notePosition.y - laneWidth / 2 },
+			    { laneWidth / 3, laneWidth / 2.5f }, "note_grouped_marker", tint, z);
+		}
+	}
+
+	void ScoreEditorTimeline::drawStatusbar()
+	{
+		ImGui::SetCursorPos(
+		    ImVec2{ ImGui::GetStyle().WindowPadding.x,
+		            size.y + UI::toolbarBtnSize.y + 4 + ImGui::GetStyle().WindowPadding.y });
+		ImGui::PushStyleColor(ImGuiCol_Button, ImVec4{ 0.0f, 0.0f, 0.0f, 0.0f });
+
+		if (UI::transparentButton(ICON_FA_BACKWARD, UI::btnSmall, true,
+		                          scoreContext.cursorTick > 0 && !playing))
+		{
+			previousTick(scoreContext);
+		}
+
+		ImGui::SameLine();
+		if (UI::transparentButton(ICON_FA_STOP, UI::btnSmall, false))
+		{
+			stopPlaying(scoreContext);
+		}
+
+		ImGui::SameLine();
+		if (UI::transparentButton(playing ? ICON_FA_PAUSE : ICON_FA_PLAY, UI::btnSmall))
+		{
+			setPlaying(scoreContext, !playing);
+		}
+
+		ImGui::SameLine();
+		if (UI::transparentButton(ICON_FA_FORWARD, UI::btnSmall, true, !playing))
+		{
+			nextTick(scoreContext);
+		}
+
+		ImGui::PopStyleColor();
+		ImGui::SameLine();
+		ImGui::SeparatorEx(ImGuiSeparatorFlags_Vertical);
+		ImGui::SameLine();
+		UI::divisionSelect(getString("division"), division, divisions,
+		                   sizeof(divisions) / sizeof(int));
+
+		ImGui::SameLine();
+		int snapModeInt = (uint8_t)snapMode;
+		ImGui::SetNextItemWidth(125);
+		if (UI::inlineSelect(getString("snap_mode"), snapModeInt, snapModes,
+		                     (size_t)SnapMode::SnapModeMax))
+		{
+			snapMode = (SnapMode)snapModeInt;
+		}
+
+		static int gotoMeasure = 0;
+		bool activated = false;
+
+		ImGui::SameLine();
+		ImGui::SetNextItemWidth(50);
+		ImGui::InputInt("##goto_measure", &gotoMeasure, 0, 0, ImGuiInputTextFlags_AutoSelectAll);
+		activated |= ImGui::IsItemFocused() && ImGui::IsKeyPressed(ImGuiKey_Enter, false);
+		UI::tooltip(getString("goto_measure"));
+
+		ImGui::SameLine();
+		activated |= UI::transparentButton(ICON_FA_ARROW_RIGHT, UI::btnSmall);
+
+		if (activated)
+		{
+			gotoMeasure = std::max(gotoMeasure, 0);
+			scrollTimeline(scoreContext, measureToTicks(gotoMeasure, TICKS_PER_BEAT,
+			                                            scoreContext.score.timeSignatures));
+		}
+
+		ImGui::SameLine();
+		ImGui::SeparatorEx(ImGuiSeparatorFlags_Vertical);
+		ImGui::SameLine();
+		if (UI::transparentButton(ICON_FA_MINUS, UI::btnSmall, false,
+		                          playbackSpeed > MIN_PLAYBACK_SPEED))
+		{
+			setPlaybackSpeed(playbackSpeed - PLAYBACK_SPEED_CHANGE_STEP);
+		}
+
+		ImGui::SameLine();
+		UI::transparentButton(
+		    IO::formatString("Playback speed: %.0f%%", playbackSpeed * 100).c_str(),
+		    ImVec2{ ImGui::CalcTextSize("Playback speed: 0000%").x, UI::btnSmall.y }, false, false);
+
+		ImGui::SameLine();
+		if (UI::transparentButton(ICON_FA_PLUS, UI::btnSmall, false,
+		                          playbackSpeed < MAX_PLAYBACK_SPEED))
+		{
+			setPlaybackSpeed(playbackSpeed + PLAYBACK_SPEED_CHANGE_STEP);
+		}
+
+		ImGui::SameLine();
+		ImGui::SeparatorEx(ImGuiSeparatorFlags_Vertical);
+		ImGui::SameLine();
+
+		const auto currentMeasure = accumulateMeasures(scoreContext.cursorTick, TICKS_PER_BEAT,
+		                                               scoreContext.score.timeSignatures);
+		const auto& ts = scoreContext.score.timeSignatures[findTimeSignature(
+		    currentMeasure, scoreContext.score.timeSignatures)];
+		const auto& tempo = getTempoAt(scoreContext.cursorTick, scoreContext.score.tempoChanges);
+		const auto speedChange = findHighSpeedChange(
+		    scoreContext.cursorTick, scoreContext.score.speedChanges, scoreContext.selectedLayer);
+		const auto speed =
+		    (speedChange == -1 ? 1.f : scoreContext.score.speedChanges[speedChange].speed);
+		std::string_view currentWaypointName = ""sv;
+		for (auto w = scoreContext.score.waypoints.crbegin();
+		     w < scoreContext.score.waypoints.crend(); w++)
+		{
+			if (w->tick <= scoreContext.cursorTick)
+			{
+				currentWaypointName = w->waypoint_name;
+				break;
+			}
+		}
+
+		const auto rhythmString =
+		    IO::formatString("  %02d:%02d:%02d  |  %d/%d  |  %g BPM  |  %gx  |  %s", (int)time / 60,
+		                     (int)time % 60, (int)((time - (int)time) * 100), ts.numerator,
+		                     ts.denominator, tempo.bpm, speed, currentWaypointName.data());
+
+		float _zoom = zoom;
+		int controlWidth = ImGui::GetContentRegionAvail().x -
+		                   ImGui::CalcTextSize(rhythmString.c_str()).x - (UI::btnSmall.x * 3);
+		if (UI::zoomControl("zoom", _zoom, MIN_ZOOM, 10, std::clamp(controlWidth, 120, 320)))
+		{
+			setZoom(_zoom);
+		}
+
+		ImGui::SameLine();
+		ImGui::SeparatorEx(ImGuiSeparatorFlags_Vertical);
+		ImGui::SameLine();
+		ImGui::Text(rhythmString.c_str());
+	}
+
+	void ScoreEditorTimeline::eventEditor()
+	{
+		ImGui::SetNextWindowSize(ImVec2(250, -1), ImGuiCond_Always);
+
+		// The waypoint editing control needs to be repositioned on creation.
+		if (eventEdit.editEventType == EventType::Waypoint &&
+		    eventEdit.editIndex < scoreContext.score.waypoints.size() && newWaypointCreated)
+		{
+			const auto& waypoint = scoreContext.score.waypoints[eventEdit.editIndex];
+			ImGui::SetNextWindowPos(
+			    ImVec2(waypoint.waypoint_control_position.x, waypoint.waypoint_control_position.y));
+		}
+
+		if (ImGui::BeginPopup("edit_event"))
+		{
+			std::string editLabel{ "edit_" };
+			editLabel.append(eventTypes[(int)eventEdit.editEventType]);
+			ImGui::Text(getString(editLabel));
+			ImGui::Separator();
+
+			if (eventEdit.editEventType == EventType::BPM)
+			{
+				if (!isArrayIndexInBounds(eventEdit.editIndex, scoreContext.score.tempoChanges))
+				{
+					ImGui::CloseCurrentPopup();
+					ImGui::EndPopup();
+					return;
+				}
+
+				UI::beginPropertyColumns("bpm");
+
+				Tempo& tempo = scoreContext.score.tempoChanges[eventEdit.editIndex];
+				UI::addFloatProperty(getString("bpm"), eventEdit.editBpm, "%g");
+				if (ImGui::IsItemDeactivatedAfterEdit())
+				{
+					Score prev = scoreContext.score;
+					tempo.bpm = std::clamp(eventEdit.editBpm, MIN_BPM, MAX_BPM);
+
+					scoreContext.pushHistory("Change tempo", prev, scoreContext.score);
+				}
+				UI::endPropertyColumns();
+
+				// Cannot remove the first tempo change
+				if (tempo.tick != 0)
+				{
+					ImGui::Separator();
+					if (ImGui::Button(getString("remove"), ImVec2(-1, UI::btnSmall.y + 2)))
+					{
+						ImGui::CloseCurrentPopup();
+						Score prev = scoreContext.score;
+						scoreContext.score.tempoChanges.erase(
+						    scoreContext.score.tempoChanges.begin() + eventEdit.editIndex);
+						scoreContext.pushHistory("Remove tempo change", prev, scoreContext.score);
+					}
+				}
+			}
+			else if (eventEdit.editEventType == EventType::TimeSignature)
+			{
+				if (scoreContext.score.timeSignatures.find(eventEdit.editIndex) ==
+				    scoreContext.score.timeSignatures.end())
+				{
+					ImGui::CloseCurrentPopup();
+					ImGui::EndPopup();
+					return;
+				}
+
+				UI::beginPropertyColumns("time_signature");
+				if (UI::timeSignatureSelect(eventEdit.editTimeSignatureNumerator,
+				                            eventEdit.editTimeSignatureDenominator))
+				{
+					Score prev = scoreContext.score;
+					TimeSignature& ts = scoreContext.score.timeSignatures[eventEdit.editIndex];
+					ts.numerator =
+					    std::ranges::clamp(abs(eventEdit.editTimeSignatureNumerator),
+					                       MIN_TIME_SIGNATURE, MAX_TIME_SIGNATURE_NUMERATOR);
+					ts.denominator =
+					    std::ranges::clamp(abs(eventEdit.editTimeSignatureDenominator),
+					                       MIN_TIME_SIGNATURE, MAX_TIME_SIGNATURE_DENOMINATOR);
+
+					scoreContext.pushHistory("Change time signature", prev, scoreContext.score);
+				}
+				UI::endPropertyColumns();
+
+				// Cannot remove the first time signature
+				if (eventEdit.editIndex != 0)
+				{
+					ImGui::Separator();
+					if (ImGui::Button(getString("remove"), ImVec2(-1, UI::btnSmall.y + 2)))
+					{
+						ImGui::CloseCurrentPopup();
+						Score prev = scoreContext.score;
+						scoreContext.score.timeSignatures.erase(eventEdit.editIndex);
+						scoreContext.pushHistory("Remove time signature", prev, scoreContext.score);
+					}
+				}
+			}
+			else if (eventEdit.editEventType == EventType::SpeedChange)
+			{
+				const auto speed_change = scoreContext.score.speedChanges.find(eventEdit.editIndex);
+				if (speed_change == scoreContext.score.speedChanges.end() ||
+				    speed_change->second.sublayer_id)
+				{
+					ImGui::CloseCurrentPopup();
+					ImGui::EndPopup();
+					return;
+				}
+
+				UI::beginPropertyColumns("speed_change_speed");
+				UI::addFloatProperty(getString("speed_change_speed"), eventEdit.editSpeedChange,
+				                     "%g");
+				SpeedChange& speedChange = scoreContext.score.speedChanges[eventEdit.editIndex];
+				if (ImGui::IsItemDeactivatedAfterEdit())
+				{
+					Score prev = scoreContext.score;
+					speedChange.speed = eventEdit.editSpeedChange;
+					scoreContext.pushHistory("Change speed", prev, scoreContext.score);
+				}
+				UI::endPropertyColumns();
+
+				// Cannot remove the first high speed change
+				if (speedChange.tick)
+				{
+					ImGui::Separator();
+					if (ImGui::Button(getString("remove"), ImVec2(-1, UI::btnSmall.y + 2)))
+					{
+						ImGui::CloseCurrentPopup();
+						Score prev = scoreContext.score;
+						scoreContext.score.speedChanges.erase(eventEdit.editIndex);
+						scoreContext.pushHistory("Remove speed change", prev, scoreContext.score);
+					}
+				}
+			}
+			else if (eventEdit.editEventType == EventType::Waypoint)
+			{
+				if (eventEdit.editIndex >= scoreContext.score.waypoints.size())
+				{
+					ImGui::CloseCurrentPopup();
+					ImGui::EndPopup();
+					return;
+				}
+
+				UI::beginPropertyColumns("waypoint_name");
+				UI::addStringProperty(getString("waypoint_name"), eventEdit.editWaypointName);
+				Waypoint& waypoint = scoreContext.score.waypoints[eventEdit.editIndex];
+				if (ImGui::IsItemDeactivatedAfterEdit())
+				{
+					Score prev = scoreContext.score;
+					waypoint.waypoint_name = eventEdit.editWaypointName;
+
+					scoreContext.pushHistory("Change waypoint", prev, scoreContext.score);
+				}
+				UI::endPropertyColumns();
+
+				ImGui::Separator();
+				if (ImGui::Button(getString("remove"), ImVec2(-1, UI::btnSmall.y + 2)))
+				{
+					ImGui::CloseCurrentPopup();
+					Score prev = scoreContext.score;
+					scoreContext.score.waypoints.erase(scoreContext.score.waypoints.begin() +
+					                                   eventEdit.editIndex);
+					scoreContext.scoreStats.calculateStats(scoreContext.score,
+					                                       scoreContext.cursorTick);
+					scoreContext.pushHistory("Remove waypoint", prev, scoreContext.score);
+				}
+			}
+			ImGui::EndPopup();
+		}
+	}
+
+	bool ScoreEditorTimeline::eventControl(const float xPos, Vector2 pos, const ImU32 color,
+	                                       const char* const txt, const bool enabled)
+	{
+		const auto drawList = ImGui::GetWindowDrawList();
+
+		if (!drawList)
+		{
+			return false;
+		}
+
+		pos.x = floorf(pos.x);
+		pos.y = floorf(pos.y);
+
+		ImGui::PushID(pos.y);
+		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, { 1, 0 });
+		const auto isActivated = UI::coloredButton(
+		    txt, { pos.x, pos.y - ImGui::GetFrameHeightWithSpacing() }, { -1, -1 }, color, enabled);
+
+		if (strstr(txt, "BPM") && ImGui::IsItemHovered() &&
+		    ImGui::IsMouseReleased(ImGuiMouseButton_Right))
+		{
+			hasRightClickedBPM = true;
+
+			const auto rightClickedTempo = std::ranges::find(
+			    std::as_const(scoreContext.score.tempoChanges), hoverTick, &Tempo::tick);
+			if (rightClickedTempo != scoreContext.score.tempoChanges.cend())
+			{
+				rightClickedTempoTick = rightClickedTempo->tick;
+			}
+		}
+
+		ImGui::PopStyleVar();
+		ImGui::PopID();
+		drawList->AddLine({ xPos, pos.y }, { pos.x + ImGui::GetItemRectSize().x, pos.y }, color,
+		                  primaryLineThickness);
+
+		return isActivated;
+	}
+
+	bool ScoreEditorTimeline::bpmControl(const Score& score, const Tempo& tempo)
+	{
+		return bpmControl(score, tempo.bpm, tempo.tick, !playing);
+	}
+
+	bool ScoreEditorTimeline::bpmControl(const Score& score, const float bpm, const int tick,
+	                                     const bool enabled)
+	{
+		float dpiScale = ImGui::GetMainViewport()->DpiScale;
+		Vector2 pos{ getTimelineEndX(score) + (15 * dpiScale),
+			         position.y - tickToPosition(tick) + visualOffset };
+		return eventControl(getTimelineEndX(score), pos, tempoColor,
+		                    IO::formatString("%g BPM", bpm).c_str(), enabled);
+	}
+
+	bool ScoreEditorTimeline::timeSignatureControl(const Score& score, const int numerator,
+	                                               const int denominator, const int tick,
+	                                               const bool enabled)
+	{
+		float dpiScale = ImGui::GetMainViewport()->DpiScale;
+		Vector2 pos{ getTimelineEndX(score) + (78 * dpiScale),
+			         position.y - tickToPosition(tick) + visualOffset };
+		return eventControl(getTimelineEndX(score), pos, timeColor,
+		                    IO::formatString("%d/%d", numerator, denominator).c_str(), enabled);
+	}
+
+	bool ScoreEditorTimeline::speedChangeControl(const SpeedChange& speedChange)
+	{
+		return speedChangeControl(speedChange.tick, speedChange.speed, speedChange.layer_id,
+		                          speedChange.sublayer_id,
+		                          scoreContext.selectedSpeedChanges.find(speedChange.ID) !=
+		                              scoreContext.selectedSpeedChanges.end());
+	}
+
+	bool ScoreEditorTimeline::speedChangeControl(const int tick, const float speed, const int layer,
+	                                             const bool is_grouped, const bool is_selected)
+	{
+		const auto txt =
+		    (layer == -1 || scoreContext.selectedLayer == layer)
+		        ? IO::formatString("%.2fx %s", speed, is_grouped ? SpeedChange::GROUP_MARKER : "")
+		        : IO::formatString("%.2fx (%s) %s", speed,
+		                           scoreContext.score.layers[layer].layer_name.c_str(),
+		                           is_grouped ? SpeedChange::GROUP_MARKER : "");
+		const auto dpiScale = ImGui::GetMainViewport()->DpiScale;
+		const auto enabled =
+		    layer == -1 || scoreContext.showAllLayers || scoreContext.selectedLayer == layer;
+		const Vector2 pos{ getTimelineEndX(scoreContext.score) + (enabled ? 123 : 180) * dpiScale,
+			               position.y - tickToPosition(tick) + visualOffset };
+		const auto color = enabled && !is_grouped ? speedColor : inactiveSpeedColor;
+
+		return eventControl(
+		    getTimelineEndX(scoreContext.score), pos,
+		    is_selected ? ImGui::ColorConvertFloat4ToU32(generateHighlightColor(
+		                      generateHighlightColor(ImGui::ColorConvertU32ToFloat4(color))))
+		                : color,
+		    txt.c_str(), enabled);
+	}
+
+	bool ScoreEditorTimeline::waypointControl(const Score& score, const Waypoint& waypoint)
+	{
+		const auto dpiScale = ImGui::GetMainViewport()->DpiScale;
+		const Vector2 pos{ getTimelineStartX(score) - (176 * dpiScale),
+			               position.y - tickToPosition(waypoint.tick) + visualOffset };
+		return eventControl(getTimelineStartX(score), pos, waypointColor,
+		                    waypoint.waypoint_name.c_str(), true);
+	}
+
+	void ScoreEditorTimeline::previousTick(ScoreContext& context)
+	{
+		if (playing || context.cursorTick == 0)
+		{
+			return;
+		}
+
+		context.cursorTick = std::max(
+		    roundTickDown(context.cursorTick, division) - (TICKS_PER_BEAT / (division / 4)), 0);
+		lastSelectedTick = context.cursorTick;
+		focusCursor(context, Direction::Down);
+		context.scoreStats.calculateStats(context.score, context.cursorTick);
+	}
+
+	void ScoreEditorTimeline::nextTick(ScoreContext& context)
+	{
+		if (playing)
+		{
+			return;
+		}
+
+		context.cursorTick =
+		    roundTickDown(context.cursorTick, division) + (TICKS_PER_BEAT / (division / 4));
+		lastSelectedTick = context.cursorTick;
+		focusCursor(context, Direction::Up);
+		context.scoreStats.calculateStats(context.score, context.cursorTick);
+	}
+
+	TimelineMode ScoreEditorTimeline::getMode() const { return currentMode; }
+
+	void ScoreEditorTimeline::changeMode(const TimelineMode mode) { currentMode = mode; }
+
+	int ScoreEditorTimeline::roundTickDown(const int tick, const int division)
+	{
+		return std::max(tick - (tick % (TICKS_PER_BEAT / (division / 4))), 0);
+	}
+
+	void ScoreEditorTimeline::insertTap(const EditArgs& edit) const
+	{
+		Score prev = scoreContext.score;
+
+		Note newNote = inputNotes.tap;
+		newNote.ID = nextNoteID++;
+		newNote.layer_id = scoreContext.selectedLayer;
+
+		scoreContext.score.notes[newNote.ID] = newNote;
+
+		scoreContext.clearSelection();
+		scoreContext.selectedNotes.insert(newNote.ID);
+
+		scoreContext.pushHistory("Insert tap", prev, scoreContext.score);
+	}
+
+	void ScoreEditorTimeline::insertHold(const EditArgs& edit) const
+	{
+		Score prev = scoreContext.score;
+
+		Note holdStart = inputNotes.holdStart;
+		holdStart.ID = nextNoteID++;
+		holdStart.layer_id = scoreContext.selectedLayer;
+
+		Note holdEnd = inputNotes.holdEnd;
+
+		holdEnd.ID = nextNoteID++;
+		holdEnd.parentID = holdStart.ID;
+		holdEnd.layer_id = scoreContext.selectedLayer;
+
+		if (holdStart.tick == holdEnd.tick)
+		{
+			holdEnd.tick += TICKS_PER_BEAT / (static_cast<float>(division) / 4);
+		}
+		else if (holdStart.tick > holdEnd.tick)
+		{
+			std::swap(holdStart.tick, holdEnd.tick);
+			std::swap(holdStart.width, holdEnd.width);
+			std::swap(holdStart.lane, holdEnd.lane);
+		}
+
+		scoreContext.score.notes[holdStart.ID] = holdStart;
+		scoreContext.score.notes[holdEnd.ID] = holdEnd;
+		scoreContext.score.holdNotes[holdStart.ID] = {
+			{
+			    holdStart.ID,
+			    holdStart.getStepType(),
+			},
+			{},
+			{
+			    holdEnd.ID,
+			    holdEnd.getStepType(),
+			},
+		};
+
+		scoreContext.clearSelection();
+		scoreContext.selectedNotes.insert(holdStart.ID);
+
+		scoreContext.pushHistory("Insert hold", prev, scoreContext.score);
+	}
+
+	void ScoreEditorTimeline::insertHoldStep(const EditArgs& edit, const int holdId)
+	{
+		// make sure the hold data exists
+		if (scoreContext.score.holdNotes.find(holdId) == scoreContext.score.holdNotes.end())
+		{
+			return;
+		}
+
+		// make sure the parent hold note exists
+		if (scoreContext.score.notes.find(holdId) == scoreContext.score.notes.end())
+		{
+			return;
+		}
+
+		Score prev = scoreContext.score;
+
+		HoldNote& hold = scoreContext.score.holdNotes[holdId];
+		Note holdStart = scoreContext.score.notes[holdId];
+
+		Note holdStep = inputNotes.holdStep;
+		holdStep.ID = nextNoteID++;
+		holdStep.parentID = holdStart.ID;
+		holdStep.layer_id = scoreContext.selectedLayer;
+
+		scoreContext.score.notes[holdStep.ID] = holdStep;
+
+		hold.steps.push_back({
+		    holdStep.ID,
+		    holdStep.getStepType(),
+		});
+
+		// sort steps in-case the step is inserted before/after existing steps
+		hold.sortHoldSteps(scoreContext.score);
+
+		scoreContext.clearSelection();
+		scoreContext.selectedNotes.insert(holdStep.ID);
+
+		updateHolds();
+
+		scoreContext.pushHistory("Insert hold step", prev, scoreContext.score);
+	}
+
+	void ScoreEditorTimeline::insertFlickLeft(const EditArgs& edit) const
+	{
+		Score prev = scoreContext.score;
+
+		Note newNote = inputNotes.flickLeft;
+		newNote.ID = nextNoteID++;
+		newNote.layer_id = scoreContext.selectedLayer;
+		newNote.flick = FlickType::Left;
+
+		scoreContext.score.notes[newNote.ID] = newNote;
+
+		scoreContext.clearSelection();
+		scoreContext.selectedNotes.insert(newNote.ID);
+
+		scoreContext.pushHistory("Insert flick left", prev, scoreContext.score);
+	}
+
+	void ScoreEditorTimeline::insertFlickRight(const EditArgs& edit) const
+	{
+		Score prev = scoreContext.score;
+
+		Note newNote = inputNotes.flickRight;
+		newNote.ID = nextNoteID++;
+		newNote.layer_id = scoreContext.selectedLayer;
+		newNote.flick = FlickType::Right;
+
+		scoreContext.score.notes[newNote.ID] = newNote;
+
+		scoreContext.clearSelection();
+		scoreContext.selectedNotes.insert(newNote.ID);
+
+		scoreContext.pushHistory("Insert flick right", prev, scoreContext.score);
+	}
+
+	void ScoreEditorTimeline::insertFlickUp(const EditArgs& edit) const
+	{
+		Score prev = scoreContext.score;
+
+		Note newNote = inputNotes.flickUp;
+		newNote.ID = nextNoteID++;
+		newNote.layer_id = scoreContext.selectedLayer;
+		newNote.flick = FlickType::Up;
+
+		scoreContext.score.notes[newNote.ID] = newNote;
+
+		scoreContext.clearSelection();
+		scoreContext.selectedNotes.insert(newNote.ID);
+
+		scoreContext.pushHistory("Insert flick up", prev, scoreContext.score);
+	}
+
+	void ScoreEditorTimeline::insertFlickDown(const EditArgs& edit) const
+	{
+		Score prev = scoreContext.score;
+
+		Note newNote = inputNotes.flickDown;
+		newNote.ID = nextNoteID++;
+		newNote.layer_id = scoreContext.selectedLayer;
+		newNote.flick = FlickType::Down;
+
+		scoreContext.score.notes[newNote.ID] = newNote;
+
+		scoreContext.clearSelection();
+		scoreContext.selectedNotes.insert(newNote.ID);
+
+		scoreContext.pushHistory("Insert flick down", prev, scoreContext.score);
+	}
+
+	void ScoreEditorTimeline::debug(const ScoreContext& context) const
+	{
+		ImGui::Text("Window position: (%.2f, %.2f)\nWindow size: (%.2f, %.2f)", position.x,
+		            position.y, size.x, size.y);
+		ImGui::Separator();
+
+		ImGui::Text("Mouse position: (%.2f, %.2f)\nMouse in timeline: %s", mousePos.x, mousePos.y,
+		            boolToString(mouseInTimeline));
+		ImGui::Separator();
+
+		ImGui::Text("Minimum offset: %g\nCurrent offset: %g\nMaximum offset: %g", minOffset, offset,
+		            maxOffset);
+		ImGui::Separator();
+
+		if (mouseInTimeline)
+		{
+			ImGui::Text("Hover lane: %d\nHover tick: %d", hoverLane, hoverTick);
+		}
+		else
+		{
+			ImGui::TextDisabled("Hover lane: --\nHover tick: --");
+		}
+
+		ImGui::Text("Last selected tick : %d", lastSelectedTick);
+		ImGui::Separator();
+
+		if (ImGui::CollapsingHeader("Hover Note", ImGuiTreeNodeFlags_DefaultOpen))
+		{
+			ImGui::Text("Hovering note ID: %d", hoveredNoteID);
+			ImGui::Text("Holding note ID: %d", holdingNote);
+
+			auto it = context.score.notes.find(hoveredNoteID);
+			if (it != context.score.notes.end())
+			{
+				const Note& note = it->second;
+				ImGui::Text("ID: %d\nType: %d\nTick: %d\nLane: %d\nWidth: %d\nFlick: %s", note.ID,
+				            note.getType(), note.tick, note.lane, note.width,
+				            flickTypes[static_cast<int>(note.flick)]);
+			}
+			else
+			{
+				// Prevent window scrolling from jumping around
+				ImGui::TextDisabled("ID: -\nType: -\nTick: -\nLane: -\nWidth: -\nFlick: -");
+			}
+		}
+	}
+
+	void ScoreEditorTimeline::setPlaybackSpeed(const float speed)
+	{
+		playbackSpeed = std::clamp(speed, MIN_PLAYBACK_SPEED, MAX_PLAYBACK_SPEED);
+		scoreContext.audio.setPlaybackSpeed(playbackSpeed, time);
+
+		// HACK: re-sync
+		if (playing)
+		{
+			const auto goBack = config.returnToLastSelectedTickOnPause;
+			config.returnToLastSelectedTickOnPause = false;
+
+			setPlaying(scoreContext, false);
+			setPlaying(scoreContext, true);
+
+			config.returnToLastSelectedTickOnPause = goBack;
+		}
+	}
+
+	bool ScoreEditorTimeline::isPlaying() const { return playing; }
+
+	void ScoreEditorTimeline::setPlaying(ScoreContext& context, const bool state)
+	{
+		if (playing == state)
+		{
+			return;
+		}
+
+		playing = state;
+		if (playing)
+		{
+			playStartTime = time;
+			context.audio.seekMusic(time);
+			context.audio.playMusic(time);
+			context.audio.setLastPlaybackTime(time);
+			context.audio.syncAudioEngineTimer();
+		}
+		else
+		{
+			if (config.returnToLastSelectedTickOnPause)
+			{
+				context.cursorTick = lastSelectedTick;
+				offset = std::max(minOffset, tickToPosition(context.cursorTick) +
+				                                 (size.y * (1.f - config.cursorPositionThreshold)));
+				context.scoreStats.calculateStats(context.score, context.cursorTick);
+			}
+
+			context.audio.stopSoundEffects(false);
+			context.audio.stopMusic();
+		}
+	}
+
+	void ScoreEditorTimeline::stopPlaying(ScoreContext& context)
+	{
+		playing = false;
+		time = lastSelectedTick = context.cursorTick = 0;
+		offset = std::max(minOffset, tickToPosition(context.cursorTick) +
+		                                 (size.y * (1.f - config.cursorPositionThreshold)));
+
+		context.audio.stopSoundEffects(false);
+		context.audio.stopMusic();
+		context.scoreStats.calculateStats(context.score, context.cursorTick);
+	}
+
+	void ScoreEditorTimeline::updateNoteSE()
+	{
+		if (!playing)
+		{
+			return;
+		}
+
+		static auto singleNoteSEFunc = [this](const Note& note, const float notePlayTime)
+		{
+			std::string_view se = note.getSE(scoreContext.score);
+			std::string key = std::to_string(note.tick) + "-" + se.data();
+			if (!se.empty() && (playingNoteSounds.find(key) == playingNoteSounds.end()))
+			{
+				scoreContext.audio.playSoundEffect(se.data(), notePlayTime, -1, time);
+				playingNoteSounds.insert(key);
+			}
+		};
+
+		static auto holdNoteSEFunc = [this](const Note& note, float startTime)
+		{
+			int endTick =
+			    scoreContext.score.notes.at(scoreContext.score.holdNotes.at(note.ID).hold_end.ID)
+			        .tick;
+			float endTime =
+			    accumulateDuration(endTick, TICKS_PER_BEAT, scoreContext.score.tempoChanges);
+
+			float adjustedEndTime = endTime - playStartTime;
+
+			// Choose the correct connect sound based on connectorSfx
+			const char* connectSE = note.connectorSfx == CustomSoundEffect::Alt2   ? SE_CONNECT2
+			                        : note.connectorSfx == CustomSoundEffect::Alt3 ? SE_CONNECT3
+			                        : note.connectorSfx == CustomSoundEffect::Alt4 ? SE_CONNECT4
+			                        : note.connectorSfx == CustomSoundEffect::Mute ? SE_NONE
+			                                                                       : SE_CONNECT;
+
+			if (connectSE[0] != '\0') // SE_NONE is an empty string
+			{
+				scoreContext.audio.playSoundEffect(connectSE, startTime, adjustedEndTime, time);
+			}
+		};
+
+		playingNoteSounds.clear();
+		for (const auto& [id, note] : scoreContext.score.notes)
+		{
+			float noteTime =
+			    accumulateDuration(note.tick, TICKS_PER_BEAT, scoreContext.score.tempoChanges);
+			float notePlayTime = noteTime - playStartTime;
+			float offsetNoteTime = noteTime - (AUDIO_LOOK_AHEAD * playbackSpeed);
+
+			if (offsetNoteTime >= timeLastFrame && offsetNoteTime < time)
+			{
+				singleNoteSEFunc(note, notePlayTime);
+				if (note.isHoldStart(scoreContext.score.holdNotes))
+				{
+					holdNoteSEFunc(note, notePlayTime);
+				}
+			}
+			else if (time == playStartTime)
+			{
+				// Playback just started
+				if (noteTime >= time && offsetNoteTime < time)
+				{
+					singleNoteSEFunc(note, notePlayTime);
+				}
+
+				// Playback started mid-hold
+				if (note.isHoldStart(scoreContext.score.holdNotes))
+				{
+					auto holdNoteEndTick =
+					    scoreContext.score.notes
+					        .at(scoreContext.score.holdNotes.at(note.ID).hold_end.ID)
+					        .tick;
+					auto holdNoteEndTime = accumulateDuration(holdNoteEndTick, TICKS_PER_BEAT,
+					                                          scoreContext.score.tempoChanges);
+					if ((noteTime - time) <= AUDIO_LOOK_AHEAD && holdNoteEndTime > time)
+					{
+						holdNoteSEFunc(note, std::max(0.0f, notePlayTime));
+					}
+				}
+			}
+		}
+	}
+
+	void ScoreEditorTimeline::drawWaveform() const
+	{
+		const auto drawList = ImGui::GetWindowDrawList();
+
+		if (!drawList)
+		{
+			return;
+		}
+
+		const ImU32 waveformColorL = Color::abgrToInt(
+		    std::clamp((int)(config.waveformOpacity * 255), 0, 255), config.waveformColor.b * 255,
+		    config.waveformColor.g * 255, config.waveformColor.r * 255);
+		const ImU32 waveformColorR = Color::abgrToInt(
+		    std::clamp((int)(config.waveformOpacity * 255), 0, 255), config.waveformColor.b * 255,
+		    config.waveformColor.g * 255, config.waveformColor.r * 255);
+
+		// Ideally this should be calculated based on the current BPM
+		const double secondsPerPixel = WAVEFORM_SECONDS_PER_PIXEL / zoom;
+		const auto durationSeconds = scoreContext.waveformL.durationInSeconds;
+		const double musicOffsetInSeconds = scoreContext.workingData.musicOffset / 1'000.f;
+
+		const auto timelineMidPosition = std::midpoint(getTimelineStartX(), getTimelineEndX());
+
+		for (uint8_t index = 0; index < 2; index++)
+		{
+			const bool rightChannel = index == 1;
+			const auto& waveform = rightChannel ? scoreContext.waveformR : scoreContext.waveformL;
+			if (waveform.isEmpty())
+			{
+				continue;
+			}
+
+			const ImU32 waveformColor = rightChannel ? waveformColorR : waveformColorL;
+			const auto& mip = waveform.findClosestMip(secondsPerPixel);
+
+			for (int y = visualOffset - size.y; y < visualOffset; y += 1)
+			{
+				const int tick = positionToTick(y);
+
+				// Small accuracy loss by converting to ticks but shouldn't be too noticeable
+				const double secondsAtPixel =
+				    accumulateDuration(tick, TICKS_PER_BEAT, scoreContext.score.tempoChanges) -
+				    musicOffsetInSeconds;
+				const bool outOfBounds =
+				    secondsAtPixel < 0 || secondsAtPixel > waveform.durationInSeconds;
+
+				auto amplitude =
+				    std::max(waveform.getAmplitudeAt(mip, secondsAtPixel, secondsPerPixel), 0.0f);
+				auto barValue = outOfBounds ? 0.0f : (amplitude * std::min(laneWidth * 6, 180.0f));
+				auto rectYPosition = floorf(position.y + visualOffset - y);
+				// WARNING: A thickness of 0.5 or less does not draw with integrated graphics
+				// (optimization? limitation?)
+
+				const auto timelineMidPosition =
+				    std::midpoint(getTimelineStartX(), getTimelineEndX());
+				const ImVec2 rect1(timelineMidPosition, rectYPosition);
+				const ImVec2 rect2(timelineMidPosition +
+				                       (std::max(0.75f, barValue) * (rightChannel ? 1 : -1)),
+				                   rectYPosition + 0.75f);
+				drawList->AddRectFilled(rect1, rect2, waveformColor);
+			}
+		}
+	}
+
+	void ScoreEditorTimeline::scrollTimeline(ScoreContext& context, const int tick)
+	{
+		context.cursorTick = tick;
+		offset = std::max(minOffset, tickToPosition(context.cursorTick) +
+		                                 (size.y * (1.f - config.cursorPositionThreshold)));
+		context.scoreStats.calculateStats(context.score, context.cursorTick);
+	}
+
+	ScoreEditorTimeline::NoteTransform
+	ScoreEditorTimeline::NoteTransform::fromNote(const Note& note)
+	{
+		return NoteTransform{ note.tick, note.lane, note.width };
+	}
+
+	bool ScoreEditorTimeline::NoteTransform::isSame(const Note& note) const
+	{
+		return tick == note.tick && lane == note.lane && width == note.width;
+	}
+} // namespace MikuMikuWorld

@@ -1,0 +1,2241 @@
+#include "IconsFontAwesome5.h"
+#include "ImGui/imgui.h"
+#include "ImGui/imgui_stdlib.h"
+
+#include "Application.h"
+#include "ApplicationConfiguration.h"
+#include "Constants.h"
+#include "File.h"
+#include "NoteTypes.h"
+#include "ScoreContext.h"
+#include "ScoreEditorWindows.h"
+#include "UI.h"
+#include "Utilities.h"
+
+namespace MikuMikuWorld
+{
+	void ScorePropertiesWindow::update(ScoreContext &context)
+	{
+		if (ImGui::CollapsingHeader(IO::concat(ICON_FA_ALIGN_LEFT, getString("metadata"), " ").c_str(),
+									ImGuiTreeNodeFlags_DefaultOpen))
+		{
+			UI::beginPropertyColumns("metadata");
+
+			auto life = context.workingData.life;
+			if (UI::addIntProperty(getString("life"), life, 0, 1000))
+			{
+				Score prev = context.score;
+				context.workingData.life = life;
+				context.pushHistory("Change hitpoints", prev, context.score);
+			}
+
+			UI::endPropertyColumns();
+		}
+
+		if (ImGui::CollapsingHeader(IO::concat(ICON_FA_VOLUME_UP, getString("audio"), " ").c_str(),
+									ImGuiTreeNodeFlags_DefaultOpen))
+		{
+			UI::beginPropertyColumns("audio");
+
+			auto musicFileName = context.workingData.musicFilename;
+			const auto filePickResult = UI::addFileProperty(getString("music_file"), musicFileName);
+			if (filePickResult == 1 && musicFileName != context.workingData.musicFilename)
+			{
+				isPendingLoadMusic = true;
+				pendingLoadMusicFilename = musicFileName;
+				context.workingData.musicFilename = pendingLoadMusicFilename;
+			}
+			else if (filePickResult == 2)
+			{
+				IO::FileDialog fileDialog("Open Audio File", Application::windowState.windowHandle);
+
+				if (fileDialog.openFile() == IO::FileDialogResult::OK)
+				{
+					pendingLoadMusicFilename = fileDialog.outputFilename;
+					isPendingLoadMusic = true;
+					context.workingData.musicFilename = pendingLoadMusicFilename;
+				}
+			}
+
+			auto offset = context.workingData.musicOffset;
+			UI::addDragFloatProperty(getString("music_offset"), offset, "%.3fms");
+			if (offset != context.workingData.musicOffset)
+			{
+				context.workingData.musicOffset = offset;
+				context.audio.setMusicOffset(context.getTimeAtCurrentTick(), offset);
+			}
+
+			// volume controls
+			auto master = context.audio.getMasterVolume();
+			auto bgm = context.audio.getMusicVolume();
+			auto se = context.audio.getSoundEffectsVolume();
+
+			UI::addPercentSliderProperty(getString("volume_master"), master);
+			UI::addPercentSliderProperty(getString("volume_bgm"), bgm);
+			UI::addPercentSliderProperty(getString("volume_se"), se);
+
+			UI::endPropertyColumns();
+
+			if (master != context.audio.getMasterVolume())
+			{
+				context.audio.setMasterVolume(master);
+			}
+
+			if (bgm != context.audio.getMusicVolume())
+			{
+				context.audio.setMusicVolume(bgm);
+			}
+
+			if (se != context.audio.getSoundEffectsVolume())
+			{
+				context.audio.setSoundEffectsVolume(se);
+			}
+		}
+
+		if (ImGui::CollapsingHeader(IO::concat(ICON_FA_CHART_BAR, getString("statistics"), " ").c_str(),
+									ImGuiTreeNodeFlags_DefaultOpen))
+		{
+			if (ImGui::BeginTable("statistics", 4, ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchProp))
+			{
+				ImGui::TableSetupColumn("Notes type");
+				ImGui::TableSetupColumn("Total");
+				ImGui::TableSetupColumn("Current segment");
+				ImGui::TableSetupColumn("Up to cursor");
+				ImGui::TableHeadersRow();
+
+				ImGui::TableNextColumn();
+				ImGui::Text(getString("taps"));
+				ImGui::TableNextColumn();
+				ImGui::Text("%d", context.scoreStats.taps);
+				ImGui::TableNextColumn();
+				ImGui::Text("%d", context.scoreStats.taps_in_segment);
+				ImGui::TableNextColumn();
+				ImGui::Text("%d", context.scoreStats.taps_from_start);
+
+				ImGui::TableNextColumn();
+				ImGui::Text(getString("flicks"));
+				ImGui::TableNextColumn();
+				ImGui::Text("%d", context.scoreStats.flicks);
+				ImGui::TableNextColumn();
+				ImGui::Text("%d", context.scoreStats.flicks_in_segment);
+				ImGui::TableNextColumn();
+				ImGui::Text("%d", context.scoreStats.flicks_from_start);
+
+				ImGui::TableNextColumn();
+				ImGui::Text(getString("holds"));
+				ImGui::TableNextColumn();
+				ImGui::Text("%d", context.scoreStats.holds);
+				ImGui::TableNextColumn();
+				ImGui::Text("%d", context.scoreStats.holds_in_segment);
+				ImGui::TableNextColumn();
+				ImGui::Text("%d", context.scoreStats.holds_from_start);
+
+				ImGui::TableNextColumn();
+				ImGui::Text(getString("steps"));
+				ImGui::TableNextColumn();
+				ImGui::Text("%d", context.scoreStats.ticks);
+				ImGui::TableNextColumn();
+				ImGui::Text("%d", context.scoreStats.ticks_in_segment);
+				ImGui::TableNextColumn();
+				ImGui::Text("%d", context.scoreStats.ticks_from_start);
+
+				ImGui::TableNextColumn();
+				ImGui::Text(getString("total"));
+				ImGui::TableNextColumn();
+				ImGui::Text("%d", context.scoreStats.total);
+				ImGui::TableNextColumn();
+				ImGui::Text("%d", context.scoreStats.total_in_segment);
+				ImGui::TableNextColumn();
+				ImGui::Text("%d", context.scoreStats.total_from_start);
+
+				ImGui::TableNextColumn();
+				ImGui::Text(getString("combo"));
+				ImGui::TableNextColumn();
+				ImGui::Text("%d", context.scoreStats.combo);
+				ImGui::TableNextColumn();
+				ImGui::Text("%d", context.scoreStats.combo_in_segment);
+				ImGui::TableNextColumn();
+				ImGui::Text("%d", context.scoreStats.combo_from_start);
+
+				ImGui::TableNextColumn();
+				ImGui::Text(getString("notes_per_minute"));
+				ImGui::TableNextColumn();
+				ImGui::Text("%.1f", context.scoreStats.npm);
+				ImGui::TableNextColumn();
+				ImGui::Text("%.1f", context.scoreStats.npm_in_segment);
+				ImGui::TableNextColumn();
+				ImGui::Text("%.1f", context.scoreStats.npm_from_start);
+
+				ImGui::TableNextColumn();
+				ImGui::Text(getString("average_difficulty"));
+				ImGui::TableNextColumn();
+				ImGui::Text("%.1f", context.scoreStats.avg_diff);
+				ImGui::TableNextColumn();
+				ImGui::Text("%.1f", context.scoreStats.avg_diff_in_segment);
+				ImGui::TableNextColumn();
+				ImGui::Text("%.1f", context.scoreStats.avg_diff_from_start);
+
+				ImGui::TableNextColumn();
+				ImGui::Text(getString("hardest_segment"));
+				ImGui::TableNextColumn();
+				ImGui::Text("%.1f", context.scoreStats.hardest_segm);
+				ImGui::TableNextColumn();
+				ImGui::Text("");
+				ImGui::TableNextColumn();
+				ImGui::Text("");
+
+				ImGui::TableNextColumn();
+				ImGui::Text(getString("easiest_segment"));
+				ImGui::TableNextColumn();
+				ImGui::Text("%.1f", context.scoreStats.easiest_segm);
+				ImGui::TableNextColumn();
+				ImGui::Text("");
+				ImGui::TableNextColumn();
+				ImGui::Text("");
+
+				ImGui::EndTable();
+			}
+		}
+	}
+
+	void ScoreNotePropertiesWindow::update(ScoreContext &context)
+	{
+		if (!context.selectedNotes.size() && !context.selectedSpeedChanges.size())
+		{
+			ImGui::Text("%s", getString("note_properties_not_selected"));
+			return;
+		}
+
+		Score prev = context.score;
+		bool edited = false;
+
+		int selectedTick;
+		int selectedLayer;
+		try
+		{
+			selectedTick = context.selectedNotes.size() >= 1
+				? context.score.notes.at(*context.selectedNotes.begin()).tick
+				: context.score.speedChanges.at(*context.selectedSpeedChanges.begin()).tick;
+			selectedLayer = context.selectedNotes.size() >= 1
+				? context.score.notes.at(*context.selectedNotes.begin()).layer_id
+				: context.score.speedChanges.at(*context.selectedSpeedChanges.begin()).layer_id;
+		}
+		catch (const std::out_of_range &e)
+		{
+			ImGui::Text("%s", getString("note_properties_not_selected"));
+			return;
+		}
+
+		ImGui::BeginDisabled(std::ranges::any_of(context.selectedNotes, [&context](const auto i)
+		{
+			return context.score.notes[i].sublayer_id;
+		}));
+
+		if (ImGui::CollapsingHeader(IO::concat(ICON_FA_COG, getString("general"), " ").c_str(),
+									ImGuiTreeNodeFlags_DefaultOpen))
+		{
+			UI::beginPropertyColumns("general");
+
+			double beat = selectedTick / static_cast<float>(TICKS_PER_BEAT);
+			if (UI::addDoubleProperty(getString("beat"), beat, "%.3f"))
+			{
+				const auto newTick = std::floor(beat * TICKS_PER_BEAT);
+				for (auto &id : context.selectedNotes)
+				{
+					context.score.notes.at(id).tick = newTick;
+				}
+				for (auto &id : context.selectedSpeedChanges)
+				{
+					context.score.speedChanges.at(id).tick = newTick;
+				}
+				edited = true;
+			}
+
+			if (config.showTickInProperties)
+			{
+				if (UI::addIntProperty(getString("tick"), selectedTick))
+				{
+					for (const auto &id : context.selectedNotes)
+					{
+						context.score.notes.at(id).tick = selectedTick;
+					}
+					for (const auto &id : context.selectedSpeedChanges)
+					{
+						context.score.speedChanges.at(id).tick = selectedTick;
+					}
+					edited = true;
+				}
+			}
+
+			UI::propertyLabel(getString("layer"));
+			const std::string layer_name = context.score.layers[selectedLayer].layer_name;
+			if (ImGui::BeginCombo(IO::concat("##", getString("layer")).c_str(), layer_name.c_str()))
+			{
+				for (int i = 0; i < context.score.layers.size(); i++)
+				{
+					const auto &layer = context.score.layers[i];
+					bool selected = selectedLayer == i;
+					if (ImGui::Selectable(layer.layer_name.c_str(), selected))
+					{
+						for (auto &id : context.selectedNotes)
+						{
+							context.score.notes.at(id).layer_id = i;
+						}
+						for (auto &id : context.selectedSpeedChanges)
+						{
+							context.score.speedChanges.at(id).layer_id = i;
+						}
+						edited = true;
+					}
+				}
+				ImGui::EndCombo();
+			}
+
+			UI::endPropertyColumns();
+		}
+
+		if (context.selectedNotes.size())
+		{
+			bool multipleHold = false;
+			int holdIndex = -1;
+			for (int id : context.selectedNotes)
+			{
+				const Note &n = context.score.notes.at(id);
+				if (n.isHold(context.score.holdNotes))
+				{
+					auto prevHoldIndex = holdIndex;
+					if (n.isHoldStart(context.score.holdNotes))
+					{
+						holdIndex = id;
+					}
+					else
+					{
+						holdIndex = n.parentID;
+					}
+
+					if (prevHoldIndex != -1 &&
+						prevHoldIndex != holdIndex)
+					{
+						multipleHold = true;
+						break;
+					}
+				}
+			}
+
+			Note &note = context.score.notes.at(*context.selectedNotes.begin());
+			if (ImGui::CollapsingHeader(
+				IO::concat(ICON_FA_COG, getString("note_properties_note"), " ").c_str(),
+				ImGuiTreeNodeFlags_DefaultOpen))
+			{
+				UI::beginPropertyColumns("note_properties_note");
+				auto displayLane = (note.lane - NUM_LANES / 2) / 2.f;
+				if (UI::addFloatProperty(getString("lane"), displayLane, "%.2f", -4.f, 4.f, .5f, 1.f))
+				{
+					for (const auto id : context.selectedNotes)
+					{
+						context.score.notes.at(id).lane = 2 * displayLane + NUM_LANES / 2;
+					}
+					edited = true;
+				}
+			}
+
+			if (context.hasHoldInSelection() &&
+				!multipleHold &&
+				note.getStepType() != HoldStepType::Hidden ||
+				!note.isHold(context.score.holdNotes))
+			{
+				// Display the flick type choice for all hold note elements but the hidden
+				if (UI::addFlickSelectPropertyWithNone(getString("flick"),
+													   note.flick,
+													   flickTypes,
+													   arrayLength(flickTypes)))
+				{
+					if (!note.isHold(context.score.holdNotes))
+					{
+						note.setType(note.flick == FlickType::Left ? NoteType::FlickLeft :
+									 note.flick == FlickType::Right ? NoteType::FlickRight :
+									 note.flick == FlickType::Up ? NoteType::FlickUp :
+									 note.flick == FlickType::Down ? NoteType::FlickDown :
+									 NoteType::Tap
+						);
+					}
+					else
+					{
+						const auto &hold = context.score.holdNotes.at(holdIndex);
+
+						note.setType(note.flick == FlickType::Left ? NoteType::FlickLeft :
+									 note.flick == FlickType::Right ? NoteType::FlickRight :
+									 note.flick == FlickType::Up ? NoteType::FlickUp :
+									 note.flick == FlickType::Down ? NoteType::FlickDown :
+									 note.ID == hold.hold_start.ID ? NoteType::HoldStart :
+									 note.ID == hold.hold_end.ID ? NoteType::HoldEnd :
+									 NoteType::HoldMid);
+
+						// Update the early window shorten type when necessary
+						if (note.flick == FlickType::None &&
+							(note.isHoldMid(context.score.holdNotes) ||
+							 note.isHoldEnd(context.score.holdNotes)) &&
+							note.earlyWindowShortenType == ShortenToWindowType::Good)
+						{
+							note.earlyWindowShortenType = ShortenToWindowType::None;
+						}
+					}
+
+					for (const auto noteID : context.selectedNotes)
+					{
+						auto &note = context.score.notes.at(noteID);
+						if (!note.isHold(context.score.holdNotes))
+						{
+							note.flick = note.flick;
+						}
+					}
+
+					context.scoreStats.calculateStats(context.score, context.cursorTick);
+				}
+			}
+
+			if (note.getStepType() != HoldStepType::Hidden)
+			{
+				auto valueChanged = false;
+				if ((note.isHoldMid(context.score.holdNotes) ||
+					 note.isHoldEnd(context.score.holdNotes)) && !note.isFlick())
+				{
+					valueChanged = UI::addSelectProperty(getString("shorten_early_window"),
+														 note.earlyWindowShortenType,
+														 noGoodShortenWindowTypes,
+														 arrayLength(noGoodShortenWindowTypes));
+				}
+				else
+				{
+					valueChanged = UI::addSelectProperty(getString("shorten_early_window"),
+														 note.earlyWindowShortenType,
+														 shortenWindowTypes,
+														 arrayLength(shortenWindowTypes));
+				}
+				if (valueChanged)
+				{
+					for (const auto id : context.selectedNotes)
+					{
+						context.score.notes.at(id).earlyWindowShortenType = note.earlyWindowShortenType;
+					}
+					edited = true;
+				}
+			}
+
+			if (note.getStepType() != HoldStepType::Hidden)
+			{
+				auto sfxChanged = UI::addSelectProperty("Sound Effect",
+														 note.customSoundEffect,
+														 customSoundEffects,
+														 arrayLength(customSoundEffects));
+				if (sfxChanged)
+				{
+					for (const auto id : context.selectedNotes)
+					{
+						auto &n = context.score.notes.at(id);
+						if (n.getStepType() != HoldStepType::Hidden)
+						{
+							n.customSoundEffect = note.customSoundEffect;
+						}
+					}
+					edited = true;
+				}
+			}
+
+			if (note.isHoldStart(context.score.holdNotes))
+			{
+				auto connSfxChanged = UI::addSelectProperty("Connector SFX",
+														 note.connectorSfx,
+														 customSoundEffects,
+														 arrayLength(customSoundEffects));
+				if (connSfxChanged)
+				{
+					for (const auto id : context.selectedNotes)
+					{
+						auto &n = context.score.notes.at(id);
+						if (n.isHoldStart(context.score.holdNotes))
+						{
+							n.connectorSfx = note.connectorSfx;
+						}
+					}
+					edited = true;
+				}
+			}
+
+			UI::endPropertyColumns();
+
+			if (context.hasHoldInSelection())
+			{
+				if (ImGui::CollapsingHeader(IO::concat(ICON_FA_COG,
+													   getString("note_properties_hold_note"),
+													   " ").c_str(),
+											ImGuiTreeNodeFlags_DefaultOpen))
+				{
+					if (multipleHold)
+					{
+						ImGui::Text("%s", getString("note_properties_many_hold_notes"));
+					}
+					else
+					{
+						auto &hold = context.score.holdNotes.at(holdIndex);
+
+						UI::beginPropertyColumns("note_properties_hold_note");
+
+						bool hasStepType = false;
+						Note stepTypeNote;
+						for (auto id : context.selectedNotes)
+						{
+							auto &n = context.score.notes.at(id);
+							if (n.isHold(context.score.holdNotes))
+							{
+								if (!hasStepType)
+								{
+									stepTypeNote = n;
+								}
+								hasStepType = true;
+							}
+						}
+
+						if (hasStepType)
+						{
+							auto stepType = stepTypeNote.ID == hold.hold_start.ID ? hold.hold_start.step_type : stepTypeNote.ID == hold.hold_end.ID ? hold.hold_end.step_type : hold.steps.at(hold.getHoldStepIndex(stepTypeNote.ID)).step_type;
+							auto valueChanged = false;
+							if (stepTypeNote.ID == hold.hold_start.ID ||
+								stepTypeNote.ID == hold.hold_end.ID)
+							{
+								valueChanged = UI::addSelectProperty(getString("hold_type"),
+																	 stepType,
+																	 holdEdgeStepTypes,
+																	 arrayLength(holdEdgeStepTypes));
+							}
+							else
+							{
+								valueChanged = UI::addSelectProperty(getString("hold_type"),
+																	 stepType,
+																	 holdMidStepTypes,
+																	 arrayLength(holdMidStepTypes));
+							}
+							if (valueChanged)
+							{
+								for (const auto id : context.selectedNotes)
+								{
+									auto &note = context.score.notes.at(id);
+									note.setStepType(stepType);
+									if (stepType == HoldStepType::Hidden)
+									{
+										note.customSoundEffect = CustomSoundEffect::Default;
+										note.earlyWindowShortenType = ShortenToWindowType::None;
+									}
+
+									if (note.isHold(context.score.holdNotes))
+									{
+										auto &step = stepTypeNote.ID == hold.hold_start.ID ? hold.hold_start : stepTypeNote.ID == hold.hold_end.ID ? hold.hold_end : hold.steps.at(hold.getHoldStepIndex(note.ID));
+										step.step_type = stepType;
+
+										if (stepType == HoldStepType::Hidden &&
+											note.isFlick())
+										{
+											note.setType(stepTypeNote.ID == hold.hold_start.ID ? NoteType::HoldStart : stepTypeNote.ID == hold.hold_end.ID ? NoteType::HoldEnd : NoteType::HoldMid);
+										}
+									}
+								}
+
+								context.scoreStats.calculateStats(context.score, context.cursorTick);
+
+								edited = true;
+							}
+						} // hasStepType
+					} // Single hold selected
+				} // Hold note properties
+
+				UI::endPropertyColumns();
+			} // Hold selected
+		} // Notes selected
+
+		if (context.selectedSpeedChanges.size())
+		{
+			SpeedChange &speedChange = context.score.speedChanges.at(*context.selectedSpeedChanges.begin());
+			if (ImGui::CollapsingHeader(
+				IO::concat(ICON_FA_FAST_FORWARD, getString("note_properties_speed_change"), " ")
+				.c_str(),
+				ImGuiTreeNodeFlags_DefaultOpen))
+			{
+				UI::beginPropertyColumns("note_properties_speed_change");
+
+				if (UI::addFloatProperty(getString("speed_change"), speedChange.speed, "%.3f"))
+				{
+					speedChange.speed = speedChange.speed;
+					edited = true;
+				}
+
+				UI::endPropertyColumns();
+			}
+		}
+
+		ImGui::EndDisabled();
+
+		if (edited)
+		{
+			context.pushHistory("Edited object", prev, context.score);
+		}
+	}
+
+	void PresetsWindow::update(ScoreContext &context, PresetManager &presetManager)
+	{
+		if (ImGui::Begin(IMGUI_TITLE(ICON_FA_DRAFTING_COMPASS, "presets")))
+		{
+			int removePattern = -1;
+
+			ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
+								ImVec2(0, ImGui::GetStyle().ItemSpacing.y));
+			ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
+			float filterWidth = ImGui::GetContentRegionAvail().x - UI::btnSmall.x - 2;
+
+			presetFilter.Draw("##preset_filter",
+							  filterWidth);
+			ImGui::SameLine();
+			if (ImGui::Button(ICON_FA_TIMES, UI::btnSmall))
+				presetFilter.Clear();
+
+			ImGui::PopStyleVar();
+			ImGui::PopStyleColor();
+
+			float presetButtonHeight = ImGui::GetFrameHeight();
+			float windowHeight = ImGui::GetContentRegionAvail().y - presetButtonHeight -
+				ImGui::GetStyle().WindowPadding.y;
+			if (ImGui::BeginChild("presets_child_window", ImVec2(-1, windowHeight), true))
+			{
+				if (!presetManager.presets.size())
+				{
+					ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.5f);
+					ImGui::TextWrapped("%s", getString("no_presets"));
+					ImGui::PopStyleVar();
+				}
+				else
+				{
+					for (const auto &[id, preset] : presetManager.presets)
+					{
+						if (!presetFilter.PassFilter(preset.getName().c_str()))
+							continue;
+
+						ImGui::PushID(id);
+
+						if (ImGui::Button(
+							preset.getName().c_str(),
+							ImVec2(ImGui::GetContentRegionAvail().x - UI::btnSmall.x - 2.0f,
+								   presetButtonHeight)))
+							presetManager.applyPreset(id, context);
+
+						if (preset.description.size())
+							UI::tooltip(preset.description.c_str());
+
+						ImGui::SameLine();
+						if (UI::transparentButton(ICON_FA_TRASH,
+												  ImVec2(UI::btnSmall.x, presetButtonHeight)))
+							removePattern = id;
+
+						ImGui::PopID();
+					}
+				}
+			}
+			ImGui::EndChild();
+			ImGui::Separator();
+
+			const bool disable =
+				!(context.selectedNotes.size() + context.selectedSpeedChanges.size());
+			ImGui::PushItemFlag(ImGuiItemFlags_Disabled, disable);
+			ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 1 - (0.5f * disable));
+			if (ImGui::Button(getString("create_preset"), ImVec2(-1, presetButtonHeight)))
+				dialogOpen = true;
+
+			ImGui::PopStyleVar();
+			ImGui::PopItemFlag();
+
+			if (removePattern != -1)
+				presetManager.removePreset(removePattern);
+		}
+
+		ImGui::End();
+
+		if (dialogOpen)
+		{
+			ImGui::OpenPopup(MODAL_TITLE("create_preset"));
+			dialogOpen = false;
+		}
+
+		if (updateCreationDialog() == DialogResult::Ok)
+		{
+			presetManager.createPreset(context.score,
+									   context.selectedNotes,
+									   context.selectedSpeedChanges,
+									   presetName,
+									   presetDesc);
+			presetName.clear();
+			presetDesc.clear();
+		}
+	}
+
+	DialogResult PresetsWindow::updateCreationDialog()
+	{
+		DialogResult result = DialogResult::None;
+
+		ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetWorkCenter(), ImGuiCond_Always,
+								ImVec2(0.5f, 0.5f));
+		ImGui::SetNextWindowSize(ImVec2(500, 300), ImGuiCond_Always);
+		ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
+		if (ImGui::BeginPopupModal(MODAL_TITLE("create_preset"), NULL, ImGuiWindowFlags_NoResize))
+		{
+			ImVec2 padding = ImGui::GetStyle().WindowPadding;
+			ImVec2 spacing = ImGui::GetStyle().ItemSpacing;
+
+			float xPos = padding.x;
+			float yPos = ImGui::GetWindowSize().y - UI::btnSmall.y - 2.0f - (padding.y * 2);
+
+			ImGui::Text("%s", getString("name"));
+			ImGui::SetNextItemWidth(-1);
+			ImGui::InputText("##preset_name", &presetName);
+
+			ImGui::Text("%s", getString("description"));
+			ImGui::InputTextMultiline(
+				"##preset_desc", &presetDesc,
+				{-1, ImGui::GetContentRegionAvail().y - UI::btnSmall.y - 10.0f - padding.y});
+
+			ImVec2 btnSz{(ImGui::GetContentRegionAvail().x - spacing.x - (padding.x * 0.5f)) /
+							  2.0f,
+						  ImGui::GetFrameHeight()};
+			ImGui::SetCursorPos(ImVec2(xPos, yPos));
+			if (ImGui::Button(getString("cancel"), btnSz) ||
+				ImGui::IsKeyPressed(ImGuiKey_Escape))
+			{
+				result = DialogResult::Cancel;
+				ImGui::CloseCurrentPopup();
+			}
+
+			ImGui::SameLine();
+			ImGui::PushItemFlag(ImGuiItemFlags_Disabled, !presetName.size());
+			ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 1 - (0.5f * !presetName.size()));
+			if (ImGui::Button(getString("confirm"), btnSz))
+			{
+				result = DialogResult::Ok;
+				ImGui::CloseCurrentPopup();
+			}
+
+			ImGui::PopItemFlag();
+			ImGui::PopStyleVar();
+			ImGui::EndPopup();
+		}
+
+		return result;
+	}
+
+	DialogResult RecentFileNotFoundDialog::update()
+	{
+		DialogResult result{DialogResult::None};
+		if (open)
+		{
+			ImGui::OpenPopup(MODAL_TITLE("file_not_found"));
+			open = false;
+		}
+
+		std::string dialogText = IO::formatString("%s \"%s\" %s. %s",
+												  getString("file_not_found_msg1"),
+												  removeFilename.c_str(),
+												  getString("file_not_found_msg2"),
+												  getString("remove_recent_file_not_found"));
+
+		float maxDialogSizeX{ImGui::GetMainViewport()->WorkSize.x * 0.80f};
+		ImVec2 padding = ImGui::GetStyle().WindowPadding;
+		ImVec2 spacing = ImGui::GetStyle().ItemSpacing;
+		ImVec2 textSize = ImGui::CalcTextSize(dialogText.c_str());
+
+		ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetWorkCenter(), ImGuiCond_Always,
+								ImVec2(0.5f, 0.5f));
+		ImGui::SetNextWindowSize(
+			ImVec2(std::min(maxDialogSizeX, textSize.x + (padding.x * 2) + spacing.x), 0),
+			ImGuiCond_Always);
+		ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
+		if (ImGui::BeginPopupModal(MODAL_TITLE("file_not_found"), NULL, ImGuiWindowFlags_NoResize))
+		{
+			ImGui::TextWrapped("%s", dialogText.c_str());
+
+			// New line to move the buttons a bit down
+			ImGui::Text("\n");
+
+			ImVec2 btnSz{(ImGui::GetContentRegionAvail().x - spacing.x - (padding.x * 0.5f)) /
+							  2.0f,
+						  ImGui::GetFrameHeight()};
+			btnSz.x = std::min(btnSz.x, 150.0f);
+
+			// Right align buttons
+			ImGui::SetCursorPos(
+				ImVec2(ImGui::GetWindowSize().x - (btnSz.x * 2) - spacing.x - padding.x,
+					   ImGui::GetCursorPosY()));
+
+			if (ImGui::Button(getString("yes"), btnSz))
+			{
+				close();
+				result = DialogResult::Yes;
+			}
+
+			ImGui::SameLine();
+			if (ImGui::Button(getString("no"), btnSz))
+			{
+				close();
+				result = DialogResult::No;
+			}
+
+			ImGui::EndPopup();
+		}
+
+		return result;
+	}
+
+	DialogResult UnsavedChangesDialog::update()
+	{
+		DialogResult result = DialogResult::None;
+		ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetWorkCenter(),
+								ImGuiCond_Always,
+								ImVec2(0.5f, 0.5f));
+		ImGui::SetNextWindowSize(ImVec2(450, 200), ImGuiCond_Always);
+		ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
+		if (ImGui::BeginPopupModal(MODAL_TITLE("unsaved_changes"), NULL, ImGuiWindowFlags_NoResize))
+		{
+			ImGui::Text("%s", getString("ask_save"));
+			ImGui::Text("%s", getString("warn_unsaved"));
+
+			ImVec2 padding = ImGui::GetStyle().WindowPadding;
+			ImVec2 spacing = ImGui::GetStyle().ItemSpacing;
+
+			float btnsHeight = ImGui::GetFrameHeight();
+			float xPos = padding.x;
+			float yPos = ImGui::GetWindowSize().y - btnsHeight - padding.y;
+			ImGui::SetCursorPos(ImVec2(xPos, yPos));
+
+			ImVec2 btnSz{(ImGui::GetContentRegionAvail().x - spacing.x - (padding.x * 0.5f)) / 3.0f,
+						  btnsHeight};
+
+			if (ImGui::Button(getString("save_changes"), btnSz) ||
+				ImGui::IsKeyPressed(ImGuiKey_Enter))
+			{
+				close();
+				result = DialogResult::Yes;
+			}
+
+			ImGui::SameLine();
+			if (ImGui::Button(getString("discard_changes"), btnSz))
+			{
+				close();
+				result = DialogResult::No;
+			}
+
+			ImGui::SameLine();
+			if (ImGui::Button(getString("cancel"), btnSz) ||
+				ImGui::IsKeyPressed(ImGuiKey_Escape))
+			{
+				close();
+				result = DialogResult::Cancel;
+			}
+
+			ImGui::EndPopup();
+		}
+
+		return result;
+	}
+
+	DialogResult AboutDialog::update()
+	{
+		if (open)
+		{
+			ImGui::OpenPopup(MODAL_TITLE("about"));
+			open = false;
+		}
+
+		ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetWorkCenter(),
+								ImGuiCond_Always,
+								ImVec2(0.5f, 0.5f));
+		ImGui::SetNextWindowSize(ImVec2(450, 250), ImGuiCond_Always);
+		ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
+		if (ImGui::BeginPopupModal(MODAL_TITLE("about"), NULL, ImGuiWindowFlags_NoResize))
+		{
+			const auto current_year = std::chrono::year_month_day(std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now())).year();
+			ImGui::Text("MikuMikuWorld for Aurora\nCopyright (c) %d.\n\n"
+						"This application is based on MikuMikuWorld for Chart Cyanvas.\nCopyright (C) 2023 Nanashi\n\n", current_year);
+			ImGui::Separator();
+
+			const auto okButtonHeight = ImGui::GetFrameHeight();
+
+			ImGui::Text("Version %s", Application::getAppVersion().c_str());
+
+			ImGui::SetCursorPos(
+				{ImGui::GetStyle().WindowPadding.x,
+				  ImGui::GetWindowSize().y - okButtonHeight - ImGui::GetStyle().WindowPadding.y});
+
+			if (ImGui::Button("OK", {ImGui::GetContentRegionAvail().x, okButtonHeight}))
+			{
+				ImGui::CloseCurrentPopup();
+				ImGui::EndPopup();
+				return DialogResult::Ok;
+			}
+
+			ImGui::EndPopup();
+		}
+
+		return DialogResult::None;
+	}
+
+	void DebugWindow::update(ScoreContext &context, ScoreEditorTimeline &timeline)
+	{
+		if (ImGui::Begin(IMGUI_TITLE(ICON_FA_BUG, "debug")))
+		{
+			constexpr ImGuiTreeNodeFlags headerFlags = ImGuiTreeNodeFlags_DefaultOpen;
+			constexpr ImGuiTreeNodeFlags treeNodeFlags = headerFlags | ImGuiTreeNodeFlags_Framed;
+			if (ImGui::TreeNodeEx("Audio", treeNodeFlags))
+			{
+				if (ImGui::CollapsingHeader("Engine", headerFlags))
+				{
+					UI::beginPropertyColumns();
+					UI::addReadOnlyProperty("Sample Rate", context.audio.getDeviceSampleRate());
+					UI::addReadOnlyProperty("Channel Count", context.audio.getDeviceChannelCount());
+					UI::addReadOnlyProperty(
+						"Latency",
+						IO::formatString("%.2fms", context.audio.getDeviceLatency() * 1'000));
+					UI::endPropertyColumns();
+				}
+
+				if (ImGui::CollapsingHeader("Music", headerFlags))
+				{
+					UI::beginPropertyColumns();
+					UI::addReadOnlyProperty("Music Initialized",
+											boolToString(context.audio.isMusicInitialized()));
+					UI::addReadOnlyProperty("Music Filename", context.audio.musicBuffer.name);
+
+					float musicTime = context.audio.getMusicPosition(),
+						musicLength = context.audio.getMusicLength();
+					int musicTimeSeconds = static_cast<int>(musicTime),
+						musicLengthSeconds = static_cast<int>(musicLength);
+					UI::addReadOnlyProperty(
+						"Music Time",
+						IO::formatString(
+							"%02d:%02d/%02d:%02d", musicTimeSeconds,
+							static_cast<int>((musicTime - musicTimeSeconds) * 100),
+							musicLengthSeconds,
+							static_cast<int>((musicLength - musicLengthSeconds) * 100)));
+
+					UI::addReadOnlyProperty("Sample Rate", context.audio.musicBuffer.sampleRate);
+					UI::addReadOnlyProperty("Effective Sample Rate",
+											context.audio.musicBuffer.effectiveSampleRate);
+					UI::addReadOnlyProperty("Channel Count",
+											context.audio.musicBuffer.channelCount);
+					UI::endPropertyColumns();
+				}
+
+				if (ImGui::CollapsingHeader("Waveform", headerFlags))
+				{
+					UI::beginPropertyColumns();
+					UI::addReadOnlyProperty("Waveform L",
+											boolToString(!context.waveformL.isEmpty()));
+					UI::addReadOnlyProperty("Waveform L Mip Count",
+											context.waveformL.getUsedMipCount());
+					UI::addReadOnlyProperty("Waveform L Samples",
+											context.waveformL.mips->absoluteSamples.size());
+					UI::addReadOnlyProperty("Waveform R",
+											boolToString(!context.waveformR.isEmpty()));
+					UI::addReadOnlyProperty("Waveform R Mip Count",
+											context.waveformR.getUsedMipCount());
+					UI::addReadOnlyProperty("Waveform R Samples",
+											context.waveformL.mips->absoluteSamples.size());
+					UI::endPropertyColumns();
+
+					if (ImGui::Button("Re-Generate Waveform", {-1, UI::btnSmall.y}))
+					{
+						context.waveformL.generateMipChainsFromSampleBuffer(
+							context.audio.musicBuffer, 0);
+						context.waveformR.generateMipChainsFromSampleBuffer(
+							context.audio.musicBuffer, 1);
+					}
+				}
+
+				if (ImGui::CollapsingHeader("Sound Test", headerFlags))
+				{
+					constexpr ImGuiTableFlags tableFlags =
+						ImGuiTableFlags_BordersOuter | ImGuiTableFlags_BordersInnerH |
+						ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_ScrollY |
+						ImGuiTableFlags_RowBg;
+
+					const int rowHeight = ImGui::GetFrameHeight() + 5;
+
+					if (ImGui::BeginTable("##sound_test_table", 3, tableFlags, {-1, 200}))
+					{
+						ImGui::TableSetupScrollFreeze(0, 1);
+						ImGui::TableSetupColumn("Name");
+						ImGui::TableSetupColumn("Duration (sec)", ImGuiTableColumnFlags_WidthFixed);
+						ImGui::TableSetupColumn("Play/Stop", ImGuiTableColumnFlags_WidthFixed);
+						ImGui::TableHeadersRow();
+
+						for (size_t i = 0; i < arrayLength(SE_NAMES) * Audio::soundEffectsProfileCount; i++)
+						{
+							Audio::SoundInstance &sound = context.audio.debugSounds[i];
+
+							ImGui::PushID(i);
+							ImGui::TableNextRow(0, rowHeight);
+							ImGui::TableSetColumnIndex(0);
+
+							float ratio = sound.getCurrentFrame() / static_cast<float>(sound.getLengthInFrames());
+							if (!sound.isPlaying())
+								ratio = 0.0f;
+
+							ImGui::ProgressBar(ratio, {-1, 0}, sound.name.c_str());
+
+							float duration = sound.getDuration();
+							int durationSecondsOnly = duration;
+							float time = sound.isPlaying() ? sound.getCurrentTime() : 0.0f;
+							int timeSecondsOnly = time;
+							ImGui::TableSetColumnIndex(1);
+							ImGui::Text("%02d:%02d/%02d:%02d", timeSecondsOnly,
+										static_cast<int>((time - timeSecondsOnly) * 100),
+										durationSecondsOnly,
+										static_cast<int>((duration - durationSecondsOnly) * 100));
+
+							ImGui::TableSetColumnIndex(2);
+							if (UI::transparentButton(ICON_FA_PLAY, UI::btnSmall))
+							{
+								sound.seek(0);
+								sound.play();
+							}
+
+							ImGui::SameLine();
+							ImGui::SeparatorEx(ImGuiSeparatorFlags_Vertical);
+							ImGui::SameLine();
+							if (UI::transparentButton(ICON_FA_STOP, UI::btnSmall))
+								sound.stop();
+
+							ImGui::PopID();
+						}
+
+						ImGui::EndTable();
+					}
+				}
+
+				ImGui::TreePop();
+			}
+
+			if (ImGui::TreeNodeEx("Timeline", treeNodeFlags))
+			{
+				timeline.debug(context);
+				ImGui::TreePop();
+			}
+		}
+
+		ImGui::End();
+	}
+
+	void SettingsWindow::updateKeyConfig(MultiInputBinding *bindings[], int count)
+	{
+		const ImVec2 size = ImVec2(-1, ImGui::GetContentRegionAvail().y * 0.7);
+		const ImGuiTableFlags tableFlags = ImGuiTableFlags_BordersOuter |
+			ImGuiTableFlags_BordersInnerH |
+			ImGuiTableFlags_ScrollY |
+			ImGuiTableFlags_RowBg;
+
+		const ImGuiSelectableFlags selectionFlags = ImGuiSelectableFlags_SpanAllColumns |
+			ImGuiSelectableFlags_AllowOverlap;
+		const int rowHeight = ImGui::GetFrameHeight() + 5;
+
+		if (ImGui::BeginTable("##commands_table", 2, tableFlags, size))
+		{
+			ImGui::TableSetupScrollFreeze(0, 1);
+			ImGui::TableSetupColumn(getString("action"));
+			ImGui::TableSetupColumn(getString("keys"));
+			ImGui::TableHeadersRow();
+
+			for (int i = 0; i < count; ++i)
+			{
+				ImGui::TableNextRow(0, rowHeight);
+
+				ImGui::TableSetColumnIndex(0);
+				ImGui::PushID(i);
+				if (ImGui::Selectable(getString(bindings[i]->name), i == selectedBindingIndex,
+									  selectionFlags))
+					selectedBindingIndex = i;
+
+				ImGui::PopID();
+				ImGui::TableSetColumnIndex(1);
+				ImGui::Text("%s", ToFullShortcutsString(*bindings[i]).c_str());
+			}
+			ImGui::EndTable();
+		}
+		ImGui::Separator();
+
+		if (selectedBindingIndex > -1 && selectedBindingIndex < count)
+		{
+			int deleteBinding = -1;
+			int moveIndex = -1;
+			int moveDirection = 0;
+			const bool canAdd = bindings[selectedBindingIndex]->count < 4;
+
+			const float btnHeight = ImGui::GetFrameHeight();
+
+			UI::beginPropertyColumns();
+			ImGui::Text("%s", getString(bindings[selectedBindingIndex]->name));
+			ImGui::NextColumn();
+
+			if (!canAdd)
+				UI::beginNextItemDisabled();
+
+			if (ImGui::Button(getString("add"), {-1, btnHeight}))
+				bindings[selectedBindingIndex]->addBinding(InputBinding{});
+
+			if (!canAdd)
+				UI::endNextItemDisabled();
+
+			UI::endPropertyColumns();
+
+			ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
+			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(5, 5));
+			ImGui::BeginChild("##binding_keys_edit_window", ImVec2(-1, -1), true);
+
+			float btnWidth = (UI::btnSmall.x * 2) + 100 + (ImGui::GetStyle().ItemSpacing.x * 3);
+			for (int b = 0; b < bindings[selectedBindingIndex]->count; ++b)
+			{
+				const bool canMoveDown = !(bindings[selectedBindingIndex]->count <= b + 1);
+				const bool canMoveUp = !(b < 1);
+				ImGui::PushID(b);
+
+				std::string buttonText = ToShortcutString(bindings[selectedBindingIndex]->bindings[b]);
+				;
+				if (!buttonText.size())
+					buttonText = getString("none");
+
+				if (listeningForInput && editBindingIndex == b)
+					buttonText = getString("cmd_key_listen");
+
+				if (ImGui::Button(buttonText.c_str(),
+								  ImVec2(ImGui::GetContentRegionAvail().x - btnWidth, btnHeight)))
+				{
+					listeningForInput = true;
+					inputTimer.reset();
+					editBindingIndex = b;
+				}
+
+				ImGui::SameLine();
+				if (!canMoveUp)
+					UI::beginNextItemDisabled();
+				if (ImGui::Button(ICON_FA_CARET_UP, {btnHeight, btnHeight}))
+				{
+					moveIndex = b;
+					moveDirection = -1;
+				}
+				if (!canMoveUp)
+					UI::endNextItemDisabled();
+
+				ImGui::SameLine();
+				if (!canMoveDown)
+					UI::beginNextItemDisabled();
+				if (ImGui::Button(ICON_FA_CARET_DOWN, {btnHeight, btnHeight}))
+				{
+					moveIndex = b;
+					moveDirection = 1;
+				}
+				if (!canMoveDown)
+					UI::endNextItemDisabled();
+
+				ImGui::SameLine();
+				if (ImGui::Button(getString("remove"), {-1, btnHeight}))
+					deleteBinding = b;
+
+				ImGui::PopID();
+			}
+			ImGui::EndChild();
+			ImGui::PopStyleVar();
+			ImGui::PopStyleColor();
+
+			if (moveIndex > -1)
+			{
+				listeningForInput = false;
+				if (moveDirection == -1)
+					bindings[selectedBindingIndex]->moveUp(moveIndex);
+				if (moveDirection == 1)
+					bindings[selectedBindingIndex]->moveDown(moveIndex);
+			}
+
+			if (deleteBinding > -1)
+			{
+				listeningForInput = false;
+				bindings[selectedBindingIndex]->removeAt(deleteBinding);
+			}
+		}
+
+		if (listeningForInput)
+		{
+			if (inputTimer.elapsed() >= inputTimeoutSeconds)
+			{
+				listeningForInput = false;
+				editBindingIndex = -1;
+			}
+			else
+			{
+				for (int key = ImGuiKey_NamedKey_BEGIN; key < ImGuiKey_MouseLeft; ++key)
+				{
+					bool isCtrl = key == ImGuiKey_LeftCtrl ||
+						key == ImGuiKey_RightCtrl ||
+						key == ImGuiMod_Ctrl;
+					bool isShift = key == ImGuiKey_LeftShift ||
+						key == ImGuiKey_RightShift ||
+						key == ImGuiMod_Shift;
+					bool isAlt = key == ImGuiKey_LeftAlt ||
+						key == ImGuiKey_RightAlt ||
+						key == ImGuiMod_Alt;
+					bool isSuper = key == ImGuiKey_LeftSuper ||
+						key == ImGuiKey_RightSuper ||
+						key == ImGuiMod_Super;
+
+					// execute if a non-modifier key is tapped
+					if (ImGui::IsKeyPressed((ImGuiKey)key) &&
+						!isCtrl &&
+						!isShift &&
+						!isAlt &&
+						!isSuper)
+					{
+						if (editBindingIndex >= 0 && editBindingIndex < 4)
+						{
+							bindings[selectedBindingIndex]->bindings[editBindingIndex] = InputBinding((ImGuiKey)key, ImGui::GetIO().KeyMods);
+						}
+						listeningForInput = false;
+						editBindingIndex = -1;
+					}
+				}
+			}
+		}
+	}
+
+	void SettingsWindow::update(ScoreContext &context)
+	{
+		if (open)
+		{
+			ImGui::OpenPopup(MODAL_TITLE("settings"));
+			open = false;
+		}
+
+		ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetWorkCenter(),
+								ImGuiCond_Always,
+								ImVec2(0.5f, 0.5f));
+		ImGui::SetNextWindowSize(ImVec2(750, 800), ImGuiCond_Always);
+		ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(20, 10));
+
+		if (ImGui::BeginPopupModal(MODAL_TITLE("settings"), NULL, ImGuiWindowFlags_NoResize))
+		{
+			const ImVec2 padding = ImGui::GetStyle().WindowPadding;
+			const ImVec2 spacing = ImGui::GetStyle().ItemSpacing;
+			const ImVec2 confirmBtnPos = ImGui::GetWindowSize() + ImVec2(-100, -UI::btnNormal.y) - padding;
+			ImGui::BeginChild("##settings_panel", ImGui::GetContentRegionAvail() - ImVec2(0, UI::btnNormal.y + padding.y));
+
+			if (ImGui::BeginTabBar("##settings_tabs"))
+			{
+				if (ImGui::BeginTabItem(IMGUI_TITLE("", "general")))
+				{
+					if (ImGui::CollapsingHeader(getString("language"),
+												ImGuiTreeNodeFlags_DefaultOpen))
+					{
+						UI::beginPropertyColumns("language");
+						UI::propertyLabel(getString("language"));
+
+						std::string curr = getString("auto");
+						auto langIt = Localization::languages.find(config.language);
+						if (langIt != Localization::languages.end())
+							curr = langIt->second->getString("language_name");
+
+						if (ImGui::BeginCombo("##language", curr.c_str()))
+						{
+							if (ImGui::Selectable(getString("auto"), config.language == "auto"))
+								config.language = "auto";
+
+							for (const auto &[code, language] : Localization::languages)
+							{
+								const bool selected = curr == code;
+								std::string str = language->getString("language_name");
+
+								if (ImGui::Selectable(str.c_str(), selected))
+									config.language = code;
+							}
+
+							ImGui::EndCombo();
+						}
+
+						UI::endPropertyColumns();
+					}
+
+					if (ImGui::CollapsingHeader(getString("auto_save"),
+												ImGuiTreeNodeFlags_DefaultOpen))
+					{
+						UI::beginPropertyColumns("auto_save");
+						UI::addCheckboxProperty(getString("auto_save_enable"),
+												config.autoSaveEnabled);
+						UI::addIntProperty(getString("auto_save_interval"),
+										   config.autoSaveInterval);
+						UI::addIntProperty(getString("auto_save_count"), config.autoSaveMaxCount);
+						UI::endPropertyColumns();
+					}
+
+					if (ImGui::CollapsingHeader(getString("theme"), ImGuiTreeNodeFlags_DefaultOpen))
+					{
+						UI::beginPropertyColumns("theme");
+						UI::addSelectProperty(getString("base_theme"),
+											  config.baseTheme,
+											  baseThemes,
+											  (int)BaseTheme::BASE_THEME_MAX);
+						UI::endPropertyColumns();
+
+						ImGui::TextWrapped("%s", getString("accent_color_help"));
+						ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
+											ImVec2(ImGui::GetStyle().ItemSpacing.x + 3, 15));
+						ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.5f);
+
+						for (int i = 0; i < UI::accentColors.size(); ++i)
+						{
+							bool apply = false;
+							std::string id = i == config.accentColor ? ICON_FA_CHECK
+								: i == 0 ? "C"
+								: "##" + std::to_string(i);
+							ImGui::PushStyleColor(ImGuiCol_Button, UI::accentColors[i]);
+							ImGui::PushStyleColor(ImGuiCol_ButtonHovered, UI::accentColors[i]);
+							ImGui::PushStyleColor(ImGuiCol_ButtonActive, UI::accentColors[i]);
+
+							apply = ImGui::Button(id.c_str(), UI::btnNormal);
+
+							ImGui::PopStyleColor(3);
+
+							if ((i < UI::accentColors.size() - 1) &&
+								ImGui::GetCursorPosX() < ImGui::GetWindowSize().x - UI::btnNormal.x - 50.0f)
+							{
+								ImGui::SameLine();
+							}
+
+							if (apply)
+							{
+								config.accentColor = i;
+							}
+						}
+						ImGui::PopStyleVar(2);
+
+						ImGui::Separator();
+
+						ImVec4 &customColor = UI::accentColors[0];
+						float col[]
+						{
+							customColor.x,
+							customColor.y,
+							customColor.z
+						};
+						static ColorDisplay displayMode = ColorDisplay::HEX;
+
+						ImGui::Text("%s", getString("select_accent_color"));
+						UI::beginPropertyColumns("select_accent_color");
+						UI::propertyLabel(getString("display_mode"));
+						if (ImGui::BeginCombo("##color_display_mode",
+											  colorDisplayStr[(int)displayMode]))
+						{
+							for (int i = 0; i < 3; ++i)
+							{
+								const bool selected = (int)displayMode == i;
+								if (ImGui::Selectable(colorDisplayStr[i], selected))
+									displayMode = (ColorDisplay)i;
+							}
+
+							ImGui::EndCombo();
+						}
+						ImGui::NextColumn();
+						UI::propertyLabel(getString("custom_color"));
+
+						ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
+											ImVec2(ImGui::GetStyle().ItemSpacing.x + 3, 15));
+						ImGuiColorEditFlags flags = 1 << (20 + (int)displayMode);
+						if (ImGui::ColorEdit3("##custom_accent_color", col, flags))
+						{
+							customColor.x = col[0];
+						}
+						customColor.y = col[1];
+						customColor.z = col[2];
+
+						UI::endPropertyColumns();
+						ImGui::PopStyleVar();
+					}
+
+					if (ImGui::CollapsingHeader(getString("video"), ImGuiTreeNodeFlags_DefaultOpen))
+					{
+						bool vsync = Application::windowState.vsync;
+						UI::beginPropertyColumns("video");
+						UI::addCheckboxProperty(getString("vsync"), Application::windowState.vsync);
+						UI::endPropertyColumns();
+
+						if (vsync != Application::windowState.vsync)
+							glfwSwapInterval(Application::windowState.vsync ? 1 : 0);
+					}
+
+					if (ImGui::CollapsingHeader(getString("audio"), ImGuiTreeNodeFlags_DefaultOpen))
+					{
+						UI::beginPropertyColumns("audio");
+						UI::addSelectProperty(getString("notes_se"),
+											  config.seProfileIndex,
+											  Audio::soundEffectsProfileNames,
+											  Audio::soundEffectsProfileCount);
+						UI::endPropertyColumns();
+					}
+
+					ImGui::EndTabItem();
+				}
+
+				if (ImGui::BeginTabItem(IMGUI_TITLE("", "timeline")))
+				{
+					if (ImGui::CollapsingHeader(getString("timeline"),
+												ImGuiTreeNodeFlags_DefaultOpen))
+					{
+						UI::beginPropertyColumns("timeline");
+						UI::addCheckboxProperty(getString("match_notes_size_to_timeline"),
+												config.matchNoteHeightToLaneWidth);
+						UI::addIntProperty(getString("lane_width"),
+										   config.timelineWidth,
+										   "%dpx",
+										   MIN_LANE_WIDTH,
+										   MAX_LANE_WIDTH);
+
+						if (config.matchNoteHeightToLaneWidth)
+						{
+							UI::beginNextItemDisabled();
+						}
+
+						UI::addIntProperty(getString("notes_height"),
+										   config.notesHeight,
+										   "%dpx",
+										   MIN_NOTES_HEIGHT,
+										   MAX_NOTES_HEIGHT);
+
+						if (config.matchNoteHeightToLaneWidth)
+						{
+							UI::endNextItemDisabled();
+						}
+
+						UI::addPercentSliderProperty(getString("lanes_opacity"),
+													 config.laneOpacity);
+
+						ImGui::Separator();
+
+						// Lane color selector
+						static ColorDisplay colorCoordinatesModeForLaneColor = ColorDisplay::HEX;
+
+						UI::endPropertyColumns();
+
+						ImGui::Text("%s", getString("select_lane_color"));
+
+						UI::beginPropertyColumns("select_lane_color");
+						UI::propertyLabel(getString("display_mode"));
+						if (ImGui::BeginCombo("##lane_color_display_mode",
+											  colorDisplayStr[(int)colorCoordinatesModeForLaneColor]))
+						{
+							for (uint8_t i = 0; i < 3; ++i)
+							{
+								const bool selected = (int)colorCoordinatesModeForLaneColor == i;
+								if (ImGui::Selectable(colorDisplayStr[i], selected))
+									colorCoordinatesModeForLaneColor = (ColorDisplay)i;
+							}
+
+							ImGui::EndCombo();
+						}
+
+						ImGui::NextColumn();
+
+						UI::propertyLabel(getString("custom_color"));
+
+						ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
+											ImVec2(ImGui::GetStyle().ItemSpacing.x + 3, 15));
+						ImGuiColorEditFlags laneColorChoiceFlags = 1 << (20 + (int)colorCoordinatesModeForLaneColor);
+
+						float laneColor[]
+						{
+							config.laneColor.r,
+							config.laneColor.g,
+							config.laneColor.b,
+						};
+						if (ImGui::ColorEdit3("##custom_lane_color", laneColor, laneColorChoiceFlags))
+						{
+							config.laneColor.r = laneColor[0];
+							config.laneColor.g = laneColor[1];
+							config.laneColor.b = laneColor[2];
+						}
+
+						UI::endPropertyColumns();
+						ImGui::PopStyleVar();
+
+						ImGui::Separator();
+
+						// Sublane color selector
+						static ColorDisplay colorCoordinatesModeForSubLaneColor = ColorDisplay::HEX;
+
+						UI::endPropertyColumns();
+						ImGui::Text("%s", getString("select_sublane_color"));
+						UI::beginPropertyColumns("select_sublane_color");
+						UI::propertyLabel(getString("display_mode"));
+						if (ImGui::BeginCombo("##sub_lane_color_display_mode",
+											  colorDisplayStr[(int)colorCoordinatesModeForSubLaneColor]))
+						{
+							for (uint8_t i = 0; i < 3; ++i)
+							{
+								const bool selected = (int)colorCoordinatesModeForSubLaneColor == i;
+								if (ImGui::Selectable(colorDisplayStr[i], selected))
+									colorCoordinatesModeForSubLaneColor = (ColorDisplay)i;
+							}
+
+							ImGui::EndCombo();
+						}
+
+						ImGui::NextColumn();
+
+						UI::propertyLabel(getString("custom_color"));
+
+						ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
+											ImVec2(ImGui::GetStyle().ItemSpacing.x + 3, 15));
+						ImGuiColorEditFlags subLaneColorChoiceFlags = 1 << (20 + (int)colorCoordinatesModeForSubLaneColor);
+
+						float subLaneColor[]
+						{
+							config.subLaneColor.r,
+							config.subLaneColor.g,
+							config.subLaneColor.b,
+						};
+						if (ImGui::ColorEdit3("##custom_sub_lane_color", subLaneColor, subLaneColorChoiceFlags))
+						{
+							config.subLaneColor.r = subLaneColor[0];
+							config.subLaneColor.g = subLaneColor[1];
+							config.subLaneColor.b = subLaneColor[2];
+						}
+
+						UI::endPropertyColumns();
+						ImGui::PopStyleVar();
+
+						ImGui::Separator();
+
+						// Main lane color selector
+						static ColorDisplay colorCoordinatesModeForMainLaneColor = ColorDisplay::HEX;
+
+						UI::endPropertyColumns();
+						ImGui::Text("%s", getString("select_mainlane_color"));
+						UI::beginPropertyColumns("select_mainlane_color");
+						UI::propertyLabel(getString("display_mode"));
+						if (ImGui::BeginCombo("##main_lane_color_display_mode",
+											  colorDisplayStr[(int)colorCoordinatesModeForMainLaneColor]))
+						{
+							for (uint8_t i = 0; i < 3; ++i)
+							{
+								const bool selected = (int)colorCoordinatesModeForMainLaneColor == i;
+								if (ImGui::Selectable(colorDisplayStr[i], selected))
+									colorCoordinatesModeForMainLaneColor = (ColorDisplay)i;
+							}
+
+							ImGui::EndCombo();
+						}
+
+						ImGui::NextColumn();
+
+						UI::propertyLabel(getString("custom_color"));
+
+						ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
+											ImVec2(ImGui::GetStyle().ItemSpacing.x + 3, 15));
+						ImGuiColorEditFlags mainLaneColorChoiceFlags = 1 << (20 + (int)colorCoordinatesModeForMainLaneColor);
+
+						float mainLaneColor[]
+						{
+							config.mainLaneColor.r,
+							config.mainLaneColor.g,
+							config.mainLaneColor.b,
+						};
+						if (ImGui::ColorEdit3("##custom_main_lane_color", mainLaneColor, mainLaneColorChoiceFlags))
+						{
+							config.mainLaneColor.r = mainLaneColor[0];
+							config.mainLaneColor.g = mainLaneColor[1];
+							config.mainLaneColor.b = mainLaneColor[2];
+						}
+
+						UI::endPropertyColumns();
+						ImGui::PopStyleVar();
+
+						ImGui::Separator();
+
+						// Measure/beat color selector
+						static ColorDisplay colorCoordinatesModeForMeasureAndBeatColor = ColorDisplay::HEX;
+
+						UI::endPropertyColumns();
+						ImGui::Text("%s", getString("select_measure_and_beat_color"));
+						UI::beginPropertyColumns("select_measure_and_beat_color");
+						UI::propertyLabel(getString("display_mode"));
+						if (ImGui::BeginCombo("##measure_and_beat_color_display_mode",
+											  colorDisplayStr[(int)colorCoordinatesModeForMeasureAndBeatColor]))
+						{
+							for (uint8_t i = 0; i < 3; ++i)
+							{
+								const bool selected = (int)colorCoordinatesModeForMeasureAndBeatColor == i;
+								if (ImGui::Selectable(colorDisplayStr[i], selected))
+									colorCoordinatesModeForMeasureAndBeatColor = (ColorDisplay)i;
+							}
+
+							ImGui::EndCombo();
+						}
+
+						ImGui::NextColumn();
+
+						UI::propertyLabel(getString("custom_color"));
+
+						ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
+											ImVec2(ImGui::GetStyle().ItemSpacing.x + 3, 15));
+						ImGuiColorEditFlags measureAndBeatColorChoiceFlags = 1 << (20 + (int)colorCoordinatesModeForMeasureAndBeatColor);
+
+						float measureAndBeatColor[]
+						{
+							config.measureAndBeatColor.r,
+							config.measureAndBeatColor.g,
+							config.measureAndBeatColor.b,
+						};
+						if (ImGui::ColorEdit3("##custom_measure_and_beat_color", measureAndBeatColor, measureAndBeatColorChoiceFlags))
+						{
+							config.measureAndBeatColor.r = measureAndBeatColor[0];
+							config.measureAndBeatColor.g = measureAndBeatColor[1];
+							config.measureAndBeatColor.b = measureAndBeatColor[2];
+						}
+
+						UI::endPropertyColumns();
+						ImGui::PopStyleVar();
+
+						ImGui::Separator();
+
+						// Divider color selector
+						static ColorDisplay colorCoordinatesModeForDividerColor = ColorDisplay::HEX;
+
+						UI::endPropertyColumns();
+						ImGui::Text("%s", getString("select_divider_color"));
+						UI::beginPropertyColumns("select_divider_color");
+						UI::propertyLabel(getString("display_mode"));
+						if (ImGui::BeginCombo("##divider_color_display_mode",
+											  colorDisplayStr[(int)colorCoordinatesModeForDividerColor]))
+						{
+							for (uint8_t i = 0; i < 3; ++i)
+							{
+								const bool selected = (int)colorCoordinatesModeForDividerColor == i;
+								if (ImGui::Selectable(colorDisplayStr[i], selected))
+									colorCoordinatesModeForDividerColor = (ColorDisplay)i;
+							}
+
+							ImGui::EndCombo();
+						}
+
+						ImGui::NextColumn();
+
+						UI::propertyLabel(getString("custom_color"));
+
+						ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
+											ImVec2(ImGui::GetStyle().ItemSpacing.x + 3, 15));
+						ImGuiColorEditFlags dividerColorChoiceFlags = 1 << (20 + (int)colorCoordinatesModeForDividerColor);
+
+						float dividerColor[]
+						{
+							config.dividerColor.r,
+							config.dividerColor.g,
+							config.dividerColor.b,
+						};
+						if (ImGui::ColorEdit3("##custom_divider_color", dividerColor, dividerColorChoiceFlags))
+						{
+							config.dividerColor.r = dividerColor[0];
+							config.dividerColor.g = dividerColor[1];
+							config.dividerColor.b = dividerColor[2];
+						}
+
+						UI::endPropertyColumns();
+						ImGui::PopStyleVar();
+
+						ImGui::Separator();
+
+						// Waveform color selector
+						UI::beginPropertyColumns("draw_waveform");
+						UI::addCheckboxProperty(getString("draw_waveform"), config.drawWaveform);
+
+						static ColorDisplay colorCoordinatesModeForWaveformColor = ColorDisplay::HEX;
+
+						UI::endPropertyColumns();
+						ImGui::Text("%s", getString("select_waveform_color"));
+						UI::beginPropertyColumns("select_waveform_color");
+						UI::propertyLabel(getString("display_mode"));
+						if (ImGui::BeginCombo("##waveform_color_display_mode",
+											  colorDisplayStr[(int)colorCoordinatesModeForWaveformColor]))
+						{
+							for (uint8_t i = 0; i < 3; ++i)
+							{
+								const bool selected = (int)colorCoordinatesModeForWaveformColor == i;
+								if (ImGui::Selectable(colorDisplayStr[i], selected))
+									colorCoordinatesModeForWaveformColor = (ColorDisplay)i;
+							}
+
+							ImGui::EndCombo();
+						}
+
+						ImGui::NextColumn();
+
+						UI::propertyLabel(getString("custom_color"));
+
+						ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
+											ImVec2(ImGui::GetStyle().ItemSpacing.x + 3, 15));
+						ImGuiColorEditFlags waveformColorChoiceFlags = 1 << (20 + (int)colorCoordinatesModeForWaveformColor);
+
+						float waveformColor[]
+						{
+							config.waveformColor.r,
+							config.waveformColor.g,
+							config.waveformColor.b,
+						};
+						if (ImGui::ColorEdit3("##custom_waveform_color", waveformColor, waveformColorChoiceFlags))
+						{
+							config.waveformColor.r = waveformColor[0];
+							config.waveformColor.g = waveformColor[1];
+							config.waveformColor.b = waveformColor[2];
+						}
+
+						ImGui::PopStyleVar();
+						UI::endPropertyColumns();
+
+						UI::beginPropertyColumns("waveform_opacity");
+
+						UI::addPercentSliderProperty(getString("waveform_opacity"),
+													 config.waveformOpacity);
+
+						ImGui::Separator();
+
+						UI::addCheckboxProperty(getString("return_to_last_tick"), config.returnToLastSelectedTickOnPause);
+						UI::addCheckboxProperty(getString("cursor_auto_scroll"), config.followCursorInPlayback);
+						UI::addPercentSliderProperty(getString("cursor_auto_scroll_amount"), config.cursorPositionThreshold);
+						UI::endPropertyColumns();
+					}
+
+					if (ImGui::CollapsingHeader(getString("scrolling"), ImGuiTreeNodeFlags_DefaultOpen))
+					{
+						UI::beginPropertyColumns("scrolling");
+						UI::addFloatProperty(getString("scroll_speed_normal"),
+											 config.scrollSpeedNormal,
+											 "%.1fx");
+						UI::addFloatProperty(getString("scroll_speed_shift"),
+											 config.scrollSpeedShift,
+											 "%.1fx");
+						config.scrollSpeedNormal = std::max(0.1f, config.scrollSpeedNormal);
+						config.scrollSpeedShift = std::max(0.1f, config.scrollSpeedShift);
+						ImGui::Separator();
+
+						UI::addCheckboxProperty(getString("use_smooth_scroll"), config.useSmoothScrolling);
+						UI::addSliderProperty(getString("smooth_scroll_time"),
+											  config.smoothScrollingTime,
+											  10.0f,
+											  150.0f,
+											  "%.2fms");
+						UI::endPropertyColumns();
+					}
+
+					if (ImGui::CollapsingHeader(getString("background"), ImGuiTreeNodeFlags_DefaultOpen))
+					{
+						UI::beginPropertyColumns("background");
+						UI::addCheckboxProperty(getString("draw_background"),
+												config.drawBackground);
+
+						std::string backgroundFile = config.backgroundImage;
+						const int result = UI::addFileProperty(getString("background_image"), backgroundFile);
+						if (result == 1)
+						{
+							config.backgroundImage = backgroundFile;
+							isBackgroundChangePending = true;
+						}
+						else if (result == 2)
+						{
+							IO::FileDialog fileDialog("Open Image File", Application::windowState.windowHandle);
+
+							if (fileDialog.openFile() == IO::FileDialogResult::OK)
+							{
+								config.backgroundImage = fileDialog.outputFilename;
+								isBackgroundChangePending = true;
+							}
+						}
+
+						UI::addPercentSliderProperty(getString("background_brightnes"),
+													 config.backgroundBrightness);
+						ImGui::Separator();
+
+						UI::endPropertyColumns();
+					}
+
+					if (ImGui::CollapsingHeader(getString("advanced"),
+												ImGuiTreeNodeFlags_DefaultOpen))
+					{
+						UI::beginPropertyColumns("advanced");
+						UI::addCheckboxProperty(getString("show_tick_in_properties"),
+												config.showTickInProperties);
+						UI::addFloatProperty(getString("hold_extension_max_measure_count"),
+											 config.hold_extension_max_measure_count,
+											 "%.1f");
+						UI::addPercentSliderProperty(getString("hold_extension_beat_weight"),
+													 config.hold_extension_beat_weight);
+						UI::addPercentSliderProperty(getString("hold_extension_lane_weight"),
+													 config.hold_extension_lane_weight);
+						UI::addPercentSliderProperty(getString("hold_mid_npm_weight"),
+													 config.hold_mid_npm_weight);
+						context.scoreStats.calculateStats(context.score, context.cursorTick); // FIXME: Find a way to re-calculate the statistics only if the user actually changes the weight
+						UI::endPropertyColumns();
+					}
+
+					ImGui::EndTabItem();
+				}
+
+				if (ImGui::BeginTabItem(IMGUI_TITLE("", "key_config")))
+				{
+					updateKeyConfig(bindings, sizeof(bindings) / sizeof(MultiInputBinding *));
+					ImGui::EndTabItem();
+				}
+			}
+
+			ImGui::EndTabBar();
+			ImGui::EndChild();
+			ImGui::SetCursorPos(confirmBtnPos);
+
+			if (ImGui::Button("OK", ImVec2(100, UI::btnNormal.y - 5)) ||
+				ImGui::IsKeyPressed(ImGuiKey_Escape))
+			{
+				ImGui::CloseCurrentPopup();
+			}
+
+			ImGui::EndPopup();
+		}
+
+		ImGui::PopStyleVar();
+	}
+
+	void LayersWindow::update(ScoreContext &context)
+	{
+		if (ImGui::Begin(IMGUI_TITLE(ICON_FA_LAYER_GROUP, "layers")))
+		{
+			int movedUpLayerIndex = -1;
+			int movedDownLayerIndex = -1;
+			int mergedLayerIndex = -1;
+			int toggledLayerIndex = -1;
+
+			ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
+			const auto layersButtonHeight = ImGui::GetFrameHeight();
+			const auto windowHeight = ImGui::GetContentRegionAvail().y - layersButtonHeight * 2 - ImGui::GetStyle().WindowPadding.y * 2;
+
+			const auto showAllLayers = context.showAllLayers;
+
+			if (showAllLayers)
+			{
+				ImGui::PushStyleColor(ImGuiCol_Button,
+									  ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+				ImGui::PushStyleColor(ImGuiCol_ButtonHovered,
+									  ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+			}
+
+			if (ImGui::Button(getString("show_all_layers"), ImVec2(-1, layersButtonHeight)))
+			{
+				context.showAllLayers = !context.showAllLayers;
+			}
+
+			if (showAllLayers)
+			{
+				ImGui::PopStyleColor(2);
+			}
+
+			if (ImGui::BeginChild("layers_child_window", ImVec2(-1, windowHeight), true))
+			{
+				int index = -1;
+				for (const auto &layer : context.score.layers)
+				{
+					++index;
+					ImGui::PushID(index);
+
+					const auto isSelected = index == context.selectedLayer;
+
+					if (isSelected)
+					{
+						ImGui::PushStyleColor(ImGuiCol_Button,
+											  ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+						ImGui::PushStyleColor(ImGuiCol_ButtonHovered,
+											  ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+					}
+					if (ImGui::Button(layer.layer_name.c_str(), ImVec2(ImGui::GetContentRegionAvail().x - UI::btnSmall.x * 5 - 12.f,
+																	   layersButtonHeight)))
+					{
+						context.selectedLayer = index;
+					}
+
+					if (isSelected)
+					{
+						ImGui::PopStyleColor(2);
+					}
+
+					ImGui::SameLine();
+
+					if (UI::transparentButton(layer.hidden ? ICON_FA_EYE_SLASH : ICON_FA_EYE,
+											  ImVec2(UI::btnSmall.x, layersButtonHeight), false))
+					{
+						toggledLayerIndex = index;
+					}
+
+					UI::tooltip(layer.hidden ? getString("layer_show") : getString("layer_hide"));
+
+					ImGui::SameLine();
+					if (UI::transparentButton(ICON_FA_PENCIL_ALT,
+											  ImVec2(UI::btnSmall.x, layersButtonHeight), false))
+					{
+						layerIndex = index;
+						layerName = layer.layer_name;
+						layerNoteSpeed = layer.note_speed;
+						dialogOpen = true;
+					}
+
+					UI::tooltip(getString("layer_properties"));
+
+					const auto isFirst = index == 0;
+					ImGui::SameLine();
+					if (UI::transparentButton(ICON_FA_CHEVRON_UP,
+											  ImVec2(UI::btnSmall.x, layersButtonHeight),
+											  false,
+											  !isFirst))
+					{
+						movedUpLayerIndex = index;
+					}
+
+					UI::tooltip(getString("layer_up"));
+
+					const auto isLast = index == context.score.layers.size() - 1;
+					ImGui::SameLine();
+					if (UI::transparentButton(ICON_FA_CHEVRON_DOWN,
+											  ImVec2(UI::btnSmall.x, layersButtonHeight),
+											  false,
+											  !isLast))
+					{
+						movedDownLayerIndex = index;
+					}
+
+					UI::tooltip(getString("layer_down"));
+
+					ImGui::SameLine();
+					if (UI::transparentButton(ICON_FA_LEVEL_DOWN_ALT,
+											  ImVec2(UI::btnSmall.x, layersButtonHeight),
+											  false,
+											  !isLast))
+					{
+						mergedLayerIndex = index;
+					}
+
+					UI::tooltip(getString("layer_merge"));
+
+					ImGui::PopID();
+				}
+			}
+			ImGui::EndChild();
+			ImGui::Separator();
+
+			if (ImGui::Button(getString("create_layer"), ImVec2(-1, layersButtonHeight)))
+			{
+				dialogOpen = true;
+				layerIndex = -1;
+				layerName.clear();
+				layerNoteSpeed.clear();
+			}
+
+			ImGui::PopStyleColor();
+
+			if (movedUpLayerIndex != -1)
+			{
+				Score prev = context.score;
+				std::swap(context.score.layers[movedUpLayerIndex],
+						  context.score.layers[movedUpLayerIndex - 1]);
+				for (auto &[_, note] : context.score.notes)
+				{
+					if (note.layer_id == movedUpLayerIndex)
+					{
+						note.layer_id = movedUpLayerIndex - 1;
+					}
+					else if (note.layer_id == movedUpLayerIndex - 1)
+					{
+						note.layer_id = movedUpLayerIndex;
+					}
+				}
+				for (auto &[_, speedChange] : context.score.speedChanges)
+				{
+					if (speedChange.layer_id == movedUpLayerIndex)
+					{
+						speedChange.layer_id = movedUpLayerIndex - 1;
+					}
+					else if (speedChange.layer_id == movedUpLayerIndex - 1)
+					{
+						speedChange.layer_id = movedUpLayerIndex;
+					}
+				}
+				context.pushHistory("Change Layer Order", prev, context.score);
+			}
+
+			if (movedDownLayerIndex != -1)
+			{
+				Score prev = context.score;
+				std::swap(context.score.layers[movedDownLayerIndex],
+						  context.score.layers[movedDownLayerIndex + 1]);
+				for (auto &[_, note] : context.score.notes)
+				{
+					if (note.layer_id == movedDownLayerIndex)
+					{
+						note.layer_id = movedDownLayerIndex + 1;
+					}
+					else if (note.layer_id == movedDownLayerIndex + 1)
+					{
+						note.layer_id = movedDownLayerIndex;
+					}
+				}
+				for (auto &[_, speedChange] : context.score.speedChanges)
+				{
+					if (speedChange.layer_id == movedDownLayerIndex)
+					{
+						speedChange.layer_id = movedDownLayerIndex + 1;
+					}
+					else if (speedChange.layer_id == movedDownLayerIndex + 1)
+					{
+						speedChange.layer_id = movedDownLayerIndex;
+					}
+				}
+				context.pushHistory("Change Layer Order", prev, context.score);
+			}
+
+			if (mergedLayerIndex != -1)
+			{
+				Score prev = context.score;
+				context.score.layers.erase(context.score.layers.begin() + mergedLayerIndex);
+				for (auto &[_, note] : context.score.notes)
+				{
+					if (note.layer_id > mergedLayerIndex)
+					{
+						note.layer_id -= 1;
+					}
+				}
+				for (auto sc_it = context.score.speedChanges.begin(); sc_it != context.score.speedChanges.end();)
+				{
+					if (sc_it->second.layer_id <= mergedLayerIndex)
+					{
+						// No updates to speed changes in layers above
+						++sc_it;
+						continue;
+					}
+
+					// Speed changes in layers below are moved one up or removed
+					if (sc_it->second.layer_id > mergedLayerIndex + 1)
+					{
+						// A speed change uninvolved in the merge is moved one up
+						sc_it->second.layer_id -= 1;
+						++sc_it;
+					}
+					else
+					{
+						// A speed change to merge
+						if (findHighSpeedChange(sc_it->second.tick, context.score.speedChanges, mergedLayerIndex) != -1)
+						{
+							// A speed change to merge is removed if there already was a speed change on the same tick in the target layer
+							sc_it = context.score.speedChanges.erase(sc_it);
+						}
+						else
+						{
+							// Otherwise move it one up
+							sc_it->second.layer_id -= 1;
+							++sc_it;
+						}
+					}
+				}
+				if (context.selectedLayer > mergedLayerIndex)
+				{
+					context.selectedLayer -= 1;
+				}
+				context.pushHistory("Merge Layer", prev, context.score);
+			}
+
+			if (toggledLayerIndex != -1)
+			{
+				Score prev = context.score;
+				auto &layer = context.score.layers.at(toggledLayerIndex);
+				layer.hidden = !layer.hidden;
+				context.pushHistory("Toggle Hide Layer", prev, context.score);
+			}
+		}
+
+		ImGui::End();
+
+		if (dialogOpen)
+		{
+			ImGui::OpenPopup(layerIndex >= 0 ? MODAL_TITLE("layer_properties")
+							 : MODAL_TITLE("create_layer"));
+			dialogOpen = false;
+		}
+
+		if (updateCreationDialog(context) == DialogResult::Ok)
+		{
+			if (layerIndex >= 0)
+			{
+				context.score.layers[layerIndex].layer_name = layerName;
+				context.score.layers[layerIndex].note_speed = layerNoteSpeed;
+				layerIndex = -1;
+			}
+			else
+			{
+				context.score.layers.push_back(Layer{layerName, layerNoteSpeed});
+
+				const auto id = nextSpeedChangeID++;
+				context.score.speedChanges[id] =
+				{
+					id,
+					0,
+					1,
+					static_cast<int>(context.score.layers.size()) - 1
+				};
+				layerName.clear();
+				layerNoteSpeed.clear();
+			}
+		}
+	}
+
+	DialogResult LayersWindow::updateCreationDialog(ScoreContext &context)
+	{
+		DialogResult result = DialogResult::None;
+
+		ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetWorkCenter(),
+								ImGuiCond_Always,
+								ImVec2(0.5f, 0.5f));
+		ImGui::SetNextWindowSize(ImVec2(500, 300), ImGuiCond_Always);
+		ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
+		if (ImGui::BeginPopupModal(layerIndex >= 0 ? MODAL_TITLE("layer_properties")
+								   : MODAL_TITLE("create_layer"),
+								   NULL, ImGuiWindowFlags_NoResize))
+		{
+			ImGui::Text("%s", getString("name"));
+			ImGui::SetNextItemWidth(-1);
+			ImGui::InputText("##layer_name", &layerName);
+
+			ImGui::Text("%s", getString("note_speed"));
+			ImGui::SetNextItemWidth(-1); // Match the dialog width
+			if (ImGui::InputText("##layer_note_speed", &layerNoteSpeed))
+			{
+				Score prev = context.score;
+
+				// Note speed validation
+
+				if (layerNoteSpeed.size() > 4)
+				{
+					layerNoteSpeed.clear();
+				}
+
+				if (std::count(layerNoteSpeed.begin(), layerNoteSpeed.end(), '.') > 1 ||
+					layerNoteSpeed == ".")
+				{
+					layerNoteSpeed.clear();
+				}
+
+				if (std::any_of(layerNoteSpeed.begin(), layerNoteSpeed.end(), [](const auto c)
+				{
+					return !isdigit(c) && c != '.';
+				}))
+				{
+					layerNoteSpeed.clear();
+				}
+
+				if (layerNoteSpeed.size())
+				{
+					const auto numericalNoteSpeed = std::stof(layerNoteSpeed);
+
+					if (numericalNoteSpeed < Layer::MIN_NOTE_SPEED || numericalNoteSpeed > Layer::MAX_NOTE_SPEED)
+					{
+						layerNoteSpeed.clear();
+					}
+				}
+
+				context.pushHistory("Change layer note speed", prev, context.score);
+			}
+
+			const auto padding = ImGui::GetStyle().WindowPadding;
+			const auto spacing = ImGui::GetStyle().ItemSpacing;
+
+			const auto xPos = padding.x;
+			const auto yPos = ImGui::GetWindowSize().y - UI::btnSmall.y - 2.f - (padding.y * 2);
+
+			const ImVec2 btnSz{(ImGui::GetContentRegionAvail().x - spacing.x - (padding.x * .5f)) / 2.f,
+								ImGui::GetFrameHeight()};
+			ImGui::SetCursorPos(ImVec2(xPos, yPos));
+			if (ImGui::Button(getString("cancel"), btnSz) ||
+				ImGui::IsKeyPressed(ImGuiKey_Escape))
+			{
+				result = DialogResult::Cancel;
+				ImGui::CloseCurrentPopup();
+			}
+
+			ImGui::SameLine();
+			ImGui::PushItemFlag(ImGuiItemFlags_Disabled, !layerName.size() && !layerNoteSpeed.size());
+			ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 1 - (.5f * (!layerName.size() && !layerNoteSpeed.size())));
+			if (ImGui::Button(getString("confirm"), btnSz))
+			{
+				result = DialogResult::Ok;
+				ImGui::CloseCurrentPopup();
+			}
+
+			ImGui::PopItemFlag();
+			ImGui::PopStyleVar();
+			ImGui::EndPopup();
+		}
+
+		return result;
+	}
+
+	void WaypointsWindow::update(ScoreContext &context, ScoreEditorTimeline &timeline)
+	{
+		if (ImGui::Begin(IMGUI_TITLE(ICON_FA_LOCATION_ARROW, "waypoints")))
+		{
+			ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
+			const auto waypointButtonHeight = ImGui::GetFrameHeight();
+			const auto windowHeight = ImGui::GetContentRegionAvail().y -
+				waypointButtonHeight * 1 -
+				ImGui::GetStyle().WindowPadding.y * 2;
+
+			if (ImGui::BeginChild("waypoints_child_window", ImVec2(-1, windowHeight), true))
+			{
+				int index = -1;
+				for (const auto &waypoint : context.score.waypoints)
+				{
+					++index;
+					ImGui::PushID(index);
+
+					if (ImGui::Button(waypoint.waypoint_name.c_str(),
+									  ImVec2(ImGui::GetContentRegionAvail().x, waypointButtonHeight)))
+					{
+						timeline.scrollTimeline(context, waypoint.tick);
+					}
+					ImGui::PopID();
+				}
+			}
+			ImGui::EndChild();
+			ImGui::Separator();
+
+			// Don't allow more than 1 waypoint per tick
+			ImGui::BeginDisabled(context.score.waypoints.size() && std::ranges::any_of(context.score.waypoints, [&context](const auto &w)
+			{
+				return w.tick == context.cursorTick;
+			}));
+			if (ImGui::Button(getString("create_waypoint"), ImVec2(-1, waypointButtonHeight)))
+			{
+				// TODO: store the waypoints in a set with a custom comparator instead of sorting the vector after each addition.
+				context.score.waypoints.emplace_back(Waypoint{.waypoint_name = "New Waypoint",
+															  .tick = context.cursorTick,
+															  .waypoint_control_position = {ImGui::GetWindowPos().x, ImGui::GetCursorScreenPos().y - 120}});
+				std::ranges::sort(context.score.waypoints, {}, &Waypoint::tick);
+				timeline.newWaypointCreated = true;
+			}
+			ImGui::EndDisabled();
+
+			ImGui::PopStyleColor();
+		}
+
+		ImGui::End();
+	}
+}

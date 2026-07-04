@@ -1,0 +1,263 @@
+#pragma once
+
+#include "InputBinding.h"
+#include "Math.h"
+#include "TimelineMode.h"
+#include "UI.h"
+
+namespace MikuMikuWorld
+{
+	struct InputConfiguration
+	{
+		MultiInputBinding togglePlayback = {"toggle_playback", { ImGuiKey_Space, ImGuiMod_None }};
+		MultiInputBinding stop = {"stop", { ImGuiKey_Backspace }};
+		MultiInputBinding shrinkDown = {"shrink_down", {}};
+		MultiInputBinding shrinkUp = {"shrink_up", {}};
+		MultiInputBinding connectHolds = {"connect_holds", {}};
+		MultiInputBinding splitHold = {"split_hold", {}};
+		MultiInputBinding lerpSpeedChanges = {"lerp_speed_changes", {}};
+		MultiInputBinding openHelp = {"help_fixed", {}};;
+		MultiInputBinding openSettings = {"settings", { ImGuiKey_Comma, ImGuiMod_Ctrl }};
+		MultiInputBinding deleteSelection = {"delete", { ImGuiKey_Delete }};
+		MultiInputBinding copySelection = {"copy", { ImGuiKey_C, ImGuiMod_Ctrl }};
+		MultiInputBinding cutSelection = {"cut", { ImGuiKey_X, ImGuiMod_Ctrl }};
+		MultiInputBinding paste = {"paste", { ImGuiKey_V, ImGuiMod_Ctrl }};
+		MultiInputBinding flipPaste = {"flip_paste", { ImGuiKey_V, ImGuiMod_Ctrl | ImGuiMod_Shift }};
+		MultiInputBinding duplicate = {"duplicate", { ImGuiKey_D, ImGuiMod_Ctrl }};
+		MultiInputBinding flipDuplicate = {"flip_duplicate", { ImGuiKey_D, ImGuiMod_Ctrl | ImGuiMod_Shift }};
+		MultiInputBinding flip = {"flip", { ImGuiKey_F, ImGuiMod_Ctrl }};
+		MultiInputBinding mirror = {"mirror", { ImGuiKey_F, ImGuiMod_Ctrl | ImGuiMod_Shift }};
+		MultiInputBinding clamp = {"clamp", { ImGuiKey_X }};
+		MultiInputBinding spread = {"spread", { ImGuiKey_C }};
+		MultiInputBinding group = {"group", { ImGuiKey_G, ImGuiMod_Ctrl }};
+		MultiInputBinding ungroup = {"ungroup", { ImGuiKey_G, ImGuiMod_Ctrl | ImGuiMod_Shift }};
+		MultiInputBinding cancelPaste = {"cancel_paste", { ImGuiKey_Escape }};
+		MultiInputBinding previousTick = {"previous_tick", { ImGuiKey_DownArrow }};
+		MultiInputBinding nextTick = {"next_tick", { ImGuiKey_UpArrow }};
+		MultiInputBinding create = {"new_chart", { ImGuiKey_N, ImGuiMod_Ctrl }};
+		MultiInputBinding open = {"open", { ImGuiKey_O, ImGuiMod_Ctrl }};
+		MultiInputBinding save = {"save", { ImGuiKey_S, ImGuiMod_Ctrl }};
+		MultiInputBinding saveAs = {"save_as", { ImGuiKey_S, ImGuiMod_Ctrl | ImGuiMod_Shift }};
+		MultiInputBinding selectAll = {"select_all", { ImGuiKey_A, ImGuiMod_Ctrl }};
+		MultiInputBinding undo = {"undo", { ImGuiKey_Z, ImGuiMod_Ctrl }};
+		MultiInputBinding redo = {"redo", { ImGuiKey_Y, ImGuiMod_Ctrl }};
+		MultiInputBinding zoomOut = {"zoom_out", {}};
+		MultiInputBinding zoomIn = {"zoom_in", {}};
+
+		// Timeline mode keyboard shortcuts
+		MultiInputBinding timelineSelect = {"timeline_select", { ImGuiKey_Escape }, { ImGuiKey_KeypadMultiply }};
+		MultiInputBinding timelineTap = {"timeline_tap", { ImGuiKey_1 }, { ImGuiKey_Keypad1 }};
+		MultiInputBinding timelineHold = {"timeline_hold", { ImGuiKey_2 }, { ImGuiKey_Keypad2 }};
+		MultiInputBinding timelineHoldMid = {"timeline_hold_step", { ImGuiKey_3 }, { ImGuiKey_Keypad3 }};
+		MultiInputBinding timelineFlickLeft = {"timeline_flick_left", { ImGuiKey_4 }, { ImGuiKey_Keypad4 }};
+		MultiInputBinding timelineFlickRight = {"timeline_flick_right", { ImGuiKey_5 }, { ImGuiKey_Keypad5 }};
+		MultiInputBinding timelineFlickUp = {"timeline_flick_up", { ImGuiKey_6 }, { ImGuiKey_Keypad6 }};
+		MultiInputBinding timelineFlickDown = {"timeline_flick_down", { ImGuiKey_7 }, { ImGuiKey_Keypad7 }};
+		MultiInputBinding timelineBpm = {"timeline_bpm", { ImGuiKey_8 }, { ImGuiKey_Keypad8 }};
+		MultiInputBinding timelineTimeSignature = {"timeline_time_signature", { ImGuiKey_9 }, { ImGuiKey_Keypad9 }};
+		MultiInputBinding timelineSpeedChange = {"timeline_speed_change", { ImGuiKey_0 }, {ImGuiKey_Keypad0}};
+
+		// Timeline note modifier keys
+		MultiInputBinding makeFlickLeft = {"make_flick_left", { ImGuiKey_A }};
+		MultiInputBinding makeFlickRight = {"make_flick_right", { ImGuiKey_D }};
+		MultiInputBinding makeFlickUp = {"make_flick_up", { ImGuiKey_W }};
+		MultiInputBinding makeFlickDown = {"make_flick_down", { ImGuiKey_S }};
+		MultiInputBinding makeHoldNoteHidden = {"make_hold_note_hidden", { ImGuiKey_F }};
+		MultiInputBinding makeMidSkipped = {"make_mid_skipped", { ImGuiKey_T }};
+		MultiInputBinding shortenToPerfectWindow = {"shorten_to_window_perfect", { ImGuiKey_E }};
+		MultiInputBinding shortenToGreatWindow = {"shorten_to_window_great", { ImGuiKey_R }};
+		MultiInputBinding shortenToGoodWindow = {"shorten_to_window_good", { ImGuiKey_G }};
+		MultiInputBinding resetNoteProps = {"reset_note", { ImGuiKey_Q }};
+
+		MultiInputBinding makeSfxMute = {"make_sfx_mute_fkeys", { ImGuiKey_F1 }};
+		MultiInputBinding makeSfxAlt2 = {"make_sfx_alt2_fkeys", { ImGuiKey_F2 }};
+		MultiInputBinding makeSfxAlt3 = {"make_sfx_alt3_fkeys", { ImGuiKey_F3 }};
+		MultiInputBinding makeSfxAlt4 = {"make_sfx_alt4_fkeys", { ImGuiKey_F4 }};
+
+		MultiInputBinding makeConnSfxMute = {"make_conn_sfx_mute", { ImGuiKey_F1, ImGuiMod_Shift }};
+		MultiInputBinding makeConnSfxAlt2 = {"make_conn_sfx_alt2", { ImGuiKey_F2, ImGuiMod_Shift }};
+		MultiInputBinding makeConnSfxAlt3 = {"make_conn_sfx_alt3", { ImGuiKey_F3, ImGuiMod_Shift }};
+		MultiInputBinding makeConnSfxAlt4 = {"make_conn_sfx_alt4", { ImGuiKey_F4, ImGuiMod_Shift }};
+
+		// Timeline speed change modifier keys
+		MultiInputBinding speedChangeEnableEasing = {"speed_change_enable_easing", { ImGuiKey_Y }};
+		MultiInputBinding speedChangeBigIncrease = {"speed_change_bi", { ImGuiKey_W }};
+		MultiInputBinding speedChangeBigDecrease = {"speed_change_bd", { ImGuiKey_S }};
+		MultiInputBinding speedChangeSmallIncrease = {"speed_change_si", { ImGuiKey_D }};
+		MultiInputBinding speedChangeSmallDecrease = {"speed_change_sd", { ImGuiKey_A }};
+	};
+
+	constexpr size_t maxRecentFilesEntries = 10;
+
+	struct ApplicationConfiguration
+	{
+		std::string mmwCfgVersion;
+
+		// session state
+		Vector2 windowPos;
+		Vector2 windowSize;
+		bool maximized;
+		bool vsync;
+		bool showFPS;
+		int accentColor;
+		Color userColor;
+		Color laneColor;
+		Color subLaneColor;
+		Color mainLaneColor;
+		Color measureAndBeatColor;
+		Color dividerColor;
+		Color waveformColor;
+		BaseTheme baseTheme;
+		std::string language;
+		int division;
+		float zoom;
+		SnapMode snapMode;
+
+		// settings
+		int timelineWidth;
+		int notesHeight;
+		bool matchNoteHeightToLaneWidth;
+		float laneOpacity;
+		float waveformOpacity;
+		float backgroundBrightness;
+		bool drawBackground;
+		std::string backgroundImage;
+		bool useSmoothScrolling;
+		float smoothScrollingTime;
+		float cursorPositionThreshold;
+		float scrollSpeedNormal;
+		float scrollSpeedShift;
+		bool returnToLastSelectedTickOnPause;
+		bool followCursorInPlayback;
+		bool drawWaveform;
+		bool showTickInProperties;
+
+		/// @brief How many beats below we search for a hold to extend when placing a mid
+		float hold_extension_max_measure_count;
+
+		/// @brief The weight of the beats, in percentage, when choosing which hold to extend when placing a mid
+		/// @brief Used when a mid is placed above multiple holds on the same beat
+		float hold_extension_beat_weight;
+
+		/// @brief The weight of the lane count, in percentage, when choosing which hold to extend when placing a mid
+		/// @brief Used when a mid is placed above multiple holds on the same beat
+		float hold_extension_lane_weight;
+
+		/// @brief The weight of the hold mids, in percentage, when computing the NpM statistic
+		/// @brief Useful when there are a lot of mids compared to the other note types
+		float hold_mid_npm_weight{};
+
+		bool autoSaveEnabled;
+		int autoSaveInterval;
+		int autoSaveMaxCount;
+		float masterVolume;
+		float bgmVolume;
+		float seVolume;
+		int seProfileIndex;
+		bool debugEnabled;
+
+		/// @brief Enable or disable showing a warning glow around notes stacked on each other
+		bool drawNoteOverlapWarnGlow;
+
+		InputConfiguration input;
+
+		/// @brief The list of recent files.
+		/// @brief The first element in the pair is the recent file itself
+		/// @brief The second element in the pair is the loaded music file, for convenience
+		std::vector<std::pair<std::string, std::string>> recentFiles;
+
+		ApplicationConfiguration();
+
+		void read(const std::string &filename);
+		void write(const std::string &filename) const;
+		void restoreDefault();
+	};
+
+	extern ApplicationConfiguration config;
+
+	static MultiInputBinding *bindings[] = {
+		&config.input.create,
+		&config.input.open,
+		&config.input.save,
+		&config.input.saveAs,
+		&config.input.undo,
+		&config.input.redo,
+
+		&config.input.cutSelection,
+		&config.input.copySelection,
+		&config.input.paste,
+		&config.input.flipPaste,
+		&config.input.duplicate,
+		&config.input.flipDuplicate,
+		&config.input.flip,
+		&config.input.mirror,
+		&config.input.clamp,
+		&config.input.spread,
+		&config.input.group,
+		&config.input.ungroup,
+		&config.input.cancelPaste,
+		&config.input.deleteSelection,
+		&config.input.shrinkDown,
+		&config.input.shrinkUp,
+		&config.input.connectHolds,
+		&config.input.splitHold,
+		&config.input.lerpSpeedChanges,
+		&config.input.selectAll,
+
+		&config.input.togglePlayback,
+		&config.input.stop,
+		&config.input.previousTick,
+		&config.input.nextTick,
+		&config.input.zoomOut,
+		&config.input.zoomIn,
+
+		&config.input.openHelp,
+		&config.input.openSettings,
+
+		// Timeline mode keyboard shortcuts
+		&config.input.timelineSelect,
+		&config.input.timelineTap,
+		&config.input.timelineHold,
+		&config.input.timelineHoldMid,
+		&config.input.timelineFlickLeft,
+		&config.input.timelineFlickRight,
+		&config.input.timelineFlickUp,
+		&config.input.timelineFlickDown,
+		&config.input.timelineBpm,
+		&config.input.timelineTimeSignature,
+		&config.input.timelineSpeedChange,
+
+		// Timeline note modifier keys
+		&config.input.makeFlickLeft,
+		&config.input.makeFlickRight,
+		&config.input.makeFlickUp,
+		&config.input.makeFlickDown,
+		&config.input.makeHoldNoteHidden,
+		&config.input.makeMidSkipped,
+		&config.input.shortenToPerfectWindow,
+		&config.input.shortenToGreatWindow,
+		&config.input.shortenToGoodWindow,
+		&config.input.resetNoteProps,
+
+		&config.input.makeSfxAlt2,
+		&config.input.makeSfxAlt3,
+		&config.input.makeSfxAlt4,
+		&config.input.makeSfxMute,
+
+		&config.input.makeConnSfxMute,
+		&config.input.makeConnSfxAlt2,
+		&config.input.makeConnSfxAlt3,
+		&config.input.makeConnSfxAlt4,
+
+		// Timeline speed change modifier keys
+		&config.input.speedChangeEnableEasing,
+		&config.input.speedChangeBigIncrease,
+		&config.input.speedChangeBigDecrease,
+		&config.input.speedChangeSmallIncrease,
+		&config.input.speedChangeSmallDecrease,
+	};
+
+	static_assert(sizeof(InputConfiguration) / sizeof(MultiInputBinding) ==
+				  sizeof(bindings) / sizeof(MultiInputBinding *),
+				  "Too many or too few items in the input key bindings");
+}

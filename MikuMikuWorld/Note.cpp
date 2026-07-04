@@ -1,0 +1,334 @@
+#include <algorithm>
+#include <execution>
+#include <stdexcept>
+
+#include "Note.h"
+#include "Score.h"
+
+using namespace std::string_view_literals;
+
+namespace MikuMikuWorld
+{
+	int nextNoteID = 1;
+	int nextSpeedChangeID = 1;
+
+	HoldStep &HoldNote::operator[](const int index)
+	{
+		if (index < -1 || index >= (int)steps.size())
+		{
+			throw std::out_of_range("Index out of range in HoldNote[]");
+		}
+		return index == -1 ? hold_start : steps[index];
+	}
+
+	const HoldStep &HoldNote::operator[](const int index) const
+	{
+		if (index < -1 || index >= (int)steps.size())
+		{
+			throw std::out_of_range("Index out of range in HoldNote[]");
+		}
+		return index == -1 ? hold_start : steps[index];
+	}
+
+	int HoldNote::getHoldStepIndex(const int stepID) const
+	{
+		for (int index = 0; index < steps.size(); ++index)
+		{
+			if (steps[index].ID == stepID)
+			{
+				return index;
+			}
+		}
+
+		return -1;
+	}
+
+	void HoldNote::sortHoldSteps(const Score &score)
+	{
+		std::ranges::stable_sort(steps, [score](const HoldStep &s1, const HoldStep &s2)
+		{
+			const Note &n1 = score.notes.at(s1.ID);
+			const Note &n2 = score.notes.at(s2.ID);
+			return n1.tick == n2.tick ? n1.lane < n2.lane : n1.tick < n2.tick;
+		});
+	}
+
+	Note::Note(NoteType _type)
+		: tick{0}
+		, lane{0}
+		, width{1}
+	{
+		setType(_type);
+	}
+
+	Note::Note(NoteType _type, int _tick, float _lane, int _id, float _width)
+		: tick{_tick}
+		, lane{_lane}
+		, ID{_id}
+		, width{_width}
+	{
+		setType(_type);
+	}
+
+	Note::Note()
+		: tick{0}
+		, lane{0}
+		, width{1}
+	{
+		setType(NoteType::Tap);
+	}
+
+	NoteType Note::getType() const
+	{
+		return note_type;
+	}
+
+	void Note::setType(const NoteType nt)
+	{
+		note_type = nt;
+
+		flick = note_type == NoteType::FlickDown ? FlickType::Down :
+			note_type == NoteType::FlickUp ? FlickType::Up :
+			note_type == NoteType::FlickRight ? FlickType::Right :
+			note_type == NoteType::FlickLeft ? FlickType::Left :
+			FlickType::None;
+	}
+
+	HoldStepType Note::getStepType() const
+	{
+		return step_type;
+	}
+
+	void Note::setStepType(const HoldStepType hst)
+	{
+		step_type = hst;
+	}
+
+	std::string_view Note::getTypeName4Aurora() const
+	{
+		return isFlick() ? "FlickNote" :
+			note_type == NoteType::Tap ? "TapNote" :
+			note_type == NoteType::HoldStart ? "HoldStartNote" : "HoldTickNote";
+	}
+
+	uint8_t Note::getFlickDirectionID() const
+	{
+		return note_type == NoteType::FlickDown ? 3 :
+			note_type == NoteType::FlickUp ? 2 :
+			note_type == NoteType::FlickRight ? 1 :
+			note_type == NoteType::FlickLeft ? 0 : -1;
+	}
+
+	bool Note::isHold(const std::unordered_map<int, HoldNote> &holdNotes) const
+	{
+		return isHoldStart(holdNotes) ||
+			note_type == NoteType::HoldMid ||
+			note_type == NoteType::HoldEnd ||
+			(isFlick() && parentID != -1);
+	}
+
+	bool Note::isFlick() const
+	{
+		return note_type == NoteType::FlickLeft ||
+			note_type == NoteType::FlickRight ||
+			note_type == NoteType::FlickUp ||
+			note_type == NoteType::FlickDown
+			;
+	}
+
+	bool Note::hasEase() const
+	{
+		return note_type == NoteType::HoldStart ||
+			note_type == NoteType::HoldMid;
+	}
+
+	bool Note::isHoldStart(const std::unordered_map<int, HoldNote> &holdNotes) const
+	{
+		return parentID != -1 ? false : holdNotes.contains(ID);
+	}
+
+	bool Note::isHoldEnd(const std::unordered_map<int, HoldNote> &holdNotes) const
+	{
+		if (parentID == -1)
+		{
+			return false;
+		}
+
+		const auto &holdNote = holdNotes.find(parentID);
+		if (holdNote == holdNotes.cend())
+		{
+			// This should never happen
+			return false;
+		}
+
+		return holdNote->second.hold_end.ID == ID;
+	}
+
+	bool Note::isHoldMid(const std::unordered_map<int, HoldNote> &holdNotes) const
+	{
+		if (parentID == -1)
+		{
+			return false;
+		}
+
+		const auto &holdNote = holdNotes.find(parentID);
+		if (holdNote == holdNotes.cend())
+		{
+			// This should never happen
+			return false;
+		}
+
+		return std::ranges::find(std::as_const(holdNote->second.steps), ID, &HoldStep::ID) != holdNote->second.steps.cend();
+	}
+
+	void Note::setHoldType(std::unordered_map<int, HoldNote> &holdNotes, const HoldStepType holdType)
+	{
+		if (parentID == -1 && // Includes taps, standalone flicks and hold starts
+			!isHoldStart(holdNotes) ||
+			(isFlick() && holdType == HoldStepType::Hidden))
+		{
+			// Only hold elements are to be handled
+			return;
+		}
+		auto holdNote = holdNotes.find(isHoldStart(holdNotes) ? ID : parentID);
+		if (holdNote == holdNotes.end())
+		{
+			// This should never happen
+			return;
+		}
+
+		if (ID == holdNote->second.hold_start.ID)
+		{
+			holdNote->second.hold_start.step_type = holdType;
+			return;
+		}
+
+		if (ID == holdNote->second.hold_end.ID)
+		{
+			holdNote->second.hold_end.step_type = holdType;
+			return;
+		}
+
+		auto holdStep = std::find_if(holdNote->second.steps.begin(), holdNote->second.steps.end(), [this](const auto &step)
+		{
+			return step.ID == ID;
+		});
+		if (holdStep == holdNote->second.steps.end())
+		{
+			// This should never happen
+			return;
+		}
+
+		holdStep->step_type = holdType;
+	}
+
+	void Note::flip()
+	{
+		if (note_type == NoteType::FlickLeft)
+		{
+			setType(NoteType::FlickRight);
+		}
+		else if (note_type == NoteType::FlickRight)
+		{
+			setType(NoteType::FlickLeft);
+		}
+	}
+
+	std::string_view Note::getSE(const Score &score) const
+	{
+		// Muted notes are always silent
+		if (customSoundEffect == CustomSoundEffect::Mute)
+			return SE_NONE;
+
+		if (isFlick())
+		{
+			if (customSoundEffect == CustomSoundEffect::Alt2) return SE_FLICK2;
+			if (customSoundEffect == CustomSoundEffect::Alt3) return SE_FLICK3;
+			if (customSoundEffect == CustomSoundEffect::Alt4) return SE_FLICK4;
+			return SE_FLICK;
+		}
+
+		if (step_type == HoldStepType::Hidden)
+		{
+			return SE_NONE;
+		}
+
+		if (note_type == NoteType::HoldMid ||
+			note_type == NoteType::HoldEnd)
+		{
+			if (customSoundEffect == CustomSoundEffect::Alt2) return SE_TICK2;
+			if (customSoundEffect == CustomSoundEffect::Alt3) return SE_TICK3;
+			if (customSoundEffect == CustomSoundEffect::Alt4) return SE_TICK4;
+			return SE_TICK;
+		}
+
+		// Tap / HoldStart
+		if (customSoundEffect == CustomSoundEffect::Alt2) return SE_PERFECT2;
+		if (customSoundEffect == CustomSoundEffect::Alt3) return SE_PERFECT3;
+		if (customSoundEffect == CustomSoundEffect::Alt4) return SE_PERFECT4;
+		return SE_PERFECT;
+	}
+
+	const Texture &Note::getNoteTexture() const
+	{
+		const auto textureName = step_type == HoldStepType::Hidden ? "timeline_hold_step_hidden"sv :
+			                     note_type == NoteType::FlickLeft ? "timeline_flick_left"sv :
+								 note_type == NoteType::FlickRight ? "timeline_flick_right"sv :
+								 note_type == NoteType::FlickUp ? "timeline_flick_up"sv :
+								 note_type == NoteType::FlickDown ? "timeline_flick_down"sv :
+								 note_type == NoteType::HoldStart ? "timeline_hold_start"sv :
+								 note_type == NoteType::HoldMid ? "timeline_hold_step_normal"sv :
+								 note_type == NoteType::HoldEnd ? "timeline_hold_step_normal"sv :
+								 "timeline_tap"sv
+		;
+
+		const auto noteTexture = std::ranges::find(std::as_const(ResourceManager::app_textures), textureName, &Texture::getName);
+
+		return *noteTexture;
+	}
+
+	std::pair<const std::optional<const std::reference_wrapper<const Note>>, const std::optional<const std::reference_wrapper<const Note>>>
+	Note::getNonSkippedHoldStepNeighbours(const Score &score) const
+	{
+		if (!isHoldMid(score.holdNotes))
+		{
+			return std::make_pair(std::nullopt, std::nullopt);
+		}
+
+		const auto &holdNote = score.holdNotes.at(parentID);
+
+		const auto holdMidIndex = holdNote.getHoldStepIndex(ID);
+
+		if (holdMidIndex == -1)
+		{
+			// This should never happen
+			return std::make_pair(std::nullopt, std::nullopt);
+		}
+
+		// The neighbours are sought by taking advantage of the fact that the hold steps are always sorted ascendingly by tick
+		auto holdNoteBelow = holdNote.hold_start;
+		for (int8_t i = holdMidIndex - 1; i >= 0; i--)
+		{
+			if (holdNote.steps[i].step_type != HoldStepType::Skip)
+			{
+				holdNoteBelow = holdNote.steps[i];
+				break;
+			}
+		}
+
+		auto holdNoteAbove = holdNote.hold_end;
+		for (uint8_t i = holdMidIndex + 1; i < holdNote.steps.size(); i++)
+		{
+			if (holdNote.steps[i].step_type != HoldStepType::Skip)
+			{
+				holdNoteAbove = holdNote.steps[i];
+				break;
+			}
+		}
+
+		const auto belowNote = std::cref(score.notes.at(holdNoteBelow.ID));
+		const auto aboveNote = std::cref(score.notes.at(holdNoteAbove.ID));
+
+		return std::make_pair(std::make_optional(belowNote), std::make_optional(aboveNote));
+	}
+}

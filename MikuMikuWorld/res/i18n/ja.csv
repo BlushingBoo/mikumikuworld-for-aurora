@@ -1,0 +1,278 @@
+# code: ja
+# key, value
+
+language_name, 日本語
+translator, 名無し｡（@sevenc_nanashi@voskey.icalo.net）
+# menu bar
+file, ファイル
+new, 新規
+open, 開く
+open_recent, 最近使用した項目を開く
+clear, クリア
+save, 保存
+save_as, 別名で保存
+exit, 終了
+edit, 編集
+undo, 元に戻す
+redo, やり直す
+select_all, 全て選択
+view, 表示
+settings, 設定
+window, ウィンドウ
+vsync, VSync（垂直同期）
+show_fps, FPS情報を表示
+debug, デバッグ
+create_auto_save, オートセーブを実行
+help, ヘルプ
+about, 概要
+
+# dialogs
+file_not_found, ファイルが見つかれません
+file_not_found_msg1, ファイル
+file_not_found_msg2, が見つかれません
+remove_recent_file_not_found, 最近使用した項目から削除しますか？
+yes, はい
+no, いいえ
+unsaved_changes, 最後の保存から譜面が変更されています！
+ask_save, 譜面を保存しますか？
+warn_unsaved, 保存されていない変更は失われます。
+save_changes, 保存する
+discard_changes, 保存しない
+score_file, 譜面ファイル
+error, エラー
+error_load_score_file, 譜面ファイルの読み込み中にエラーが発生しました
+error_load_music_file, 音楽ファイルの読み込みに失敗しました
+cancel, キャンセル
+general, 一般
+key_config, キーコンフィグ
+language, 言語
+auto, 自動
+auto_save, オートセーブ
+auto_save_enable, オートセーブ
+auto_save_interval, オートセーブの間隔（分）
+auto_save_count, オートセーブの最大保存数
+accent_color, アクセント色
+accent_color_help, 適用するアクセント色を選択して下さい。一番左の色は下の設定からカスタマイズできます。
+select_accent_color, カスタム色
+select_lane_color,Select a lane color.
+select_sublane_color,Select a sublane color.
+select_mainlane_color,Select a main lane color.
+select_measure_and_beat_color,Select a measure/beat color.
+select_divider_color,Select a divider color.
+select_waveform_color,Select a waveform color.
+display_mode, 表示
+theme, テーマ
+base_theme, 基本テーマ
+theme_light, ライト
+theme_dark, ダーク
+custom_color, カスタム色
+timeline, タイムライン
+match_notes_size_to_timeline, ノーツの高さをレーンの幅に合わせる
+lane_width, レーンの幅
+notes_height, ノーツの高さ
+scrolling, スクロール
+scroll_speed_normal, スクロール速度
+scroll_speed_shift, スクロール速度　「Shift」
+use_smooth_scroll, スムーズスクロール
+smooth_scroll_time, スムーズスクロールの時間
+return_to_last_tick, 元の位置戻る,
+cursor_auto_scroll, 自動スクロール,
+cursor_auto_scroll_amount, 自動スクロール量
+background, 背景
+background_image, 背景画像
+draw_background, 背景画像を描く
+background_brightnes, 背景の明るさ
+lanes_opacity, レーンの不透明度
+waveform_opacity,Waveform Opacity
+video, 画面
+vsync_enable, VSync（垂直同期）
+notes_se, ノーツのSE
+show_tick_in_properties, プロパティにTickを表示
+hold_extension_max_measure_count,How Many Measures Below Should Look For Hold Extension
+hold_extension_beat_weight,Beat Weight When Choosing Which Hold to Extend
+hold_extension_lane_weight,Lane Weight When Choosing Which Hold to Extend
+hold_mid_npm_weight,Hold Mids Weight When Calculating the Notes per Minute Statistic
+translation_by, 翻訳：%s
+
+# score editor
+options, オプション
+chart_properties, 譜面プロパティ
+note_properties, ノーツプロパティ
+notes_timeline, タイムライン
+select, 選択
+tap, タップ
+hold_start, スライド
+hold_step, スライド中継点
+flick, フリック
+flick_up,Flick Up
+flick_down,Flick Down
+flick_left,Flick Left
+flick_right,Flick Right
+bpm, BPM
+time_signature, 拍子
+none, 無し
+default, 通常
+left, 左
+right, 右
+up,Up
+down,Down
+normal, 通常
+hidden, 不可視
+skip, 無視
+linear, 直線
+delete, 削除
+copy, コピー
+cut, 切り取り
+paste, ペースト
+flip_paste, 反転ペースト
+duplicate, 複製
+flip_duplicate, 複製+反転
+flip, 反転
+mirror,Mirror
+clamp,Clamp
+spread,Spread
+align,Align
+group,Group
+ungroup,Ungroup
+double_bpm,Double BPM/Stretch Timeline
+halve_bpm,Halve BPM/Compress Timeline
+shrink_down, 縮める（最初に合わせる）
+shrink_up, 縮める（最後に合わせる）
+connect_holds, 連結
+split_hold, 切断
+lerp_speed_changes, ハイスピードを補間
+repeat_hold_mids, 中継点を繰り返す
+flick_type, フリックの方向
+hold_type, スライドの種類
+metadata, 情報
+title, タイトル
+designer, 譜面作者
+artist, アーティスト
+jacket, ジャケット
+audio, 音源
+music_file, 音源ファイル
+music_offset, オフセット
+volume_master, 全体音量
+volume_bgm, BGM音量
+volume_se, SE音量
+life,Hitpoints
+statistics, 統計
+taps, タップ
+flicks, フリック
+holds, スライド
+steps, スライド中継点
+total, 合計
+combo, コンボ
+notes_per_minute,Notes per Minute
+average_difficulty,Average Difficulty
+hardest_segment,Hardest Segment
+easiest_segment,Easiest Segment
+goto_measure, 小節に移動
+division, %d分音符
+division_affix, %d分音符
+custom, カスタム：
+custom_division, カスタム分割
+snap_mode, スナップ
+snap_mode_relative, 相対スナップ
+snap_mode_absolute, 絶対スナップ
+snap_mode_individual_absolute, 個別絶対スナップ
+zoom, ズーム
+show_step_outlines, 中継点に枠線を表示
+draw_waveform, 波形を表示
+draw_hitboxes,Show Timing And Hitbox For Selected Notes
+draw_note_overlap_glow,Highlight Overlapping Notes
+edit_bpm, BPMを編集
+tick, Tick
+remove, 削除
+edit_time_signature, 拍子を編集
+measure, 小節
+speed_change, ハイスピード
+edit_speed_change, ハイスピードを編集
+speed_change_speed, ハイスピード速度
+layer, レイヤー
+edit_event,　イベントを編集
+beat, 拍
+lane, レーン
+width, 幅
+advanced, 高度
+note_properties_note, ノーツ
+note_properties_speed_change, ハイスピード
+note_properties_hold_note, スライド
+note_properties_not_selected, ノーツ、またはハイスピードを選択してください。
+note_properties_many_hold_notes, 複数のスライドが選択されています。
+translated_by, 翻訳：%s
+zoom_tooltip,Ctrl+クリックで値を編集
+shorten_early_window,Shorten Early Window
+perfect,Perfect
+great,Great
+good,Good
+
+# preset manager
+presets, プリセット
+no_presets, プリセットは登録されていません。
+name, 名前
+description, 説明
+create_preset, プリセットを登録
+search, 検索
+confirm, 決定
+
+# layer manager
+layers, レイヤー
+name, 名前
+note_speed,Note speed
+create_layer, レイヤーを作成
+confirm, 決定
+show_all_layers, 全てのレイヤーを表示
+layer_properties,Layer Properties
+layer_up, 上に移動
+layer_down, 下に移動
+layer_merge, 一つ下と結合
+layer_delete, 削除
+layer_hide, 非表示
+layer_show, 表示
+
+# waypoint manager
+waypoints,しおり
+create_waypoint,しおりを作成
+edit_waypoint,しおりを編集
+waypoint_name,名前
+
+# commands
+action, コマンド
+keys, キー
+add, 追加
+cmd_key_listen, 入力待ち中
+new_chart, 新規
+toggle_playback, 再生/一時停止
+cancel_paste, ペーストをキャンセル
+stop, 停止
+previous_tick, 元の拍子
+next_tick, 次の拍子
+timeline_select, タイムライン「選択」
+timeline_tap, タイムライン「タップ」
+timeline_hold, タイムライン「スライド」
+timeline_hold_step, タイムライン「スライド中継点」
+timeline_flick_left,Timeline - Insert Flick Left
+timeline_flick_right,Timeline - Insert Flick Right
+timeline_flick_up,Timeline - Insert Flick Up
+timeline_flick_down,Timeline - Insert Flick Down
+timeline_bpm, タイムライン「BPM」
+timeline_time_signature, タイムライン「拍子」
+timeline_speed_change, タイムライン「ハイスピード」
+make_flick_left,Timeline - Make note a flick left
+make_flick_right,Timeline - Make note a flick right
+make_flick_up,Timeline - Make note a flick up
+make_flick_down,Timeline - Make note a flick down
+make_hold_note_hidden,Timeline - Make hold note hidden
+make_mid_skipped,Timeline - Make hold mid skipped
+shorten_to_window_perfect,Timeline - Shorten To Perfect Early Window
+shorten_to_window_great,Timeline - Shorten To Great Early Window
+shorten_to_window_good,Timeline - Shorten To Good Early Window
+reset_note,Timeline - Reset note properties
+speed_change_enable_easing,Enable speed change easing
+speed_change_bi,Increase speed change by 1
+speed_change_bd,Decrease speed change by 1
+speed_change_si,Increase speed change by 0.1
+speed_change_sd,Decrease speed change by 0.1
+zoom_in, ズームイン
+zoom_out, ズームアウト

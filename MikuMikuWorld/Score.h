@@ -1,0 +1,115 @@
+#pragma once
+
+#include <map>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "IconsFontAwesome5.h"
+
+#include "Constants.h"
+#include "JsonIO.h"
+#include "Note.h"
+#include "Tempo.h"
+
+using namespace std::string_literals;
+
+namespace MikuMikuWorld
+{
+	extern int nextSpeedChangeID;
+
+	/// @brief Notes' layer
+	struct Layer
+	{
+		/// @brief The minimum valid value for a layer's note speed
+		static constexpr auto MIN_NOTE_SPEED = 1.f;
+
+		/// @brief The maximum valid value for a layer's note speed
+		static constexpr auto MAX_NOTE_SPEED = 20.f;
+
+		/// @brief The layer name
+		std::string layer_name;
+
+		/// @brief The layer's notes speed
+		std::string note_speed;
+
+		/// @brief The layer's visibility
+		bool hidden{};
+	};
+
+	/// @brief Bookmark-like functionality for the score
+	struct Waypoint
+	{
+		/// @brief The archetype of this entity. Only relevant for (de)serialization.
+		std::string archetype{"Waypoint"s};
+
+		/// @brief The name of the waypoint
+		std::string waypoint_name;
+
+		/// @brief The tick on the score where the waypoint is located
+		int tick{0};
+
+		/// @brief The data corresponding to this entity. Only relevant for (de)serialization.
+		/// @brief Should always be empty as waypoints don't carry any other informations (hence the `bool` element data type).
+		std::vector<bool> data{};
+
+		/// @brief The screen position of the waypoint editing control.
+		/// @brief Necessary because by default it's positioned where the mouse pointer is,
+		/// therefore when a new one is created it's confined to the lower right side of the screen,
+		/// because that's where the waypoint creation button is placed. To fix this the position is
+		/// stored when the waypoint editing control is created.
+		Vector2 waypoint_control_position{};
+	};
+
+	NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Waypoint, archetype, waypoint_name, tick, data)
+
+	struct SpeedChange
+	{
+		static constexpr auto GROUP_MARKER{ICON_FA_LOCK};
+
+		int ID;
+		int tick;
+		float speed;
+		int layer_id = 0;
+		uint8_t sublayer_id{0};
+	};
+
+	struct ScoreMetadata
+	{
+		std::string musicFile;
+		float musicOffset = 0.f;
+		uint8_t laneExtension = 0;
+
+		/// @brief The number of hitpoints associated to the score
+		int life = DEFAULT_HITPOINTS_NUMBER;
+	};
+
+	struct Score
+	{
+		inline static uint8_t nextSublayerID{1};
+
+		ScoreMetadata metadata;
+		std::unordered_map<int, Note> notes;
+		std::unordered_map<int, HoldNote> holdNotes;
+
+		/// @brief The list of tempo (BPM) changes on the timeline. Sorted.
+		std::vector<Tempo> tempoChanges;
+
+		std::map<int, TimeSignature> timeSignatures;
+		std::unordered_map<int, SpeedChange> speedChanges;
+		std::vector<Layer> layers;
+
+		// Needed because sublayers can be created and removed randomly and we need to serialize only those that exist at the time of saving
+		std::vector<uint8_t> sublayers;
+
+		/// @brief The list of waypoints on the timeline. Sorted ascendingly by tick.
+		std::vector<Waypoint> waypoints;
+
+		/// @brief Construct a new score
+		/// @param isDefault - Specify whether this is a new score or an existing score; allows pre-defining certain elements when the score is new
+		Score(const bool = true);
+	};
+
+	Score deserializeScore(const std::string &filename);
+	void serializeScore(const Score &score, const std::string &filename);
+}

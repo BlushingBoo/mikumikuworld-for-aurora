@@ -1,0 +1,935 @@
+#include <filesystem>
+
+#include <Windows.h>
+
+#include "Application.h"
+#include "ApplicationConfiguration.h"
+#include "Constants.h"
+#include "File.h"
+#include "IconsFontAwesome5.h"
+#include "UI.h"
+#include "Utilities.h"
+
+using nlohmann::json;
+using namespace std::string_literals;
+
+namespace MikuMikuWorld
+{
+	static MultiInputBinding *timelineModeBindings[] = {
+		&config.input.timelineSelect,        &config.input.timelineTap,
+		&config.input.timelineHold,          &config.input.timelineHoldMid,
+		&config.input.timelineFlickLeft, &config.input.timelineFlickRight,
+		&config.input.timelineFlickUp,         &config.input.timelineFlickDown,
+		&config.input.timelineBpm,		&config.input.timelineTimeSignature,
+		&config.input.timelineSpeedChange,
+	};
+
+	static constexpr const char *TOOLBAR_HOLD_STEP_NAMES[] = {"normal", "hidden", "skip"};
+
+	ScoreEditor::ScoreEditor()
+	{
+		renderer = std::make_unique<Renderer>();
+
+		context.audio.initializeAudioEngine();
+		context.audio.setMasterVolume(config.masterVolume);
+		context.audio.setMusicVolume(config.bgmVolume);
+		context.audio.setSoundEffectsVolume(config.seVolume);
+		context.audio.loadSoundEffects();
+		context.audio.setSoundEffectsProfileIndex(config.seProfileIndex);
+
+		timeline.setDivision(config.division);
+		timeline.setZoom(config.zoom);
+		timeline.setSnapMode(config.snapMode);
+
+		autoSavePath = Application::getAppDir() + "auto_save";
+		autoSaveTimer.reset();
+	}
+
+	void ScoreEditor::writeSettings()
+	{
+		config.masterVolume = context.audio.getMasterVolume();
+		config.bgmVolume = context.audio.getMusicVolume();
+		config.seVolume = context.audio.getSoundEffectsVolume();
+
+		config.division = timeline.getDivision();
+		config.zoom = timeline.getZoom();
+		config.snapMode = timeline.getSnapMode();
+	}
+
+	void ScoreEditor::uninitialize()
+	{
+		context.audio.uninitializeAudioEngine();
+		timeline.background.dispose();
+	}
+
+	std::string_view ScoreEditor::getWorkingFilename() const
+	{
+		return context.workingData.filename;
+	}
+
+	bool ScoreEditor::isUpToDate() const
+	{
+		return context.upToDate;
+	}
+
+	void ScoreEditor::update()
+	{
+		drawMenubar();
+
+		drawToolbar();
+
+		if (!ImGui::GetIO().WantCaptureKeyboard)
+		{
+			if (ImGui::IsAnyPressed(config.input.create))
+			{
+				Application::windowState.resetting = true;
+			}
+			if (ImGui::IsAnyPressed(config.input.open))
+			{
+				Application::windowState.resetting = true;
+				Application::windowState.shouldPickScore = true;
+			}
+			if (ImGui::IsAnyPressed(config.input.openSettings))
+			{
+				settingsWindow.open = true;
+			}
+			if (ImGui::IsAnyPressed(config.input.openHelp))
+			{
+				help();
+			}
+			if (ImGui::IsAnyPressed(config.input.save))
+			{
+				trySave(context.workingData.filename);
+			}
+			if (ImGui::IsAnyPressed(config.input.saveAs))
+			{
+				saveAs();
+			}
+			if (ImGui::IsAnyPressed(config.input.togglePlayback))
+			{
+				timeline.setPlaying(context, !timeline.isPlaying());
+			}
+			if (ImGui::IsAnyPressed(config.input.stop))
+			{
+				timeline.stopPlaying(context);
+			}
+			if (ImGui::IsAnyPressed(config.input.previousTick, true))
+			{
+				timeline.previousTick(context);
+			}
+			if (ImGui::IsAnyPressed(config.input.nextTick, true))
+			{
+				timeline.nextTick(context);
+			}
+			if (ImGui::IsAnyPressed(config.input.selectAll))
+			{
+				context.selectAll();
+			}
+			if (ImGui::IsAnyPressed(config.input.deleteSelection))
+			{
+				context.deleteSelection(context.selectedNotes, context.selectedSpeedChanges);
+			}
+			if (ImGui::IsAnyPressed(config.input.cutSelection))
+			{
+				context.cutSelection();
+			}
+			if (ImGui::IsAnyPressed(config.input.copySelection))
+			{
+				context.copySelection();
+			}
+			if (ImGui::IsAnyPressed(config.input.paste))
+			{
+				context.paste(false);
+			}
+			if (ImGui::IsAnyPressed(config.input.flipPaste))
+			{
+				context.paste(true);
+			}
+			if (ImGui::IsAnyPressed(config.input.cancelPaste))
+			{
+				context.cancelPaste();
+			}
+			if (ImGui::IsAnyPressed(config.input.duplicate))
+			{
+				context.duplicateSelection(false);
+			}
+			if (ImGui::IsAnyPressed(config.input.flipDuplicate))
+			{
+				context.duplicateSelection(true);
+			}
+			if (ImGui::IsAnyPressed(config.input.flip))
+			{
+				context.flipSelection();
+			}
+			if (ImGui::IsAnyPressed(config.input.mirror))
+			{
+				context.mirrorSelection();
+			}
+			if (ImGui::IsAnyPressed(config.input.clamp))
+			{
+				context.clampSelection();
+			}
+			if (ImGui::IsAnyPressed(config.input.spread))
+			{
+				context.spreadSelection();
+			}
+			if (ImGui::IsAnyPressed(config.input.group))
+			{
+				context.groupSelection();
+			}
+			if (ImGui::IsAnyPressed(config.input.ungroup))
+			{
+				context.ungroupSelection();
+			}
+			if (ImGui::IsAnyPressed(config.input.undo))
+			{
+				context.undo();
+			}
+			if (ImGui::IsAnyPressed(config.input.redo))
+			{
+				context.redo();
+			}
+			if (ImGui::IsAnyPressed(config.input.zoomOut, true))
+			{
+				timeline.setZoom(timeline.getZoom() - 0.25f);
+			}
+			if (ImGui::IsAnyPressed(config.input.zoomIn, true))
+			{
+				timeline.setZoom(timeline.getZoom() + 0.25f);
+			}
+			if (ImGui::IsAnyPressed(config.input.shrinkDown))
+			{
+				context.shrinkSelection(Direction::Down);
+			}
+			if (ImGui::IsAnyPressed(config.input.shrinkUp))
+			{
+				context.shrinkSelection(Direction::Up);
+			}
+			if (ImGui::IsAnyPressed(config.input.connectHolds))
+			{
+				context.connectHoldsInSelection();
+			}
+			if (ImGui::IsAnyPressed(config.input.splitHold))
+			{
+				context.splitHoldInSelection();
+			}
+			if (ImGui::IsAnyPressed(config.input.lerpSpeedChanges))
+			{
+				context.lerpSpeedChanges(timeline.getDivision());
+			}
+
+
+			for (int i = 0; i < (int)TimelineMode::TimelineModeMax; ++i)
+			{
+				if (ImGui::IsAnyPressed(*timelineModeBindings[i]))
+				{
+					timeline.changeMode((TimelineMode)i);
+				}
+			}
+		}
+
+		timeline.laneWidth = config.timelineWidth;
+		timeline.notesHeight = config.matchNoteHeightToLaneWidth ? config.timelineWidth : config.notesHeight;
+
+		if (config.backgroundBrightness != timeline.background.getBrightness())
+		{
+			timeline.background.setBrightness(config.backgroundBrightness);
+		}
+
+		if (settingsWindow.isBackgroundChangePending)
+		{
+			static const std::string defaultBackgroundPath = Application::getAppDir() + R"(res\textures\default.png)";
+			timeline.background.load(config.backgroundImage.empty() ? defaultBackgroundPath
+									 : config.backgroundImage);
+			settingsWindow.isBackgroundChangePending = false;
+		}
+
+		if (config.seProfileIndex != context.audio.getSoundEffectsProfileIndex())
+		{
+			context.audio.stopSoundEffects(false);
+			context.audio.setSoundEffectsProfileIndex(config.seProfileIndex);
+		}
+
+		if (propertiesWindow.isPendingLoadMusic)
+		{
+			const auto &currentScoreFileName = context.workingData.filename;
+			auto it = std::find_if(config.recentFiles.begin(), config.recentFiles.end(), [currentScoreFileName](const auto &elem)
+			{
+				return elem.first == currentScoreFileName;
+			});
+			if (it != config.recentFiles.end())
+			{
+				it->second = context.workingData.musicFilename;
+			}
+
+			// This function updates context.workingData.musicFilename
+			loadMusic(propertiesWindow.pendingLoadMusicFilename);
+			propertiesWindow.pendingLoadMusicFilename.clear();
+			propertiesWindow.isPendingLoadMusic = false;
+		}
+
+		context.isLoadingScore = false;
+
+		if (config.autoSaveEnabled && autoSaveTimer.elapsedMinutes() >= config.autoSaveInterval)
+		{
+			autoSave();
+			autoSaveTimer.reset();
+		}
+
+		if (recentFileNotFoundDialog.update() == DialogResult::Yes)
+		{
+			if (isArrayIndexInBounds(recentFileNotFoundDialog.removeIndex, config.recentFiles))
+			{
+				config.recentFiles.erase(config.recentFiles.begin() +
+										 recentFileNotFoundDialog.removeIndex);
+			}
+		}
+
+		settingsWindow.update(context);
+		aboutDialog.update();
+
+		ImGui::Begin(IMGUI_TITLE(ICON_FA_MUSIC, "notes_timeline"),
+					 NULL,
+					 ImGuiWindowFlags_Static | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+		timeline.update(context, edit);
+		ImGui::End();
+
+		if (config.debugEnabled)
+		{
+			debugWindow.update(context, timeline);
+		}
+
+		if (ImGui::Begin(IMGUI_TITLE(ICON_FA_ALIGN_LEFT, "chart_properties"),
+						 NULL,
+						 ImGuiWindowFlags_Static))
+		{
+			propertiesWindow.update(context);
+		}
+		ImGui::End();
+
+		if (ImGui::Begin(IMGUI_TITLE(ICON_FA_WRENCH, "note_properties"),
+						 NULL,
+						 ImGuiWindowFlags_Static))
+		{
+			notePropertiesWindow.update(context);
+		}
+		ImGui::End();
+
+		if (ImGui::Begin(IMGUI_TITLE(ICON_FA_DRAFTING_COMPASS, "presets"),
+						 NULL,
+						 ImGuiWindowFlags_Static))
+		{
+			presetsWindow.update(context, presetManager);
+		}
+		ImGui::End();
+
+		if (ImGui::Begin(IMGUI_TITLE(ICON_FA_LAYER_GROUP, "layers"),
+						 NULL,
+						 ImGuiWindowFlags_Static))
+		{
+			layersWindow.update(context);
+		}
+		ImGui::End();
+
+		if (ImGui::Begin(IMGUI_TITLE(ICON_FA_LOCATION_ARROW, "waypoints"),
+						 NULL,
+						 ImGuiWindowFlags_Static))
+		{
+			waypointsWindow.update(context, timeline);
+		}
+		ImGui::End();
+
+#ifdef DEBUG
+		if (showImGuiDemoWindow)
+			ImGui::ShowDemoWindow(&showImGuiDemoWindow);
+#endif
+	}
+
+	void ScoreEditor::updateRecentFilesList(const std::string &entry)
+	{
+		// Top out the recent file list
+		while (config.recentFiles.size() >= maxRecentFilesEntries)
+		{
+			config.recentFiles.pop_back();
+		}
+
+		// Move the loaded file to the top of the recent files list
+		auto it = std::ranges::find_if(config.recentFiles, [entry](const auto &elem)
+		{
+			return elem.first == entry;
+		});
+
+		if (it != config.recentFiles.end())
+		{
+			context.workingData.musicFilename = it->second;
+			std::rotate(config.recentFiles.begin(), it, config.recentFiles.end());
+		}
+		else
+		{
+			config.recentFiles.insert(config.recentFiles.begin(), std::make_pair(entry, context.workingData.musicFilename));
+		}
+
+		propertiesWindow.pendingLoadMusicFilename = context.workingData.musicFilename;
+		propertiesWindow.isPendingLoadMusic = true;
+	}
+
+	void ScoreEditor::create()
+	{
+		timeline.setPlaying(context, false);
+
+		context.score = {};
+		context.workingData = {};
+		context.history.clear();
+		context.scoreStats.resetStats();
+		context.audio.disposeMusic();
+		context.waveformL.clear();
+		context.waveformR.clear();
+		context.clearSelection();
+		context.selectedLayer = 0;
+
+		// New score; nothing to save
+		context.upToDate = true;
+
+		UI::setWindowTitle(windowUntitled);
+	}
+
+	void ScoreEditor::loadScore(const std::string filename)
+	{
+		if (!IO::File::exists(filename))
+		{
+			return;
+		}
+
+		context.isLoadingScore = true;
+
+		// Backup next note ID in case of an import failure
+		const auto nextNoteIdBackup = nextNoteID;
+
+		// Backup next high-speed ID in case of an import failure
+		const auto nextSpeedChangeIDBackup = nextSpeedChangeID;
+
+		try
+		{
+			context.clearSelection();
+			context.selectedLayer = 0;
+			context.history.clear();
+			context.score = deserializeScore(filename);
+			context.workingData = EditorScoreData(context.score.metadata, filename);
+			context.scoreStats.calculateStats(context.score, context.cursorTick);
+			timeline.calculateMaxOffsetFromScore(context.score);
+
+			// Just loaded an existing score; nothing to save yet
+			context.upToDate = true;
+
+			UI::setWindowTitle((context.workingData.filename.size()
+								? IO::File::getFilename(context.workingData.filename)
+								: windowUntitled));
+		}
+		catch (const std::exception &error)
+		{
+			nextNoteID = nextNoteIdBackup;
+			nextSpeedChangeID = nextSpeedChangeIDBackup;
+			const auto errorMessage = IO::formatString("%s\n%s: %s\n%s: %s",
+													   getString("error_load_score_file"),
+													   getString("score_file"),
+													   filename.c_str(),
+													   getString("error"),
+													   error.what());
+
+			IO::messageBox(APP_NAME,
+						   errorMessage,
+						   IO::MessageBoxButtons::Ok,
+						   IO::MessageBoxIcon::Error);
+		}
+
+		updateRecentFilesList(filename);
+	}
+
+	void ScoreEditor::loadMusic(const std::string filename)
+	{
+		Result result = context.audio.loadMusic(filename);
+		if (result.isOk() || filename.empty())
+		{
+			context.workingData.musicFilename = filename;
+
+			// Automatically estimate the hitpoints value of the chart for new charts
+			if (context.workingData.filename.empty())
+			{
+				const auto songLength = context.audio.getMusicLength();
+				context.workingData.life = std::ceil(songLength / 4.0f);
+			}
+			else if (!context.isLoadingScore)
+			{
+				// Ask if we should update the hitpoints value of the chart for existing charts
+				const auto userSelection = IO::messageBox(APP_NAME,
+														  "Do you want to update the chart hitpoints based on the music file length?",
+														  IO::MessageBoxButtons::YesNo,
+														  IO::MessageBoxIcon::Question);
+				if (userSelection == IO::MessageBoxResult::Yes)
+				{
+					const auto songLength = context.audio.getMusicLength();
+					context.workingData.life = std::ceil(songLength / 4.0f);
+				}
+			}
+		}
+		else
+		{
+			std::string errorMessage = IO::formatString("%s\n\n%s: %s\n\n%s",
+														getString("error_load_music_file"),
+														getString("music_file"),
+														filename.c_str(),
+														result.getMessage().c_str());
+
+			IO::messageBox(APP_NAME,
+						   errorMessage,
+						   IO::MessageBoxButtons::Ok,
+						   IO::MessageBoxIcon::Error);
+		}
+
+		context.waveformL.generateMipChainsFromSampleBuffer(context.audio.musicBuffer, 0);
+		context.waveformR.generateMipChainsFromSampleBuffer(context.audio.musicBuffer, 1);
+		timeline.setPlaying(context, false);
+	}
+
+	void ScoreEditor::open()
+	{
+		IO::FileDialog fileDialog("Open Chart", Application::windowState.windowHandle);
+
+		if (fileDialog.openFile() == IO::FileDialogResult::OK)
+		{
+			loadScore(fileDialog.outputFilename);
+		}
+	}
+
+	bool ScoreEditor::trySave(const std::string filename)
+	{
+		if (filename.empty())
+			return saveAs();
+		else
+			return save(filename);
+
+		return false;
+	}
+
+	bool ScoreEditor::save(const std::string filename)
+	{
+		try
+		{
+			const auto laneExtension = context.score.metadata.laneExtension;
+			context.score.metadata = context.workingData.toScoreMetadata();
+			context.score.metadata.laneExtension = laneExtension;
+			context.score.metadata.life = context.workingData.life;
+			serializeScore(context.score, filename);
+			UI::setWindowTitle(IO::File::getFilename(filename));
+			context.upToDate = true;
+		}
+		catch (const std::exception &err)
+		{
+			IO::messageBox(APP_NAME,
+						   IO::formatString("An error occurred while saving the score file\n%s", err.what()),
+						   IO::MessageBoxButtons::Ok,
+						   IO::MessageBoxIcon::Error);
+
+			return false;
+		}
+
+		return true;
+	}
+
+	bool ScoreEditor::saveAs()
+	{
+		IO::FileDialog fileDialog("Save Chart", Application::windowState.windowHandle);
+		fileDialog.inputFilename = IO::File::getFilenameWithoutExtension(context.workingData.filename);
+		fileDialog.defaultExtension = AURORA_EXTENSION;
+
+		if (fileDialog.saveFile() == IO::FileDialogResult::OK)
+		{
+			context.workingData.filename = fileDialog.outputFilename;
+			const auto saved = save(context.workingData.filename);
+			if (saved)
+			{
+				updateRecentFilesList(fileDialog.outputFilename);
+			}
+
+			return saved;
+		}
+
+		return false;
+	}
+
+	void ScoreEditor::drawMenubar()
+	{
+		ImGui::BeginMainMenuBar();
+		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10, 2));
+
+		if (ImGui::BeginMenu(getString("file")))
+		{
+			if (ImGui::MenuItem(getString("new"), ToShortcutString(config.input.create)))
+			{
+				Application::windowState.resetting = true;
+			}
+
+			if (ImGui::MenuItem(getString("open"), ToShortcutString(config.input.open)))
+			{
+				Application::windowState.resetting = true;
+				Application::windowState.shouldPickScore = true;
+			}
+
+			if (ImGui::BeginMenu(getString("open_recent")))
+			{
+				for (size_t index = 0; index < config.recentFiles.size(); index++)
+				{
+					const auto &scoreFile = config.recentFiles[index].first;
+					if (ImGui::MenuItem(scoreFile.c_str()))
+					{
+						if (IO::File::exists(scoreFile))
+						{
+							Application::windowState.resetting = true;
+							Application::pendingLoadScoreFile = scoreFile;
+						}
+						else
+						{
+							recentFileNotFoundDialog.removeFilename = scoreFile;
+							recentFileNotFoundDialog.removeIndex = index;
+							recentFileNotFoundDialog.open = true;
+						}
+					}
+				}
+
+				ImGui::Separator();
+				if (ImGui::MenuItem(getString("clear"),
+									nullptr,
+									false,
+									!config.recentFiles.empty()))
+				{
+					config.recentFiles.clear();
+				}
+
+				ImGui::EndMenu();
+			}
+
+			ImGui::Separator();
+			if (ImGui::MenuItem(getString("save"), ToShortcutString(config.input.save)))
+			{
+				trySave(context.workingData.filename);
+			}
+
+			if (ImGui::MenuItem(getString("save_as"), ToShortcutString(config.input.saveAs)))
+			{
+				saveAs();
+			}
+
+			ImGui::Separator();
+			if (ImGui::MenuItem(getString("exit"), ToShortcutString(ImGuiKey_F4, ImGuiMod_Alt)))
+			{
+				Application::windowState.closing = true;
+			}
+
+			ImGui::EndMenu();
+		}
+
+		if (ImGui::BeginMenu(getString("edit")))
+		{
+			if (ImGui::MenuItem(getString("undo"), ToShortcutString(config.input.undo), false,
+								context.history.hasUndo()))
+				context.undo();
+
+			if (ImGui::MenuItem(getString("redo"), ToShortcutString(config.input.redo), false,
+								context.history.hasRedo()))
+				context.redo();
+
+			ImGui::Separator();
+			if (ImGui::MenuItem(getString("delete"), ToShortcutString(config.input.deleteSelection),
+								false, context.hasSelection()))
+				context.deleteSelection(context.selectedNotes, context.selectedSpeedChanges);
+
+			if (ImGui::MenuItem(getString("cut"), ToShortcutString(config.input.cutSelection),
+								false, context.hasSelection()))
+				context.cutSelection();
+
+			if (ImGui::MenuItem(getString("copy"), ToShortcutString(config.input.copySelection),
+								false, context.hasSelection()))
+				context.copySelection();
+
+			if (ImGui::MenuItem(getString("paste"), ToShortcutString(config.input.paste)))
+				context.paste(false);
+
+			if (ImGui::MenuItem(getString("duplicate"), ToShortcutString(config.input.duplicate),
+								false, context.hasSelection()))
+				context.duplicateSelection(false);
+
+			ImGui::Separator();
+			if (ImGui::MenuItem(getString("select_all"), ToShortcutString(config.input.selectAll)))
+				context.selectAll();
+
+			ImGui::Separator();
+			if (ImGui::MenuItem(getString("settings"), ToShortcutString(config.input.openSettings)))
+				settingsWindow.open = true;
+
+			ImGui::EndMenu();
+		}
+
+		if (ImGui::BeginMenu(getString("view")))
+		{
+			ImGui::MenuItem(getString("show_step_outlines"), NULL, &timeline.drawHoldStepOutlines);
+			ImGui::MenuItem(getString("cursor_auto_scroll"), NULL, &config.followCursorInPlayback);
+			ImGui::MenuItem(getString("return_to_last_tick"), NULL, &config.returnToLastSelectedTickOnPause);
+			ImGui::MenuItem(getString("draw_waveform"), NULL, &config.drawWaveform);
+			ImGui::MenuItem(getString("draw_hitboxes"), NULL, &timeline.drawHitBoxes);
+			ImGui::MenuItem(getString("draw_note_overlap_glow"), NULL, &config.drawNoteOverlapWarnGlow);
+
+			ImGui::EndMenu();
+		}
+
+		if (config.debugEnabled)
+		{
+			if (ImGui::BeginMenu(getString("debug")))
+			{
+#ifdef DEBUG
+				ImGui::MenuItem("ImGui Demo Window", NULL, &showImGuiDemoWindow);
+#endif
+
+				if (ImGui::MenuItem("Auto Save"))
+					autoSave();
+
+				if (ImGui::MenuItem("Delete Old Auto Save (1)"))
+					deleteOldAutoSave(1);
+
+				if (ImGui::MenuItem("Delete Old Auto Save (Max)"))
+					deleteOldAutoSave(config.autoSaveMaxCount);
+
+				bool audioRunning = context.audio.isEngineStarted();
+				if (ImGui::MenuItem(audioRunning ? "Stop Audio" : "Start Audio",
+									audioRunning ? ICON_FA_VOLUME_UP : ICON_FA_VOLUME_MUTE))
+				{
+					if (audioRunning)
+						context.audio.stopEngine();
+					else
+						context.audio.startEngine();
+				}
+
+				ImGui::EndMenu();
+			}
+		}
+
+		if (ImGui::BeginMenu(getString("window")))
+		{
+			if (ImGui::MenuItem(getString("vsync"), NULL, &config.vsync))
+				glfwSwapInterval(config.vsync);
+
+			ImGui::MenuItem(getString("show_fps"), NULL, &config.showFPS);
+
+			ImGui::EndMenu();
+		}
+
+		if (ImGui::BeginMenu(getString("help")))
+		{
+			if (ImGui::MenuItem(getString("help"), ToShortcutString(config.input.openHelp)))
+				help();
+
+			if (ImGui::MenuItem(getString("about")))
+				aboutDialog.open = true;
+
+			ImGui::EndMenu();
+		}
+
+		if (config.showFPS)
+		{
+			std::string fps = IO::formatString("%.3fms (%.1fFPS)", ImGui::GetIO().DeltaTime * 1000,
+											   ImGui::GetIO().Framerate);
+			ImGui::SetCursorPosX(ImGui::GetWindowSize().x - ImGui::CalcTextSize(fps.c_str()).x -
+								 ImGui::GetStyle().WindowPadding.x);
+			ImGui::Text(fps.c_str());
+		}
+
+		ImGui::PopStyleVar();
+		ImGui::EndMainMenuBar();
+	}
+
+	void ScoreEditor::drawToolbar()
+	{
+		ImGuiViewport * const viewport = ImGui::GetMainViewport();
+		ImVec2 toolbarSize{viewport->WorkSize.x,
+							UI::toolbarBtnSize.y + ImGui::GetStyle().WindowPadding.y + 5};
+
+		// keep toolbar on top in main viewport
+		ImGui::SetNextWindowViewport(viewport->ID);
+		ImGui::SetNextWindowPos(viewport->WorkPos);
+		ImGui::SetNextWindowSize(toolbarSize, ImGuiCond_Always);
+
+		// toolbar style
+		ImGui::PushStyleColor(ImGuiCol_Button, ImVec4{0.f, 0.f, 0.f, 0.f});
+		ImGui::PushStyleColor(ImGuiCol_Separator, ImGui::GetStyleColorVec4(ImGuiCol_WindowBg));
+		ImGui::PushStyleColor(ImGuiCol_WindowBg, ImGui::GetStyleColorVec4(ImGuiCol_MenuBarBg));
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.f);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
+		ImGui::Begin("##app_toolbar", NULL, ImGuiWindowFlags_Toolbar);
+
+		if (UI::toolbarButton(ICON_FA_FILE,
+							  getString("new"),
+							  ToShortcutString(config.input.create)))
+		{
+			Application::windowState.resetting = true;
+		}
+
+		if (UI::toolbarButton(ICON_FA_FOLDER_OPEN,
+							  getString("open"),
+							  ToShortcutString(config.input.open)))
+		{
+			Application::windowState.resetting = true;
+			Application::windowState.shouldPickScore = true;
+		}
+
+		if (UI::toolbarButton(ICON_FA_SAVE,
+							  getString("save"),
+							  ToShortcutString(config.input.save)))
+			trySave(context.workingData.filename);
+
+		UI::toolbarSeparator();
+
+		if (UI::toolbarButton(ICON_FA_CUT,
+							  getString("cut"),
+							  ToShortcutString(config.input.cutSelection),
+							  context.selectedNotes.size() > 0))
+			context.cutSelection();
+
+		if (UI::toolbarButton(ICON_FA_COPY,
+							  getString("copy"),
+							  ToShortcutString(config.input.copySelection),
+							  context.selectedNotes.size() > 0))
+			context.copySelection();
+
+		if (UI::toolbarButton(ICON_FA_PASTE,
+							  getString("paste"),
+							  ToShortcutString(config.input.paste)))
+			context.paste(false);
+
+		if (UI::toolbarButton(ICON_FA_CLONE,
+							  getString("duplicate"),
+							  ToShortcutString(config.input.duplicate),
+							  context.selectedNotes.size() > 0))
+			context.duplicateSelection(false);
+
+		UI::toolbarSeparator();
+
+		if (UI::toolbarButton(ICON_FA_UNDO,
+							  getString("undo"), ToShortcutString(config.input.undo),
+							  context.history.hasUndo()))
+			context.undo();
+
+		if (UI::toolbarButton(ICON_FA_REDO,
+							  getString("redo"), ToShortcutString(config.input.redo),
+							  context.history.hasRedo()))
+			context.redo();
+
+		UI::toolbarSeparator();
+
+		for (int i = 0; i < arrayLength(timelineModes); ++i)
+		{
+			std::string img{IO::concat("toolbar", timelineModes[i], "_")};
+			if (i == (int)TimelineMode::InsertHoldMid)
+			{
+				img.append("_").append(TOOLBAR_HOLD_STEP_NAMES[(int)edit.stepType]);
+			}
+
+			if (UI::toolbarImageButton(img.c_str(),
+									   getString(timelineModes[i]),
+									   ToShortcutString(*timelineModeBindings[i]),
+									   true,
+									   (int)timeline.getMode() == i))
+			{
+				timeline.changeMode((TimelineMode)i);
+			}
+		}
+
+		ImGui::PopStyleColor(3);
+		ImGui::PopStyleVar(2);
+		ImGui::End();
+	}
+
+	void ScoreEditor::help()
+	{
+		ShellExecuteW(0, 0, L"https://github.com/crash5band/MikuMikuWorld/wiki", 0, 0, SW_SHOW);
+	}
+
+	void ScoreEditor::loadPresets(const std::string path)
+	{
+		presetManager.loadPresets(path);
+	}
+
+	void ScoreEditor::savePresets(const std::string path)
+	{
+		presetManager.savePresets(path);
+	}
+
+	void ScoreEditor::autoSave()
+	{
+		std::wstring wAutoSaveDir = IO::mbToWideStr(autoSavePath);
+
+		// Create auto save directory if none exists
+		if (!std::filesystem::exists(wAutoSaveDir))
+		{
+			std::filesystem::create_directory(wAutoSaveDir);
+		}
+
+		int laneExtension = context.score.metadata.laneExtension;
+		context.score.metadata = context.workingData.toScoreMetadata();
+		context.score.metadata.laneExtension = laneExtension;
+		serializeScore(context.score,
+					   autoSavePath + R"(\mmw4a_auto_save_)" + Utilities::getCurrentDateTime() + AURORA_EXTENSION);
+
+		// Get files
+		int fileCount = 0;
+		for (const auto &file : std::filesystem::directory_iterator(wAutoSaveDir))
+		{
+			std::string extension = file.path().extension().string();
+			std::ranges::transform(extension, extension.begin(), ::tolower);
+			fileCount += extension == AURORA_EXTENSION;
+		}
+
+		// Delete older files
+		if (fileCount > config.autoSaveMaxCount)
+		{
+			deleteOldAutoSave(fileCount - config.autoSaveMaxCount);
+		}
+	}
+
+	int ScoreEditor::deleteOldAutoSave(const int count) const
+	{
+		std::wstring wAutoSaveDir = IO::mbToWideStr(autoSavePath);
+		if (!std::filesystem::exists(wAutoSaveDir))
+			return 0;
+
+		// Get files
+		using entry = std::filesystem::directory_entry;
+		std::vector<entry> deleteFiles;
+		for (const auto &file : std::filesystem::directory_iterator(wAutoSaveDir))
+		{
+			std::string extension = file.path().extension().string();
+			std::ranges::transform(extension, extension.begin(), ::tolower);
+			if (extension == AURORA_EXTENSION)
+			{
+				deleteFiles.push_back(file);
+			}
+		}
+
+		// sort files by modification date
+		std::ranges::sort(deleteFiles, [](const entry &f1, const entry &f2)
+		{
+			return f1.last_write_time() < f2.last_write_time();
+		});
+
+		int deleteCount = 0;
+		int remainingCount = count;
+		while (remainingCount && deleteFiles.size())
+		{
+			std::filesystem::remove(deleteFiles.begin()->path());
+			deleteFiles.erase(deleteFiles.begin());
+
+			--remainingCount;
+			++deleteCount;
+		}
+
+		return deleteCount;
+	}
+}

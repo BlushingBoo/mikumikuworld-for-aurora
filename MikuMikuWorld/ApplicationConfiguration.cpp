@@ -1,0 +1,338 @@
+#include <filesystem>
+#include <fstream>
+
+#include "ApplicationConfiguration.h"
+#include "IO.h"
+#include "JsonIO.h"
+
+using namespace nlohmann;
+
+namespace MikuMikuWorld
+{
+	ApplicationConfiguration config{};
+	constexpr const char *const CONFIG_VERSION{"2.0.0"};
+
+	ApplicationConfiguration::ApplicationConfiguration() : mmwCfgVersion{CONFIG_VERSION}
+	{
+		recentFiles.reserve(maxRecentFilesEntries);
+		restoreDefault();
+	}
+
+	void ApplicationConfiguration::read(const std::string &filename)
+	{
+		std::wstring wFilename = IO::mbToWideStr(filename);
+		if (!std::filesystem::exists(wFilename))
+		{
+			return;
+		}
+
+		std::ifstream configFile(wFilename);
+		json config;
+		configFile >> config;
+		configFile.close();
+
+		mmwCfgVersion = jsonIO::tryGetValue<std::string>(config, "mmwCfgVersion", "1.0");
+		language = jsonIO::tryGetValue<std::string>(config, "language", "auto");
+		debugEnabled = jsonIO::tryGetValue<bool>(config, "debug", false);
+
+		if (config.contains("window"))
+		{
+			const json &window = config["window"];
+			maximized = jsonIO::tryGetValue<bool>(window, "maximized", false);
+			vsync = jsonIO::tryGetValue<bool>(window, "vsync", true);
+			showFPS = jsonIO::tryGetValue<bool>(window, "show_fps", false);
+
+			windowPos = jsonIO::tryGetValue(window, "position", Vector2{});
+			if (windowPos.x <= 0)
+			{
+				windowPos.x = 150;
+			}
+			if (windowPos.y <= 0)
+			{
+				windowPos.y = 100;
+			}
+
+			windowSize = jsonIO::tryGetValue(window, "size", Vector2{});
+			if (windowSize.x <= 0 ||
+				windowSize.y <= 0)
+			{
+				windowSize.x = 1000;
+				windowSize.y = 800;
+			}
+		}
+
+		if (config.contains("timeline"))
+		{
+			timelineWidth = jsonIO::tryGetValue<int>(config["timeline"], "lane_width", DEFAULT_LANE_WIDTH);
+			notesHeight = jsonIO::tryGetValue<int>(config["timeline"], "notes_height", 26);
+			matchNoteHeightToLaneWidth = jsonIO::tryGetValue<bool>(config["timeline"], "match_notes_size_to_timeline", true);
+			division = jsonIO::tryGetValue<int>(config["timeline"], "division", 8);
+			zoom = jsonIO::tryGetValue<float>(config["timeline"], "zoom", 2.f);
+			snapMode = jsonIO::tryGetValue<SnapMode>(config["timeline"], "snapMode", SnapMode::Relative);
+			laneOpacity = jsonIO::tryGetValue<float>(config["timeline"], "lane_opacity", 1.f);
+			laneColor = jsonIO::tryGetValue(config["timeline"], "lane_color", Color{0x32 / 255.f, 0x32 / 255.f, 0x32 / 255.f});
+			subLaneColor = jsonIO::tryGetValue(config["timeline"], "sub_lane_color", Color{0x2a / 255.f, 0x2a / 255.f, 0x2a / 255.f});
+			mainLaneColor = jsonIO::tryGetValue(config["timeline"], "main_lane_color", Color{0x3a / 255.f, 0x3a / 255.f, 0x3a / 255.f});
+			measureAndBeatColor = jsonIO::tryGetValue(config["timeline"], "measure_and_beat_color", Color{0xCC / 255.f, 0xCC / 255.f, 0xCC / 255.f});
+			dividerColor = jsonIO::tryGetValue(config["timeline"], "divider_color", Color{0x77 / 255.f, 0x77 / 255.f, 0x77 / 255.f});
+			backgroundBrightness = jsonIO::tryGetValue<float>(config["timeline"], "background_brightness", .5f);
+			drawBackground = jsonIO::tryGetValue<bool>(config["timeline"], "draw_background", true);
+			backgroundImage = jsonIO::tryGetValue<std::string>(config["timeline"], "background_image", "");
+			useSmoothScrolling = jsonIO::tryGetValue<bool>(config["timeline"], "smooth_scrolling_enable", true);
+			smoothScrollingTime = jsonIO::tryGetValue<float>(config["timeline"], "smooth_scrolling_time", 48.f);
+			scrollSpeedNormal = jsonIO::tryGetValue<float>(config["timeline"], "scroll_speed_normal", 2.f);
+			scrollSpeedShift = jsonIO::tryGetValue<float>(config["timeline"], "scroll_speed_fast", 5.f);
+			drawWaveform = jsonIO::tryGetValue<bool>(config["timeline"], "draw_waveform", true);
+			waveformColor = jsonIO::tryGetValue(config["timeline"], "waveform_color", Color{0x64 / 255.f, 0x64 / 255.f, 0x64 / 255.f});
+			waveformOpacity = jsonIO::tryGetValue<float>(config["timeline"], "waveform_opacity", 0x80 / 255.f);
+			returnToLastSelectedTickOnPause = jsonIO::tryGetValue<bool>(config["timeline"], "return_to_last_tick_on_pause", false);
+			cursorPositionThreshold = jsonIO::tryGetValue<float>(config["timeline"], "cursor_position_threshold", .5f);
+			showTickInProperties = jsonIO::tryGetValue<bool>(config["timeline"], "show_tick_in_properties", true);
+			hold_extension_max_measure_count = jsonIO::tryGetValue<float>(config["timeline"], "hold_extension_max_measure_count", 4.f);
+			hold_extension_beat_weight = jsonIO::tryGetValue<float>(config["timeline"], "hold_extension_beat_weight", 1.f);
+			hold_extension_lane_weight = jsonIO::tryGetValue<float>(config["timeline"], "hold_extension_lane_weight", 1.f);
+			hold_mid_npm_weight = jsonIO::tryGetValue<float>(config["timeline"], "hold_mid_npm_weight", 1.f);
+			drawNoteOverlapWarnGlow = jsonIO::tryGetValue<bool>(config["timeline"], "drawNoteOverlapWarnGlow", true);
+		}
+
+		if (config.contains("theme"))
+		{
+			accentColor = jsonIO::tryGetValue<int>(config["theme"], "accent_color", 1);
+			userColor = jsonIO::tryGetValue(config["theme"], "user_color", Color{});
+			baseTheme = (BaseTheme)jsonIO::tryGetValue<int>(config["theme"], "base_theme", 0);
+		}
+
+		if (config.contains("save"))
+		{
+			autoSaveEnabled = jsonIO::tryGetValue<bool>(config["save"], "auto_save_enabled", true);
+			autoSaveInterval = jsonIO::tryGetValue<int>(config["save"], "auto_save_interval", 5);
+			autoSaveMaxCount = jsonIO::tryGetValue<int>(config["save"], "auto_save_max_count", 100);
+		}
+
+		if (config.contains("audio"))
+		{
+			seProfileIndex = jsonIO::tryGetValue<int>(config["audio"], "se_profile", 0);
+			masterVolume = std::clamp(jsonIO::tryGetValue<float>(config["audio"], "master_volume", 1.f), 0.f, 1.f);
+			bgmVolume = std::clamp(jsonIO::tryGetValue<float>(config["audio"], "bgm_volume", 1.f), 0.f, 1.f);
+			seVolume = std::clamp(jsonIO::tryGetValue<float>(config["audio"], "se_volume", 1.f), 0.f, 1.f);
+		}
+
+		if (config.contains("input") && config["input"].contains("bindings"))
+		{
+			for (auto &[key, value] : config["input"]["bindings"].items())
+			{
+				for (int i = 0; i < sizeof(bindings) / sizeof(MultiInputBinding *); ++i)
+				{
+					if (bindings[i]->name == key)
+					{
+						const auto keysCount = std::min(value.size(), bindings[i]->bindings.size());
+						for (int k = 0; k < keysCount; ++k)
+							bindings[i]->bindings[k] = FromSerializedString(value[k]);
+
+						bindings[i]->count = keysCount;
+					}
+				}
+			}
+		}
+
+		if (jsonIO::arrayHasData(config, "recent_files"))
+		{
+			const auto &recentFilesJson = config["recent_files"];
+			const auto count = std::min(recentFilesJson.size(), maxRecentFilesEntries);
+			try
+			{
+				recentFiles.insert(recentFiles.end(),
+								   recentFilesJson.begin(),
+								   recentFilesJson.begin() + count);
+			}
+			catch (const json::type_error &)
+			{
+				// Silently reset the recent files list in case of older versions of the config file
+			}
+		}
+	}
+
+	void ApplicationConfiguration::write(const std::string &filename) const
+	{
+		json config;
+
+		// update to latest version
+		config["mmwCfgVersion"] = CONFIG_VERSION;
+		config["language"] = language;
+		config["debug"] = debugEnabled;
+		config["window"]["position"] = {{ "x", windowPos.x }, { "y", windowPos.y }};
+
+		config["window"]["size"] = {{ "x", windowSize.x }, { "y", windowSize.y }};
+
+		config["window"]["maximized"] = maximized;
+		config["window"]["vsync"] = vsync;
+		config["window"]["show_fps"] = showFPS;
+
+		config["timeline"] =
+		{
+			{ "lane_width", timelineWidth },
+			{ "notes_height", notesHeight },
+			{ "match_notes_size_to_timeline", matchNoteHeightToLaneWidth },
+			{ "division", division },
+			{ "zoom", zoom },
+			{ "snapMode", snapMode },
+			{ "lane_opacity", laneOpacity },
+			{ "lane_color",
+				{ { "r", laneColor.r },
+				{ "g", laneColor.g },
+				{ "b", laneColor.b },
+				{ "a", laneColor.a } } },
+			{ "sub_lane_color",
+				{ { "r", subLaneColor.r },
+				{ "g", subLaneColor.g },
+				{ "b", subLaneColor.b },
+				{ "a", subLaneColor.a } } },
+			{ "main_lane_color",
+				{ { "r", mainLaneColor.r },
+				{ "g", mainLaneColor.g },
+				{ "b", mainLaneColor.b },
+				{ "a", mainLaneColor.a } } },
+			{ "measure_and_beat_color",
+				{ { "r", measureAndBeatColor.r },
+				{ "g", measureAndBeatColor.g },
+				{ "b", measureAndBeatColor.b },
+				{ "a", measureAndBeatColor.a } } },
+			{ "divider_color",
+				{ { "r", dividerColor.r },
+				{ "g", dividerColor.g },
+				{ "b", dividerColor.b },
+				{ "a", dividerColor.a } } },
+			{ "background_brightness", backgroundBrightness },
+			{ "draw_background", drawBackground },
+			{ "background_image", backgroundImage },
+			{ "smooth_scrolling_enable", useSmoothScrolling },
+			{ "smooth_scrolling_time", smoothScrollingTime },
+			{ "scroll_speed_normal", scrollSpeedNormal },
+			{ "scroll_speed_fast", scrollSpeedShift },
+			{ "draw_waveform", drawWaveform },
+			{ "waveform_color",
+				{ { "r", waveformColor.r },
+				{ "g", waveformColor.g },
+				{ "b", waveformColor.b },
+				{ "a", waveformColor.a } } },
+			{ "waveform_opacity", waveformOpacity },
+			{ "return_to_last_tick_on_pause", returnToLastSelectedTickOnPause },
+			{ "cursor_position_threshold", cursorPositionThreshold },
+			{ "show_tick_in_properties", showTickInProperties },
+			{ "hold_extension_max_measure_count", hold_extension_max_measure_count },
+			{ "hold_extension_beat_weight", hold_extension_beat_weight },
+			{ "hold_extension_lane_weight", hold_extension_lane_weight },
+			{ "hold_mid_npm_weight", hold_mid_npm_weight },
+			{ "drawNoteOverlapWarnGlow", drawNoteOverlapWarnGlow },
+		};
+
+		config["theme"] =
+		{
+			{ "accent_color", accentColor },
+			{ "user_color",
+				{
+					{ "r", userColor.r },
+					{ "g", userColor.g },
+					{ "b", userColor.b },
+					{ "a", userColor.a }
+				}
+			},
+			{ "base_theme", static_cast<int>(baseTheme) },
+		};
+
+		config["save"] =
+		{
+			{ "auto_save_enabled", autoSaveEnabled },
+			{ "auto_save_interval", autoSaveInterval },
+			{ "auto_save_max_count", autoSaveMaxCount },
+		};
+
+		config["audio"] = {{ "se_profile", seProfileIndex },
+							{ "master_volume", masterVolume },
+							{ "bgm_volume", bgmVolume },
+							{ "se_volume", seVolume },
+		};
+
+		json keyBindings;
+		for (const auto &binding : bindings)
+		{
+			json keys;
+			for (int k = 0; k < binding->count; ++k)
+			{
+				if (binding->bindings[k].keyCode != ImGuiKey_None)
+					keys.push_back(ToSerializedString(binding->bindings[k]));
+			}
+
+			keyBindings[binding->name] = keys;
+		}
+
+		config["input"] = {{ "bindings", keyBindings }};
+
+		config["recent_files"] = recentFiles;
+
+		std::wstring wFilename = IO::mbToWideStr(filename);
+		std::ofstream configFile(wFilename);
+		configFile << std::setw(4) << config;
+		configFile.flush();
+		configFile.close();
+	}
+
+	void ApplicationConfiguration::restoreDefault()
+	{
+		windowPos = Vector2(150, 100);
+		windowSize = Vector2(1000, 800);
+		maximized = false;
+		vsync = true;
+		accentColor = 1;
+		userColor = Color(.2f, .2f, .2f, 1.f);
+		language = "auto";
+
+		timelineWidth = DEFAULT_LANE_WIDTH;
+		notesHeight = 26;
+		matchNoteHeightToLaneWidth = true;
+		division = 8;
+		zoom = 2.f;
+		snapMode = SnapMode::Relative;
+		laneOpacity = 1.f;
+		laneColor = Color(0x32 / 255.f, 0x32 / 255.f, 0x32 / 255.f);
+		subLaneColor = Color(0x2a / 255.f, 0x2a / 255.f, 0x2a / 255.f);
+		mainLaneColor = Color(0x3a / 255.f, 0x3a / 255.f, 0x3a / 255.f);
+		measureAndBeatColor = Color(0xCC / 255.f, 0xCC / 255.f, 0xCC / 255.f);
+		dividerColor = Color(0x77 / 255.f, 0x77 / 255.f, 0x77 / 255.f);
+		backgroundBrightness = .5f;
+		drawBackground = true;
+		backgroundImage = "";
+		useSmoothScrolling = true;
+		smoothScrollingTime = 48.f;
+		scrollSpeedNormal = 2.f;
+		hold_extension_max_measure_count = 4.f;
+		hold_extension_beat_weight = 1.f;
+		hold_extension_lane_weight = 1.f;
+		hold_mid_npm_weight = 1.f;
+		scrollSpeedShift = 5.f;
+		cursorPositionThreshold = .5f;
+		drawWaveform = true;
+		waveformColor = Color(0x64 / 255.f, 0x64 / 255.f, 0x64 / 255.f);
+		waveformOpacity = 0x80 / 255.f;
+		showTickInProperties = false;
+		followCursorInPlayback = true;
+		returnToLastSelectedTickOnPause = false;
+
+#ifdef _DEBUG
+		autoSaveEnabled = false;
+#else
+		autoSaveEnabled = true;
+#endif
+		autoSaveInterval = 5;
+		autoSaveMaxCount = 100;
+
+		seProfileIndex = 0;
+		masterVolume = 1.f;
+		bgmVolume = 1.f;
+		seVolume = 1.f;
+
+		debugEnabled = false;
+
+		drawNoteOverlapWarnGlow = true;
+	}
+}
