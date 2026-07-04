@@ -492,6 +492,9 @@ namespace MikuMikuWorld
 		entityData.push_back({{"name", "life"},
 							  {"value", score.metadata.life},
 							 });
+		entityData.push_back({{"name", "scoreSystem"},
+							  {"value", 1},
+							 });
 
 		entities.push_back({{"archetype", "Initialization"},
 							{"data", entityData},
@@ -778,6 +781,13 @@ namespace MikuMikuWorld
 				{
 					entityData.push_back({{"name", "holdSfx"},
 										  {"value", toSfxInt(note.connectorSfx)},
+										 });
+				}
+				else if (note.parentID != -1 && score.notes.find(note.parentID) != score.notes.end())
+				{
+					const auto& startNote = score.notes.at(note.parentID);
+					entityData.push_back({{"name", "holdSfx"},
+										  {"value", toSfxInt(startNote.connectorSfx)},
 										 });
 				}
 			}
