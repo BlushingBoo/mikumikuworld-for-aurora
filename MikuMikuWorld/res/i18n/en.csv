@@ -156,6 +156,7 @@ volume_master,Master Volume
 volume_bgm,BGM Volume
 volume_se,SE Volume
 life,Hitpoints
+recalculate_hitpoints,Recalculate Hitpoints
 statistics,Statistics
 taps,Taps
 flicks,Flicks

@@ -456,7 +456,12 @@ namespace MikuMikuWorld
 			if (context.workingData.filename.empty())
 			{
 				const auto songLength = context.audio.getMusicLength();
-				context.workingData.life = std::ceil(songLength / 4.0f);
+				if (songLength > 0.0f)
+				{
+					const float songDurationInMinutes = songLength / 60.0f;
+					const float realNpm = context.scoreStats.combo / songDurationInMinutes;
+					context.workingData.life = std::ceil((8.0f + (realNpm / 60.0f)) * songDurationInMinutes);
+				}
 			}
 			else if (!context.isLoadingScore)
 			{
@@ -468,7 +473,12 @@ namespace MikuMikuWorld
 				if (userSelection == IO::MessageBoxResult::Yes)
 				{
 					const auto songLength = context.audio.getMusicLength();
-					context.workingData.life = std::ceil(songLength / 4.0f);
+					if (songLength > 0.0f)
+					{
+						const float songDurationInMinutes = songLength / 60.0f;
+						const float realNpm = context.scoreStats.combo / songDurationInMinutes;
+						context.workingData.life = std::ceil((8.0f + (realNpm / 60.0f)) * songDurationInMinutes);
+					}
 				}
 			}
 		}

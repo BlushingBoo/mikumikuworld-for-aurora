@@ -11,6 +11,7 @@
 #include "ScoreEditorWindows.h"
 #include "UI.h"
 #include "Utilities.h"
+#include "Tempo.h"
 
 namespace MikuMikuWorld
 {
@@ -21,9 +22,46 @@ namespace MikuMikuWorld
 		{
 			UI::beginPropertyColumns("metadata");
 
+			UI::propertyLabel(getString("life"));
+
 			auto life = context.workingData.life;
-			if (UI::addIntProperty(getString("life"), life, 0, 1000))
+			ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(ICON_FA_CALCULATOR).x - ImGui::GetStyle().ItemSpacing.x * 2.0f);
+			int step = 1;
+			bool lifeEdited = ImGui::InputScalar("##life_prop", ImGuiDataType_S32, &life, &step, &step, "%d");
+
+			ImGui::SameLine();
+			ImGui::PushID("recalc_life");
+			bool recalcClicked = ImGui::Button(ICON_FA_CALCULATOR);
+			ImGui::PopID();
+			if (recalcClicked)
 			{
+				float songDurationInMinutes = 0.0f;
+				if (context.audio.getMusicLength() > 0.0f)
+				{
+					songDurationInMinutes = context.audio.getMusicLength() / 60.0f;
+				}
+				else
+				{
+					const auto [lowestNote, highestNote] = std::ranges::minmax_element(context.score.notes, {}, [](const auto &note) { return note.second.tick; });
+					if (highestNote != context.score.notes.end())
+					{
+						const float maxSeconds = accumulateDuration(highestNote->second.tick, TICKS_PER_BEAT, context.score.tempoChanges);
+						songDurationInMinutes = maxSeconds / 60.0f;
+					}
+				}
+
+				if (songDurationInMinutes > 0.0f)
+				{
+					const float realNpm = context.scoreStats.combo / songDurationInMinutes;
+					life = std::ceil((8.0f + (realNpm / 60.0f)) * songDurationInMinutes);
+					lifeEdited = true;
+				}
+			}
+			UI::tooltip(getString("recalculate_hitpoints"));
+
+			if (lifeEdited)
+			{
+				life = std::clamp(life, 0, 1000);
 				Score prev = context.score;
 				context.workingData.life = life;
 				context.pushHistory("Change hitpoints", prev, context.score);
