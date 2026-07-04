@@ -2705,7 +2705,7 @@ namespace MikuMikuWorld
 			                        : "timeline_info_comment";
 
 			scoreRenderer->drawSprite(
-			    { notePosition.x - laneWidth * 0.8f, notePosition.y + laneWidth * 0.4f },
+			    { notePosition.x - laneWidth * 1.1f, notePosition.y + laneWidth * 0.4f },
 			    { laneWidth * 0.5f, laneWidth * 0.5f }, markerTex, tint, z + 1);
 		}
 
