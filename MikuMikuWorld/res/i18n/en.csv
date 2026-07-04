@@ -291,3 +291,5 @@ previous_comment,Previous comment
 next_comment,Next comment
 note_marker,Comment Type
 note_comment,Comment
+base_health_per_minute,Base Health per Minute
+health_npm_threshold,Extra Health Notes per Minute Threshold

@@ -153,6 +153,9 @@ namespace MikuMikuWorld
 		/// @brief Useful when there are a lot of mids compared to the other note types
 		float hold_mid_npm_weight{};
 
+		float base_health_per_minute{};
+		float health_npm_threshold{};
+
 		bool autoSaveEnabled;
 		int autoSaveInterval;
 		int autoSaveMaxCount;

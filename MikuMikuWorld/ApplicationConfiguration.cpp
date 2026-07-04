@@ -92,6 +92,8 @@ namespace MikuMikuWorld
 			hold_extension_beat_weight = jsonIO::tryGetValue<float>(config["timeline"], "hold_extension_beat_weight", 1.f);
 			hold_extension_lane_weight = jsonIO::tryGetValue<float>(config["timeline"], "hold_extension_lane_weight", 1.f);
 			hold_mid_npm_weight = jsonIO::tryGetValue<float>(config["timeline"], "hold_mid_npm_weight", 1.f);
+			base_health_per_minute = jsonIO::tryGetValue<float>(config["timeline"], "base_health_per_minute", 8.f);
+			health_npm_threshold = jsonIO::tryGetValue<float>(config["timeline"], "health_npm_threshold", 60.f);
 			drawNoteOverlapWarnGlow = jsonIO::tryGetValue<bool>(config["timeline"], "drawNoteOverlapWarnGlow", true);
 		}
 
@@ -243,6 +245,8 @@ namespace MikuMikuWorld
 			{ "hold_extension_beat_weight", hold_extension_beat_weight },
 			{ "hold_extension_lane_weight", hold_extension_lane_weight },
 			{ "hold_mid_npm_weight", hold_mid_npm_weight },
+			{ "base_health_per_minute", base_health_per_minute },
+			{ "health_npm_threshold", health_npm_threshold },
 			{ "drawNoteOverlapWarnGlow", drawNoteOverlapWarnGlow },
 		};
 
@@ -329,6 +333,8 @@ namespace MikuMikuWorld
 		hold_extension_beat_weight = 1.f;
 		hold_extension_lane_weight = 1.f;
 		hold_mid_npm_weight = 1.f;
+		base_health_per_minute = 8.f;
+		health_npm_threshold = 60.f;
 		scrollSpeedShift = 5.f;
 		cursorPositionThreshold = .5f;
 		drawWaveform = true;

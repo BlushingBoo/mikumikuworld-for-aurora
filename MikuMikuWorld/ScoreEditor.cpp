@@ -452,34 +452,9 @@ namespace MikuMikuWorld
 		{
 			context.workingData.musicFilename = filename;
 
-			// Automatically estimate the hitpoints value of the chart for new charts
-			if (context.workingData.filename.empty())
+			if (!context.workingData.filename.empty() && !context.isLoadingScore)
 			{
-				const auto songLength = context.audio.getMusicLength();
-				if (songLength > 0.0f)
-				{
-					const float songDurationInMinutes = songLength / 60.0f;
-					const float realNpm = context.scoreStats.combo / songDurationInMinutes;
-					context.workingData.life = std::ceil((8.0f + (realNpm / 60.0f)) * songDurationInMinutes);
-				}
-			}
-			else if (!context.isLoadingScore)
-			{
-				// Ask if we should update the hitpoints value of the chart for existing charts
-				const auto userSelection = IO::messageBox(APP_NAME,
-														  "Do you want to update the chart hitpoints based on the music file length?",
-														  IO::MessageBoxButtons::YesNo,
-														  IO::MessageBoxIcon::Question);
-				if (userSelection == IO::MessageBoxResult::Yes)
-				{
-					const auto songLength = context.audio.getMusicLength();
-					if (songLength > 0.0f)
-					{
-						const float songDurationInMinutes = songLength / 60.0f;
-						const float realNpm = context.scoreStats.combo / songDurationInMinutes;
-						context.workingData.life = std::ceil((8.0f + (realNpm / 60.0f)) * songDurationInMinutes);
-					}
-				}
+				// We still want to let users know the music file changed, but hitpoints are no longer updated here
 			}
 		}
 		else

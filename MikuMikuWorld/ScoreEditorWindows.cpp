@@ -25,35 +25,29 @@ namespace MikuMikuWorld
 			UI::propertyLabel(getString("life"));
 
 			auto life = context.workingData.life;
-			ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(ICON_FA_CALCULATOR).x - ImGui::GetStyle().ItemSpacing.x * 2.0f);
+			ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(ICON_FA_EDIT).x - ImGui::GetStyle().ItemSpacing.x * 2.0f);
 			int step = 1;
 			bool lifeEdited = ImGui::InputScalar("##life_prop", ImGuiDataType_S32, &life, &step, &step, "%d");
 
 			ImGui::SameLine();
 			ImGui::PushID("recalc_life");
-			bool recalcClicked = ImGui::Button(ICON_FA_CALCULATOR);
+			bool recalcClicked = ImGui::Button(ICON_FA_EDIT);
 			ImGui::PopID();
 			if (recalcClicked)
 			{
 				float songDurationInMinutes = 0.0f;
-				if (context.audio.getMusicLength() > 0.0f)
+				const auto [lowestNote, highestNote] = std::ranges::minmax_element(context.score.notes, {}, [](const auto &note) { return note.second.tick; });
+				if (highestNote != context.score.notes.end())
 				{
-					songDurationInMinutes = context.audio.getMusicLength() / 60.0f;
-				}
-				else
-				{
-					const auto [lowestNote, highestNote] = std::ranges::minmax_element(context.score.notes, {}, [](const auto &note) { return note.second.tick; });
-					if (highestNote != context.score.notes.end())
-					{
-						const float maxSeconds = accumulateDuration(highestNote->second.tick, TICKS_PER_BEAT, context.score.tempoChanges);
-						songDurationInMinutes = maxSeconds / 60.0f;
-					}
+					const float maxSeconds = accumulateDuration(highestNote->second.tick, TICKS_PER_BEAT, context.score.tempoChanges);
+					songDurationInMinutes = maxSeconds / 60.0f;
 				}
 
 				if (songDurationInMinutes > 0.0f)
 				{
 					const float realNpm = context.scoreStats.combo / songDurationInMinutes;
-					life = std::ceil((8.0f + (realNpm / 60.0f)) * songDurationInMinutes);
+					const float threshold = config.health_npm_threshold > 0.0f ? config.health_npm_threshold : 60.0f;
+					life = std::ceil((config.base_health_per_minute + (realNpm / threshold)) * songDurationInMinutes);
 					lifeEdited = true;
 				}
 			}
@@ -1852,6 +1846,10 @@ namespace MikuMikuWorld
 													 config.hold_extension_lane_weight);
 						UI::addPercentSliderProperty(getString("hold_mid_npm_weight"),
 													 config.hold_mid_npm_weight);
+						UI::addFloatProperty(getString("base_health_per_minute"),
+											 config.base_health_per_minute, "%.1f", 0.f, 1000.f, 1.f, 5.f);
+						UI::addFloatProperty(getString("health_npm_threshold"),
+											 config.health_npm_threshold, "%.1f", 1.f, 1000.f, 1.f, 10.f);
 						context.scoreStats.calculateStats(context.score, context.cursorTick); // FIXME: Find a way to re-calculate the statistics only if the user actually changes the weight
 						UI::endPropertyColumns();
 					}
