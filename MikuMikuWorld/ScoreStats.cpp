@@ -131,134 +131,58 @@ namespace MikuMikuWorld
 
 		const auto hold_ends = std::ranges::count_if(score.notes, [](const auto &n)
 		{
-			return n.second.getType() == NoteType::HoldEnd;
+			const Note &note = n.second;
+			return note.getType() == NoteType::HoldEnd && note.getStepType() != HoldStepType::Hidden;
 		});
 
 		const auto hold_ends_from_start = std::ranges::count_if(score.notes, [cursorTick](const auto &n)
 		{
 			const Note &note = n.second;
-			return note.getType() == NoteType::HoldEnd &&
-				note.tick <= cursorTick;
+			return note.getType() == NoteType::HoldEnd && note.getStepType() != HoldStepType::Hidden && note.tick <= cursorTick;
 		});
 
 		const auto hold_ends_in_segment = std::ranges::count_if(score.notes, [lowerWaypointTick, upperWaypointTick](const auto &n)
 		{
 			const Note &note = n.second;
-			return note.getType() == NoteType::HoldEnd &&
-				note.tick >= lowerWaypointTick &&
-				note.tick < upperWaypointTick;
+			return note.getType() == NoteType::HoldEnd && note.getStepType() != HoldStepType::Hidden &&
+				note.tick >= lowerWaypointTick && note.tick < upperWaypointTick;
 		});
 
-		const auto normal_non_flick_mids = std::ranges::count_if(score.notes, [&score](const auto &n)
+		const auto normal_non_flick_mids = std::ranges::count_if(score.notes, [](const auto &n)
 		{
 			const Note &note = n.second;
-
-			if (note.getType() != NoteType::HoldMid)
-			{
-				return false;
-			}
-
-			const auto holdID = note.parentID;
-			const auto &holdNote = score.holdNotes.at(holdID);
-			const auto holdStep = std::ranges::find(holdNote.steps, note.ID, &HoldStep::ID);
-			return holdStep != holdNote.steps.cend() ? holdStep->step_type == HoldStepType::Normal : false;
+			return note.getType() == NoteType::HoldMid && note.getStepType() == HoldStepType::Normal;
 		});
 
-		const auto normal_non_flick_mids_from_start = std::ranges::count_if(score.notes, [&score, cursorTick](const auto &n)
+		const auto normal_non_flick_mids_from_start = std::ranges::count_if(score.notes, [cursorTick](const auto &n)
 		{
 			const Note &note = n.second;
-
-			if (note.tick > cursorTick)
-			{
-				return false;
-			}
-
-			if (note.getType() != NoteType::HoldMid)
-			{
-				return false;
-			}
-
-			const auto holdID = note.parentID;
-			const auto &holdNote = score.holdNotes.at(holdID);
-			const auto holdStep = std::ranges::find(holdNote.steps, note.ID, &HoldStep::ID);
-			return holdStep != holdNote.steps.cend() ? holdStep->step_type == HoldStepType::Normal : false;
+			return note.getType() == NoteType::HoldMid && note.getStepType() == HoldStepType::Normal && note.tick <= cursorTick;
 		});
 
-		const auto normal_non_flick_mids_in_segment = std::ranges::count_if(score.notes, [&score, lowerWaypointTick, upperWaypointTick](const auto &n)
+		const auto normal_non_flick_mids_in_segment = std::ranges::count_if(score.notes, [lowerWaypointTick, upperWaypointTick](const auto &n)
 		{
 			const Note &note = n.second;
-
-			if (note.tick >= upperWaypointTick ||
-				note.tick < lowerWaypointTick)
-			{
-				return false;
-			}
-
-			if (note.getType() != NoteType::HoldMid)
-			{
-				return false;
-			}
-
-			const auto holdID = note.parentID;
-			const auto &holdNote = score.holdNotes.at(holdID);
-			const auto holdStep = std::ranges::find(holdNote.steps, note.ID, &HoldStep::ID);
-			return holdStep != holdNote.steps.cend() ? holdStep->step_type == HoldStepType::Normal : false;
+			return note.getType() == NoteType::HoldMid && note.getStepType() == HoldStepType::Normal &&
+				note.tick >= lowerWaypointTick && note.tick < upperWaypointTick;
 		});
 
-		const auto hidden_mids = std::ranges::count_if(score.notes, [&score](const auto &n)
+		const auto hidden_notes = std::ranges::count_if(score.notes, [](const auto &n)
 		{
-			const Note &note = n.second;
-
-			const auto holdID = note.parentID;
-			if (holdID == -1)
-			{
-				return false;
-			}
-
-			const auto &holdNote = score.holdNotes.at(holdID);
-			const auto holdStep = std::ranges::find(holdNote.steps, note.ID, &HoldStep::ID);
-			return holdStep != holdNote.steps.cend() ? holdStep->step_type == HoldStepType::Hidden : false;
+			return n.second.getStepType() == HoldStepType::Hidden;
 		});
 
-		const auto hidden_mids_from_start = std::ranges::count_if(score.notes, [&score, cursorTick](const auto &n)
+		const auto hidden_notes_from_start = std::ranges::count_if(score.notes, [cursorTick](const auto &n)
 		{
 			const Note &note = n.second;
-
-			if (note.tick > cursorTick)
-			{
-				return false;
-			}
-
-			const auto holdID = note.parentID;
-			if (holdID == -1)
-			{
-				return false;
-			}
-
-			const auto &holdNote = score.holdNotes.at(holdID);
-			const auto holdStep = std::ranges::find(holdNote.steps, note.ID, &HoldStep::ID);
-			return holdStep != holdNote.steps.cend() ? holdStep->step_type == HoldStepType::Hidden : false;
+			return note.getStepType() == HoldStepType::Hidden && note.tick <= cursorTick;
 		});
 
-		const auto hidden_mids_in_segment = std::ranges::count_if(score.notes, [&score, lowerWaypointTick, upperWaypointTick](const auto &n)
+		const auto hidden_notes_in_segment = std::ranges::count_if(score.notes, [lowerWaypointTick, upperWaypointTick](const auto &n)
 		{
 			const Note &note = n.second;
-
-			if (note.tick >= upperWaypointTick ||
-				note.tick < lowerWaypointTick)
-			{
-				return false;
-			}
-
-			const auto holdID = note.parentID;
-			if (holdID == -1)
-			{
-				return false;
-			}
-
-			const auto &holdNote = score.holdNotes.at(holdID);
-			const auto holdStep = std::ranges::find(holdNote.steps, note.ID, &HoldStep::ID);
-			return holdStep != holdNote.steps.cend() ? holdStep->step_type == HoldStepType::Hidden : false;
+			return note.getStepType() == HoldStepType::Hidden &&
+				note.tick >= lowerWaypointTick && note.tick < upperWaypointTick;
 		});
 
 		ticks = hold_ends + normal_non_flick_mids;
@@ -298,9 +222,9 @@ namespace MikuMikuWorld
 				n.second.tick < upperWaypointTick;
 		});
 
-		combo = total - hidden_mids;
-		combo_from_start = total_from_start - hidden_mids_from_start;
-		combo_in_segment = total_in_segment - hidden_mids_in_segment;
+		combo = total - hidden_notes;
+		combo_from_start = total_from_start - hidden_notes_from_start;
+		combo_in_segment = total_in_segment - hidden_notes_in_segment;
 
 		// Time of the highest-placed note on the chart (in seconds)
 		const auto maxSeconds = accumulateDuration(highestNote->second.tick, TICKS_PER_BEAT, score.tempoChanges);

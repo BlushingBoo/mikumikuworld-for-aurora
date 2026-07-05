@@ -1599,7 +1599,7 @@ namespace MikuMikuWorld
 
 		for (auto& [_, note] : scoreContext.pasteData.notes)
 		{
-			if (isNoteVisible(note, hoverTick) && !note.isHold(scoreContext.score.holdNotes))
+			if (isNoteVisible(note, hoverTick) && !note.isHold(scoreContext.pasteData.holds))
 			{
 				drawNote(note, hoverTint, hoverTick, scoreContext.pasteData.offsetLane,
 				         scoreContext.showAllLayers || note.layer_id == scoreContext.selectedLayer);
