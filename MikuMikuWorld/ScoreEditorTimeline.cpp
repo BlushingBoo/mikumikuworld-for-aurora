@@ -1064,20 +1064,39 @@ namespace MikuMikuWorld
 			}
 			for (const auto& [id, sc] : context.score.speedChanges)
 			{
-				const float lx =
-				    laneToPosition(MAX_LANE + context.score.metadata.laneExtension + 1) + 123;
-				const float rx =
-				    laneToPosition(MAX_LANE + context.score.metadata.laneExtension + 1) + 180;
-				const float y = -tickToPosition(sc.tick);
-
-				if (right > lx && left < rx &&
-				    (sc.layer_id == context.selectedLayer || context.showAllLayers) &&
-				    isWithinRange(y, top - yThreshold / 2, bottom + yThreshold / 2))
+				if (sc.tick == 0 && sc.layer_id == 0 && sc.sublayer_id == 0)
 				{
-					if (io.KeyAlt)
-						context.selectedSpeedChanges.erase(id);
-					else
-						context.selectedSpeedChanges.insert(id);
+					// Base speed change stays on the side
+					const float lx = laneToPosition(MAX_LANE + context.score.metadata.laneExtension + 1) + 123;
+					const float rx = laneToPosition(MAX_LANE + context.score.metadata.laneExtension + 1) + 180;
+					const float y = -tickToPosition(sc.tick);
+
+					if (right > lx && left < rx &&
+						(sc.layer_id == context.selectedLayer || context.showAllLayers) &&
+						isWithinRange(y, top - yThreshold / 2, bottom + yThreshold / 2))
+					{
+						if (io.KeyAlt)
+							context.selectedSpeedChanges.erase(id);
+						else
+							context.selectedSpeedChanges.insert(id);
+					}
+				}
+				else
+				{
+					// Timeline speed changes
+					const float lx = laneToPosition(sc.lane);
+					const float rx = laneToPosition(sc.lane + sc.width);
+					const float y = -tickToPosition(sc.tick);
+
+					if (right > lx && left < rx &&
+						(sc.layer_id == context.selectedLayer || context.showAllLayers) &&
+						isWithinRange(y, top - yThreshold, bottom + yThreshold))
+					{
+						if (io.KeyAlt)
+							context.selectedSpeedChanges.erase(id);
+						else
+							context.selectedSpeedChanges.insert(id);
+					}
 				}
 			}
 
@@ -1236,15 +1255,18 @@ namespace MikuMikuWorld
 		drawList->AddLine(ImVec2(exX1, y), ImVec2(exX2, y), cursorColor,
 		                  primaryLineThickness + 1.f);
 
-		// Edit the speed changes
+		// Edit the speed changes (only the base one remains on the side)
 		for (auto& [id, speedChange] : context.score.speedChanges)
 		{
-			if (speedChangeControl(speedChange))
+			if (speedChange.tick == 0 && speedChange.layer_id == 0 && speedChange.sublayer_id == 0)
 			{
-				eventEdit.editIndex = id;
-				eventEdit.editSpeedChange = speedChange.speed;
-				eventEdit.editEventType = EventType::SpeedChange;
-				ImGui::OpenPopup("edit_event");
+				if (speedChangeControl(speedChange))
+				{
+					eventEdit.editIndex = id;
+					eventEdit.editSpeedChange = speedChange.speed;
+					eventEdit.editEventType = EventType::SpeedChange;
+					ImGui::OpenPopup("edit_event");
+				}
 			}
 		}
 
@@ -1538,6 +1560,32 @@ namespace MikuMikuWorld
 			drawHoldNote(scoreContext.score.notes, hold, currentLayerTint,
 			             scoreContext.showAllLayers ? -1 : scoreContext.selectedLayer);
 		}
+
+		for (auto& [id, sc] : scoreContext.score.speedChanges)
+		{
+			if (sc.tick == 0 && sc.layer_id == 0 && sc.sublayer_id == 0)
+				continue; // Base speed change is not drawn on timeline
+
+			const bool layerHidden = scoreContext.score.layers.at(sc.layer_id).hidden;
+			if (layerHidden && !scoreContext.showAllLayers)
+			{
+				continue;
+			}
+
+			// We shouldn't use isNoteVisible directly, but a simple check
+			float yPos = getNoteYPosFromTick(sc.tick);
+			if (yPos > size.y + 100.f || yPos < -100.f)
+				continue;
+
+			updateSpeedChange(sc);
+
+			drawSpeedChangeNote(sc,
+			                    (scoreContext.showAllLayers || sc.layer_id == scoreContext.selectedLayer)
+			                        ? currentLayerTint
+			                        : otherLayerTint,
+			                    0, 0,
+			                    scoreContext.showAllLayers || sc.layer_id == scoreContext.selectedLayer);
+		}
 		skipUpdateAfterSortingSteps = false;
 
 		scoreRenderer->endBatch();
@@ -1818,8 +1866,17 @@ namespace MikuMikuWorld
 			break;
 
 		case TimelineMode::InsertSpeedChange:
-			speedChangeControl(hoverTick, edit.speedChangeValue, -1);
+		{
+			SpeedChange scPreview;
+			scPreview.tick = hoverTick;
+			scPreview.lane = hoverLane;
+			scPreview.width = edit.noteWidth;
+			scPreview.speed = edit.speedChangeValue;
+			scPreview.layer_id = scoreContext.selectedLayer;
+			scPreview.interpolation = false;
+			drawSpeedChangeNote(scPreview, hoverTint);
 			break;
+		}
 
 		case TimelineMode::InsertFlickLeft:
 			drawNote(inputNotes.flickLeft, hoverTint);
@@ -2294,54 +2351,25 @@ namespace MikuMikuWorld
 			}
 		}
 
-		// Left resize
 		ImGui::PushID(note.ID);
-
-		// This specifies the size of the area where the hand cursor is displayed
-		// This is actually the area that allows note selection
-		const ImVec2 selectionZoneSize{ laneWidth * note.width + 4, notesHeight };
-
-		// Move / Hover
-		if (noteControl(note, pos, selectionZoneSize, "M", ImGuiMouseCursor_Hand))
+		if (noteControl(note, pos, noteSz, "note_btn", ImGuiMouseCursor_Hand))
 		{
-			const auto curLane = truncf(positionToLane(mousePos.x));
-			const auto grabLane =
-			    truncf(std::clamp(positionToLane(ctrlMousePos.x), minLane, maxLane));
-			const auto grabTick = snapTickFromPos(-ctrlMousePos.y);
-
-			// Manage horizontal movement
-			const int laneDiff = curLane - grabLane;
-			if (abs(laneDiff) > 0)
+			if (isMovingNote)
 			{
-				isMovingNote = true;
-				ctrlMousePos.x = mousePos.x;
-				const auto canMove = !std::any_of(
-				    scoreContext.selectedNotes.begin(), scoreContext.selectedNotes.end(),
-				    [this, laneDiff, minLane, maxLane](const auto id)
-				    {
-					    const Note& n = scoreContext.score.notes.at(id);
-					    const int newLane = n.lane + laneDiff;
-					    return newLane < minLane || newLane + n.width - 1 > maxLane;
-				    });
+				const float laneOffset =
+				    positionToLane(mousePos.x - dragStart.x) - noteTransformOrigin.lane;
+				const auto tickOffset = snapTickFromPos(-mousePos.y + dragStart.y);
+				const auto tickDiff = tickOffset - noteTransformOrigin.tick;
 
-				if (canMove)
-				{
-					for (const auto id : scoreContext.selectedNotes)
-					{
-						Note& n = scoreContext.score.notes.at(id);
-						n.lane = std::clamp(n.lane + laneDiff, minLane, maxLane - n.width + 1);
-					}
-				}
-			}
-
-			// Manage vertical movement
-			const int tickDiff = hoverTick - grabTick;
-			if (abs(tickDiff) > 0)
-			{
-				isMovingNote = true;
-				ctrlMousePos.y = mousePos.y;
-
-				const auto canMove =
+				const bool canMove =
+				    !std::any_of(scoreContext.selectedNotes.begin(),
+				                 scoreContext.selectedNotes.end(),
+				                 [this, laneOffset, minLane, maxLane](const auto id)
+				                 {
+					                 const auto& n = scoreContext.score.notes.at(id);
+					                 return n.lane + laneOffset < minLane ||
+					                        n.lane + n.width + laneOffset > maxLane + 1;
+				                 }) &&
 				    !std::any_of(scoreContext.selectedNotes.begin(),
 				                 scoreContext.selectedNotes.end(), [this, tickDiff](const auto id)
 				                 { return scoreContext.score.notes.at(id).tick + tickDiff < 0; });
@@ -2355,6 +2383,7 @@ namespace MikuMikuWorld
 						for (const auto id : scoreContext.selectedNotes)
 						{
 							Note& n = scoreContext.score.notes.at(id);
+							n.lane = std::clamp(n.lane + laneOffset, minLane, maxLane);
 							n.tick = std::max(n.tick + tickDiff, 0);
 						}
 						break;
@@ -2369,6 +2398,7 @@ namespace MikuMikuWorld
 						for (const auto id : scoreContext.selectedNotes)
 						{
 							Note& n = scoreContext.score.notes.at(id);
+							n.lane = std::clamp(n.lane + laneOffset, minLane, maxLane);
 							n.tick = std::max(n.tick + actualDiff, 0);
 						}
 
@@ -2390,6 +2420,7 @@ namespace MikuMikuWorld
 						{
 							Note& n = scoreContext.score.notes.at(id);
 							const auto shiftedTick = n.tick + tickDiff;
+							n.lane = std::clamp(n.lane + laneOffset, minLane, maxLane);
 							n.tick = std::max(roundTickDown(shiftedTick, division), 0);
 						}
 
@@ -2410,6 +2441,155 @@ namespace MikuMikuWorld
 
 		ImGui::PopID();
 	}
+
+	bool ScoreEditorTimeline::speedChangeNoteControl(SpeedChange& speedChange, const ImVec2& pos, const ImVec2& sz, const char* const id, const ImGuiMouseCursor cursor)
+	{
+		ImGui::SetCursorPos(pos);
+		ImGui::InvisibleButton(id, sz);
+
+		if (ImGui::IsItemDeactivated())
+		{
+			isHoldingNote = false;
+			holdingNote = 0;
+			// A history push might be needed here, similar to noteControl
+			scoreContext.pushHistory("Moved speed change", prevUpdateScore, scoreContext.score);
+		}
+
+		if (ImGui::IsItemActive() && ImGui::IsMouseDragging(0))
+		{
+			ImGui::SetMouseCursor(cursor);
+			isHoldingNote = true;
+			const auto& io = ImGui::GetIO();
+			if (!isMovingNote)
+			{
+				prevUpdateScore = scoreContext.score;
+				dragStart = mousePos;
+				isMovingNote = true;
+			}
+			return true;
+		}
+
+		return false;
+	}
+
+	void ScoreEditorTimeline::updateSpeedChange(SpeedChange& speedChange)
+	{
+		if (!(scoreContext.showAllLayers || scoreContext.selectedLayer == speedChange.layer_id))
+			return;
+
+		const float minLane = MIN_LANE - scoreContext.score.metadata.laneExtension;
+		const float maxLane = MAX_LANE + scoreContext.score.metadata.laneExtension;
+
+		const auto btnPosY = position.y - tickToPosition(speedChange.tick) + visualOffset - (notesHeight * 0.5f);
+		const auto btnPosX = laneToPosition(speedChange.lane) + position.x - 2.0f;
+
+		const ImVec2 pos{ btnPosX, btnPosY };
+		const ImVec2 noteSz{ laneToPosition(speedChange.lane + speedChange.width) + position.x + 2.0f - btnPosX, notesHeight };
+
+		const auto& io = ImGui::GetIO();
+		if (ImGui::IsMouseHoveringRect(pos, pos + noteSz, false) && mouseInTimeline)
+		{
+			isHoveringNote = true;
+			const auto noteYDistance = std::abs((btnPosY + notesHeight / 2 - visualOffset - position.y) - mousePos.y);
+			if (noteYDistance < minNoteYDistance || io.KeyCtrl)
+			{
+				minNoteYDistance = noteYDistance;
+				hoveredNoteID = speedChange.ID;
+				if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !UI::isAnyPopupOpen())
+				{
+					if (!io.KeyCtrl && !io.KeyAlt && scoreContext.selectedSpeedChanges.find(speedChange.ID) == scoreContext.selectedSpeedChanges.end())
+					{
+						scoreContext.selectedNotes.clear();
+						scoreContext.selectedSpeedChanges.clear();
+					}
+
+					if (io.KeyCtrl && scoreContext.selectedSpeedChanges.find(speedChange.ID) != scoreContext.selectedSpeedChanges.end())
+						scoreContext.selectedSpeedChanges.erase(speedChange.ID);
+					else
+						scoreContext.selectedSpeedChanges.insert(speedChange.ID);
+
+					if (scoreContext.selectedSpeedChanges.find(speedChange.ID) != scoreContext.selectedSpeedChanges.end())
+					{
+						holdingNote = speedChange.ID;
+						Note TransformProxy;
+						TransformProxy.tick = speedChange.tick;
+						TransformProxy.lane = speedChange.lane;
+						TransformProxy.width = speedChange.width;
+						noteTransformOrigin = NoteTransform::fromNote(TransformProxy);
+					}
+				}
+			}
+		}
+
+		ImGui::PushID(speedChange.ID * 1000000); // offset ID to prevent clash with notes
+		if (speedChangeNoteControl(speedChange, pos, noteSz, "speedChange_btn", ImGuiMouseCursor_Hand))
+		{
+			if (isMovingNote)
+			{
+				const float laneOffset = positionToLane(mousePos.x - dragStart.x) - noteTransformOrigin.lane;
+				const auto tickOffset = snapTickFromPos(-mousePos.y + dragStart.y);
+				const auto tickDiff = tickOffset - noteTransformOrigin.tick;
+
+				const bool canMove = !std::any_of(scoreContext.selectedSpeedChanges.begin(), scoreContext.selectedSpeedChanges.end(),
+				    [this, laneOffset, minLane, maxLane](const auto id) {
+					    const auto& sc = scoreContext.score.speedChanges.at(id);
+					    return sc.lane + laneOffset < minLane || sc.lane + sc.width + laneOffset > maxLane + 1;
+				    }) &&
+				    !std::any_of(scoreContext.selectedSpeedChanges.begin(), scoreContext.selectedSpeedChanges.end(),
+				    [this, tickDiff](const auto id) { return scoreContext.score.speedChanges.at(id).tick + tickDiff < 0 || (scoreContext.score.speedChanges.at(id).tick == 0 && tickDiff != 0); }); // Prevent dragging base speed change tick
+
+				if (canMove)
+				{
+					switch (snapMode)
+					{
+					case SnapMode::Relative:
+					{
+						for (const auto id : scoreContext.selectedSpeedChanges)
+						{
+							SpeedChange& sc = scoreContext.score.speedChanges.at(id);
+							if (sc.tick == 0 && sc.layer_id == 0 && sc.sublayer_id == 0) continue; // Base cannot be dragged
+							sc.lane = std::clamp(sc.lane + laneOffset, minLane, maxLane);
+							sc.tick = std::max(sc.tick + tickDiff, 0);
+						}
+						break;
+					}
+					case SnapMode::Absolute:
+					{
+						const auto grabbingTickSnapped = roundTickDown(speedChange.tick + tickDiff, division);
+						const auto actualDiff = grabbingTickSnapped - speedChange.tick;
+						for (const auto id : scoreContext.selectedSpeedChanges)
+						{
+							SpeedChange& sc = scoreContext.score.speedChanges.at(id);
+							if (sc.tick == 0 && sc.layer_id == 0 && sc.sublayer_id == 0) continue; // Base cannot be dragged
+							sc.lane = std::clamp(sc.lane + laneOffset, minLane, maxLane);
+							sc.tick = std::max(sc.tick + actualDiff, 0);
+						}
+						break;
+					}
+					case SnapMode::IndividualAbsolute:
+					{
+						for (const auto id : scoreContext.selectedSpeedChanges)
+						{
+							SpeedChange& sc = scoreContext.score.speedChanges.at(id);
+							if (sc.tick == 0 && sc.layer_id == 0 && sc.sublayer_id == 0) continue; // Base cannot be dragged
+							const auto shiftedTick = sc.tick + tickDiff;
+							sc.lane = std::clamp(sc.lane + laneOffset, minLane, maxLane);
+							sc.tick = std::max(roundTickDown(shiftedTick, division), 0);
+						}
+						break;
+					}
+					default: break;
+					}
+				}
+			}
+		}
+
+		if (ImGui::IsItemDeactivated())
+			isMovingNote = false;
+
+		ImGui::PopID();
+	}
+
 
 	void ScoreEditorTimeline::drawHoldCurve(const Note& n1, const Note& n2, const Color& tint_,
 	                                        const int offsetTick, const int offsetLane,
@@ -2797,6 +2977,75 @@ namespace MikuMikuWorld
 			    { notePosition.x + laneWidth / 1.5f, notePosition.y - laneWidth / 2 },
 			    { laneWidth / 3, laneWidth / 2.5f }, "note_grouped_marker", tint, z);
 		}
+	}
+
+	ScoreEditorTimeline::EaseState ScoreEditorTimeline::getSpeedChangeEaseState(const SpeedChange& sc) const
+	{
+		const SpeedChange* prev = nullptr;
+		const SpeedChange* next = nullptr;
+
+		for (const auto& [id, other] : scoreContext.score.speedChanges)
+		{
+			if (other.ID == sc.ID) continue;
+			if (other.layer_id == sc.layer_id && other.sublayer_id == sc.sublayer_id)
+			{
+				if (other.tick <= sc.tick)
+				{
+					if (!prev || other.tick > prev->tick)
+						prev = &other;
+				}
+				else if (other.tick > sc.tick)
+				{
+					if (!next || other.tick < next->tick)
+						next = &other;
+				}
+			}
+		}
+
+		bool interpolatesFromPrev = prev && prev->interpolation;
+		bool interpolatesToNext = sc.interpolation;
+
+		if (interpolatesFromPrev && interpolatesToNext) return EaseState::Mid;
+		if (interpolatesFromPrev && !interpolatesToNext) return EaseState::End;
+		if (!interpolatesFromPrev && interpolatesToNext) return EaseState::Start;
+		return EaseState::None;
+	}
+
+	void ScoreEditorTimeline::drawSpeedChangeNote(const SpeedChange& speedChange, const Color& tint,
+	                                              const int offsetTick, const int offsetLane,
+	                                              const bool isOnSelectedLayer) const
+	{
+		Vector2 notePosition{ laneToPosition(speedChange.lane + offsetLane),
+			                  getNoteYPosFromTick(speedChange.tick + offsetTick) };
+		if (notePosition.y < -100.f || notePosition.y > size.y + 100.f)
+			return; // Visibility check
+
+		const auto z = (isOnSelectedLayer ? (int)ZIndex::zCount : 0) + (int)ZIndex::Note;
+
+		bool pos = speedChange.speed >= 0;
+		const char* texName = "speed_change_positive";
+		switch (getSpeedChangeEaseState(speedChange))
+		{
+			case EaseState::None: texName = pos ? "speed_change_positive" : "speed_change_negative"; break;
+			case EaseState::Start: texName = pos ? "speed_change_positive_ease_start" : "speed_change_negative_ease_start"; break;
+			case EaseState::Mid: texName = pos ? "speed_change_positive_ease_mid" : "speed_change_negative_ease_mid"; break;
+			case EaseState::End: texName = pos ? "speed_change_positive_ease_end" : "speed_change_negative_ease_end"; break;
+		}
+
+		scoreRenderer->drawSprite({ notePosition.x - laneWidth / 3 - 2, notePosition.y },
+		                          { 1.75f * speedChange.width * laneWidth, 1.75f * laneWidth },
+		                          texName, tint, z);
+
+		if (speedChange.sublayer_id)
+		{
+			scoreRenderer->drawSprite(
+			    { notePosition.x + laneWidth / 1.5f, notePosition.y - laneWidth / 2 },
+			    { laneWidth / 3, laneWidth / 2.5f }, "note_grouped_marker", tint, z);
+		}
+
+		std::string speedStr = IO::formatString("%.2fx", speedChange.speed);
+		ImVec2 textPos = { position.x + notePosition.x - laneWidth / 3.0f, position.y - tickToPosition(speedChange.tick + offsetTick) + visualOffset - laneWidth / 3.0f };
+		ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), 12, textPos, ImGui::ColorConvertFloat4ToU32(ImVec4(1, 1, 1, 1)), speedStr.c_str());
 	}
 
 	void ScoreEditorTimeline::drawStatusbar()
@@ -3239,6 +3488,42 @@ namespace MikuMikuWorld
 	int ScoreEditorTimeline::roundTickDown(const int tick, const int division)
 	{
 		return std::max(tick - (tick % (TICKS_PER_BEAT / (division / 4))), 0);
+	}
+
+	void ScoreEditorTimeline::quantizeSelection()
+	{
+		bool changed = false;
+		Score prev = scoreContext.score;
+
+		const int subdivision = TICKS_PER_BEAT / (division / 4);
+
+		for (const auto id : scoreContext.selectedNotes)
+		{
+			Note& n = scoreContext.score.notes.at(id);
+			int newTick = std::max((int)std::round((float)n.tick / subdivision) * subdivision, 0);
+			if (n.tick != newTick)
+			{
+				n.tick = newTick;
+				changed = true;
+			}
+		}
+
+		for (const auto id : scoreContext.selectedSpeedChanges)
+		{
+			SpeedChange& sc = scoreContext.score.speedChanges.at(id);
+			if (sc.tick == 0 && sc.layer_id == 0 && sc.sublayer_id == 0) continue; // Base cannot be moved
+			int newTick = std::max((int)std::round((float)sc.tick / subdivision) * subdivision, 0);
+			if (sc.tick != newTick)
+			{
+				sc.tick = newTick;
+				changed = true;
+			}
+		}
+
+		if (changed)
+		{
+			scoreContext.pushHistory("Quantize selection", prev, scoreContext.score);
+		}
 	}
 
 	void ScoreEditorTimeline::insertTap(const EditArgs& edit) const

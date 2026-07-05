@@ -168,6 +168,19 @@ namespace MikuMikuWorld
 		void updateScrollingPosition();
 		void drawWaveform() const;
 
+		enum class EaseState {
+			None,
+			Start,
+			Mid,
+			End
+		};
+
+		EaseState getSpeedChangeEaseState(const SpeedChange& sc) const;
+
+		void drawSpeedChangeNote(const SpeedChange& speedChange, const Color& tint,
+		                         const int offsetTick = 0, const int offsetLane = 0,
+		                         const bool isOnSelectedLayer = true) const;
+
 		/// @brief Draw the line/curve connecting 2 consecutive notes in a hold
 		/// @param n1 
 		/// @param n2 
@@ -212,6 +225,9 @@ namespace MikuMikuWorld
 					  const int offsetTick = 0,
 					  const int offsetLane = 0,
 					  const bool isOnSelectedLayer = true) const;
+
+		void updateSpeedChange(SpeedChange& speedChange);
+		bool speedChangeNoteControl(SpeedChange& speedChange, const ImVec2& pos, const ImVec2& sz, const char* const id, const ImGuiMouseCursor cursor);
 
 		/// @brief Status bar: playback controls, division, zoom, current time and rhythm
 		void drawStatusbar();
@@ -367,6 +383,8 @@ namespace MikuMikuWorld
 
 		TimelineMode getMode() const;
 		void changeMode(const TimelineMode mode);
+
+		void quantizeSelection();
 
 		void scrollTimeline(ScoreContext &context, const int tick);
 	};

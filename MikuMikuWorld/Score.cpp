@@ -172,6 +172,10 @@ namespace MikuMikuWorld
 						static_cast<int>(TICKS_PER_BEAT * jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT")),
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#TIMESCALE"),
 						currentLayer,
+						0, // sublayer_id
+						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "lane", 0.0f),
+						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", 1.0f),
+						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "interpolation", 0.0f) != 0.0f
 					};
 					// The reference to the layer name is not used in this application, so we're ignoring it completely
 					// The reference to the next speed change is not used in this application, so we're ignoring it completely
@@ -188,6 +192,9 @@ namespace MikuMikuWorld
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "original_timescale"),
 						currentLayer,
 						static_cast<uint8_t>(std::stoi(sublayer.substr(1))),
+						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "lane", 0.0f),
+						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", 1.0f),
+						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "interpolation", 0.0f) != 0.0f
 					};
 					// The reference to the layer name is not used in this application, so we're ignoring it completely
 					// The reference to the next speed change is not used in this application, so we're ignoring it completely
@@ -600,6 +607,12 @@ namespace MikuMikuWorld
 				entityData.push_back({{"name", "#TIMESCALE"},
 									  {"value", ungroupedSpeedChange.speed},
 									 });
+				if (ungroupedSpeedChange.lane)
+					entityData.push_back({{"name", "lane"}, {"value", ungroupedSpeedChange.lane}});
+				if (ungroupedSpeedChange.width != 1.0f)
+					entityData.push_back({{"name", "width"}, {"value", ungroupedSpeedChange.width}});
+				if (ungroupedSpeedChange.interpolation)
+					entityData.push_back({{"name", "interpolation"}, {"value", 1.0f}});
 				if (&ungroupedSpeedChange != &ungroupedLayerSpeedChanges.back())
 				{
 					// Set the reference of an intermediate speed change to the next speed change
@@ -709,6 +722,13 @@ namespace MikuMikuWorld
 						speedChangeNamePrefix = "i";
 						currentLayerSpeedChange = speedChange;
 					}
+
+					if (speedChange.sublayer_id && speedChange.lane)
+						entityData.push_back({{"name", "lane"}, {"value", speedChange.lane}});
+					if (speedChange.sublayer_id && speedChange.width != 1.0f)
+						entityData.push_back({{"name", "width"}, {"value", speedChange.width}});
+					if (speedChange.sublayer_id && speedChange.interpolation)
+						entityData.push_back({{"name", "interpolation"}, {"value", 1.0f}});
 					if (&speedChange != &consideredSpeedChanges.back())
 					{
 						// Set the reference of an intermediate speed change to the next speed change

@@ -1,33 +1,69 @@
-# Fix SFX Integration and JSON Mapping
+# Speed Changes as Timeline Notes & Interpolation
 
-This plan addresses the remaining issues with the Custom SFX implementation, focusing on the UI, serialization mapping, and audio playback.
+This plan outlines the architecture changes required to turn `SpeedChange` objects into standard timeline notes, implement speed interpolation with sublayers, and add the new "Quantize" feature.
+
+## User Review Required
+
+> [!IMPORTANT]
+> **Sublayer Interpolation Approximation**: When both a parent layer and a sublayer are interpolating speed simultaneously, we need to approximate the product curve for Sonolus serialization. Standard Sonolus only supports linear interpolation between two points. The product of two linear interpolations is a quadratic curve. 
+> To "approximate a curve", I propose inserting extra intermediate `TimeScaleChange` entities in the exported JSON at fixed intervals (e.g., every 1/16th beat or every few ticks) during the overlapping interpolation regions. 
+> **Question**: Is this approximation approach acceptable, and what resolution (interval) would you prefer for the generated intermediate points?
+
+> [!IMPORTANT]
+> **Beat 0 Default Speed Change**: You mentioned keeping the beat 0 speed change on the side. Should it remain locked to the side UI entirely, or should it just be clamped to tick 0 but still be drawn with the new UI styles?
+
+> [!IMPORTANT]
+> **Serialization of New Attributes**: MikuMikuWorld reads/writes Sonolus format. Since standard `TimeScaleChange` doesn't have `lane` or `width`, I plan to store these new `lane`, `width`, and `interpolation` attributes inside the `#DATA` or similar custom data array in the exported JSON, so they persist across loads.
 
 ## Proposed Changes
 
-### UI & Positioning (`ScoreEditorTimeline.cpp`, `ScoreEditorWindows.cpp`)
-- **SFX Icon Position**: We will adjust the X and Y coordinates for the SFX icon so it avoids overlapping the "shorten early window" arrow. I'll experiment with placing it vertically higher.
-- **Tick / Flick SFX Parameters**: Expose the SFX combobox in the properties window for `HoldMid` (ticks) and hold flicks.
-- **Hide for Hidden Starts**: Hide the SFX combobox for notes with `HoldStepType::Hidden`.
+### `MikuMikuWorld/Score.h` & `MikuMikuWorld/Tempo.h`
+Summary of changes to the core data structures.
 
-### Hold Connector SFX (`Note.h`, `Note.cpp`, `Score.cpp`)
-- **New Property**: Add `CustomSoundEffect connectorSfx = CustomSoundEffect::Default` to `Note.h` (to be used when `note_type == NoteType::HoldStart`).
-- **Serialization**: Read/Write `holdSfx` parameter in JSON, applying the same mapping as `sfx`.
-- **Connector Visuals**: In `ScoreEditorTimeline.cpp`, choose `timeline_hold_connector_alt2.png`, etc., based on `connectorSfx`.
+#### [MODIFY] Score.h
+- Add `float lane` and `float width = 1.0f` to `struct SpeedChange` to make it positionable.
+- Add `bool interpolation` flag to `struct SpeedChange`.
+- Ensure these new fields are properly initialized and handled when cloning/copying speed changes.
 
-### JSON Mapping (`Note.h`, `Score.cpp`)
-- Add helper methods `toSfxInt()` and `fromSfxInt()` to `CustomSoundEffect`.
-- Remap:
-  - `Default` -> 0
-  - `Mute` -> 1
-  - `Alt2` -> 2
-  - `Alt3` -> 3
-  - `Alt4` -> 4
+### `MikuMikuWorld/Score.cpp`
+Summary of serialization updates.
 
-### Random Connector Sound Debugging (`ScoreEditorTimeline.cpp` or `AudioManager.cpp`)
-- Investigate `playSE()` calls triggered on `ScoreEditorTimeline::play()`. Sounds like a stray connector sound effect is being queued without checking playback boundaries.
+#### [MODIFY] Score.cpp
+- Update `serializeScore` and `deserializeScore` to read/write `lane`, `width`, and `interpolation` to/from the custom JSON fields.
+- **Sublayer Magic for Interpolation**: Modify the export logic to resolve implicit/explicit speed changes into a flattened list of `TimeScaleChange` events. 
+- Implement the quadratic curve approximation by generating intermediate linear `TimeScaleChange` nodes when a parent layer and sublayer are simultaneously interpolating.
 
-## Open Questions
+### `MikuMikuWorld/ScoreEditorTimeline.cpp`
+Summary of UI, rendering, and interaction updates.
 
-- What position is best for the SFX icon? Above the note, or completely to the side of the lane? (I don't have the drawing, so please provide a hint for the offset: e.g. "x offset = 0, y offset = -20").
-- For the Hold Connector sounds, do they follow the same alt-variants mapping (e.g. `SE_CONNECT2`, `SE_CONNECT3`)? The previous changes implied this, but I'll make sure it's wired correctly.
+#### [MODIFY] ScoreEditorTimeline.cpp
+- **Drawing Speed Changes**: 
+  - Stop drawing speed changes in the side margin (except the beat 0 base speed).
+  - Draw them on the timeline grid using `lane` and `tick`.
+  - Dynamically determine if a speed change is an `EaseStart`, `EaseMid`, `EaseEnd`, or `None` by checking the `interpolation` flag of it and its preceding speed change on the same layer.
+  - Pick from the 8 new textures (`speed_change_negative`, `speed_change_positive_ease_mid`, etc.) based on the speed value (`< 0` or `>= 0`) and the ease state.
+  - Render the numeric speed value in the center of the drawn icon.
+- **Interactions**:
+  - Remove locks that prevented sublayer speed changes from being dragged.
+  - Allow `SpeedChange` items to be selected, dragged (modifying both tick and lane), and resized (if applicable) alongside normal notes.
+- **Quantize Feature**:
+  - Add a "Quantize" option to the right-click context menu (and bind a hotkey shortcut).
+  - Implement quantize logic: For all selected notes and speed changes, calculate their nearest valid tick based on the current timeline divisor (`TICKS_PER_BEAT / divisor`) and snap them to it.
 
+### `MikuMikuWorld/ApplicationConfiguration.h` & `cpp`
+Summary of hotkey additions.
+
+#### [MODIFY] ApplicationConfiguration.h / cpp
+- Add a new hotkey binding `Action quantize` to the input configuration.
+
+## Verification Plan
+
+### Automated Tests
+- The project will be built to verify all compilation constraints.
+
+### Manual Verification
+- Place speed changes on the timeline, verify they render correctly with the right icons (positive/negative, start/mid/end).
+- Toggle the interpolation flag and verify the icon dynamically updates.
+- Create a sublayer with an overlapping interpolation over a parent layer's interpolation, save, and verify the resulting JSON contains the approximated curve points.
+- Select off-grid notes and speed changes, use the "Quantize" context menu/hotkey, and verify they correctly snap to the nearest current divisor.
+- Move a grouped sublayer (notes + speed changes) and verify everything shifts cleanly.

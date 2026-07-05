@@ -278,6 +278,201 @@ speed_change_sd,Decrease speed change by 0.1
 make_sfx_mute_fkeys,Timeline - Make note SFX Mute
 make_sfx_alt2_fkeys,Timeline - Make note SFX Alt2
 make_sfx_alt3_fkeys,Timeline - Make note SFX Alt3
+lanes_opacity,Lanes Opacity
+waveform_opacity,Waveform Opacity
+video,Video
+notes_se,Notes SE
+show_tick_in_properties,Show Tick in Note Properties Window
+hold_extension_max_measure_count,How Many Measures Below Should Look For Hold Extension
+hold_extension_beat_weight,Beat Weight When Choosing Which Hold to Extend
+hold_extension_lane_weight,Lane Weight When Choosing Which Hold to Extend
+hold_mid_npm_weight,Hold Mids Weight When Calculating the Notes per Minute Statistic
+translation_by,Translation by %s
+
+# score editor
+options,Options
+chart_properties,Chart Properties
+note_properties,Note Properties
+notes_timeline,Notes Timeline
+select,Select
+tap,Tap
+hold_start,Hold
+hold_step,Hold Mid
+flick,Flick
+flick_up,Flick Up
+flick_down,Flick Down
+flick_left,Flick Left
+flick_right,Flick Right
+bpm,BPM
+time_signature,Time Signature
+none,None
+default,Default
+left,Left
+right,Right
+up,Up
+down,Down
+normal,Normal
+hidden,Hidden
+skip,Skip
+linear,Linear
+delete,Delete
+copy,Copy
+cut,Cut
+paste,Paste
+flip_paste,Flip Paste
+duplicate,Duplicate
+flip_duplicate,Flip Duplicate
+flip,Flip
+mirror,Mirror
+clamp,Clamp
+spread,Spread
+align,Align
+group,Group
+ungroup,Ungroup
+double_bpm,Double BPM/Stretch Timeline
+halve_bpm,Halve BPM/Compress Timeline
+shrink_down,Shrink Down
+shrink_up,Shrink Up
+connect_holds,Connect Holds
+split_hold,Split Hold
+lerp_speed_changes,Interpolate Speed Changes
+repeat_hold_mids,Repeat Hold Mids
+flick_type,Flick Type
+hold_type,Hold Type
+metadata,Metadata
+title,Title
+designer,Designer
+artist,Artist
+jacket,Jacket
+audio,Audio
+music_file,Music File
+music_offset,Music Offset
+volume_master,Master Volume
+volume_bgm,BGM Volume
+volume_se,SE Volume
+life,Hitpoints
+recalculate_hitpoints,Recalculate Hitpoints
+statistics,Statistics
+taps,Taps
+flicks,Flicks
+holds,Holds
+steps,Hold Ticks
+total,Total
+combo,Combo
+notes_per_minute,Notes per Minute
+average_difficulty,Average Difficulty
+hardest_segment,Hardest Segment
+easiest_segment,Easiest Segment
+goto_measure,Go To Measure
+division,%d Division
+division_affix,%d Division
+custom, Custom
+custom_division,Custom Division
+snap_mode,Snapping
+snap_mode_relative,Relative Snap
+snap_mode_absolute,Absolute Snap
+snap_mode_individual_absolute,Individual Absolute Snap
+zoom,Zoom
+show_step_outlines,Show Hold Mid Outlines
+draw_waveform,Show Waveform
+draw_hitboxes,Show Timing And Hitbox For Selected Notes
+draw_note_overlap_glow,Highlight Overlapping Notes
+edit_bpm,Edit Tempo
+tick,Tick
+remove,Remove
+edit_time_signature,Edit Time Signature
+measure,Measure
+speed_change,Speed Change
+edit_speed_change,Edit Speed Change
+speed_change_speed,Speed
+layer,Layer
+edit_event,Edit Event
+beat,Beat
+lane,Lane
+width,Width
+advanced,Advanced
+note_properties_note,Note Properties
+note_properties_speed_change,Speed Change Properties
+note_properties_hold_note,Hold Note Properties
+note_properties_not_selected,No notes or speed changes are selected
+note_properties_many_hold_notes,More than one hold note is selected
+translated_by,Translated by: %s
+zoom_tooltip,Ctrl-click to edit value
+shorten_early_window,Shorten Early Window
+perfect,Perfect
+great,Great
+good,Good
+
+# preset manager
+presets,Presets
+no_presets,No presets available
+name,Name
+description,Description
+create_preset,Create Preset
+search,Search...
+confirm,Confirm
+
+# layer manager
+layers,Layers
+name,Name
+note_speed,Note speed
+create_layer,Create Layer
+confirm,Confirm
+show_all_layers,Show All Layers
+layer_properties,Layer Properties
+layer_up,Move Up
+layer_down,Move Down
+layer_merge,Merge Layer
+layer_delete,Delete Layer
+layer_hide,Hide Layer
+layer_show,Show Layer
+
+# waypoint manager
+waypoints,Waypoints
+create_waypoint,Create Waypoint
+edit_waypoint,Edit Waypoint
+waypoint_name,Name
+
+# commands
+action,Action
+keys,Keys
+add,Add
+cmd_key_listen,Waiting for input...
+new_chart,New Chart
+toggle_playback,Play / Pause
+cancel_paste,Cancel Paste
+stop,Stop
+previous_tick,Previous Tick
+next_tick,Next Tick
+timeline_select,Timeline - Select
+timeline_tap,Timeline - Insert Tap
+timeline_hold,Timeline - Insert Hold
+timeline_hold_step,Timeline - Insert Hold Mid
+timeline_flick_left,Timeline - Insert Flick Left
+timeline_flick_right,Timeline - Insert Flick Right
+timeline_flick_up,Timeline - Insert Flick Up
+timeline_flick_down,Timeline - Insert Flick Down
+timeline_bpm,Timeline - Insert BPM
+timeline_time_signature,Timeline - Insert Time Signature
+timeline_speed_change,Timeline - Insert Speed Change
+make_flick_left,Timeline - Make note a flick left
+make_flick_right,Timeline - Make note a flick right
+make_flick_up,Timeline - Make note a flick up
+make_flick_down,Timeline - Make note a flick down
+make_hold_note_hidden,Timeline - Make hold note hidden
+make_mid_skipped,Timeline - Make hold mid skipped
+shorten_to_window_perfect,Timeline - Shorten To Perfect Early Window
+shorten_to_window_great,Timeline - Shorten To Great Early Window
+shorten_to_window_good,Timeline - Shorten To Good Early Window
+reset_note,Timeline - Reset note properties
+speed_change_enable_easing,Enable speed change easing
+speed_change_bi,Increase speed change by 1
+speed_change_bd,Decrease speed change by 1
+speed_change_si,Increase speed change by 0.1
+speed_change_sd,Decrease speed change by 0.1
+make_sfx_mute_fkeys,Timeline - Make note SFX Mute
+make_sfx_alt2_fkeys,Timeline - Make note SFX Alt2
+make_sfx_alt3_fkeys,Timeline - Make note SFX Alt3
 make_sfx_alt4_fkeys,Timeline - Make note SFX Alt4
 make_conn_sfx_mute,Timeline - Make connector SFX Mute
 make_conn_sfx_alt2,Timeline - Make connector SFX Alt2
@@ -285,11 +480,13 @@ make_conn_sfx_alt3,Timeline - Make connector SFX Alt3
 make_conn_sfx_alt4,Timeline - Make connector SFX Alt4
 zoom_in,Zoom In
 zoom_out,Zoom Out
+interpolation,Interpolation
 mark_note,Mark for comment
 clear_note_marker,Clear comment
 previous_comment,Previous comment
 next_comment,Next comment
 note_marker,Comment Type
 note_comment,Comment
+quantize,Quantize
 base_health_per_minute,Base Health per Minute
 health_npm_threshold,Extra Health Notes per Minute Threshold

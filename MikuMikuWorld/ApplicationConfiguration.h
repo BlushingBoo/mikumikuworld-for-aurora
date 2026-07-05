@@ -31,6 +31,7 @@ namespace MikuMikuWorld
 		MultiInputBinding spread = {"spread", { ImGuiKey_C }};
 		MultiInputBinding group = {"group", { ImGuiKey_G, ImGuiMod_Ctrl }};
 		MultiInputBinding ungroup = {"ungroup", { ImGuiKey_G, ImGuiMod_Ctrl | ImGuiMod_Shift }};
+		MultiInputBinding quantize = {"quantize", { ImGuiKey_Q, ImGuiMod_Ctrl }};
 		MultiInputBinding cancelPaste = {"cancel_paste", { ImGuiKey_Escape }};
 		MultiInputBinding previousTick = {"previous_tick", { ImGuiKey_DownArrow }};
 		MultiInputBinding nextTick = {"next_tick", { ImGuiKey_UpArrow }};
@@ -204,6 +205,7 @@ namespace MikuMikuWorld
 		&config.input.spread,
 		&config.input.group,
 		&config.input.ungroup,
+		&config.input.quantize,
 		&config.input.cancelPaste,
 		&config.input.deleteSelection,
 		&config.input.shrinkDown,

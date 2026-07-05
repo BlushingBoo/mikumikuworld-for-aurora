@@ -72,6 +72,9 @@ namespace MikuMikuWorld
 		float speed;
 		int layer_id = 0;
 		uint8_t sublayer_id{0};
+		float lane{0.0f};
+		float width{1.0f};
+		bool interpolation{false};
 	};
 
 	struct ScoreMetadata

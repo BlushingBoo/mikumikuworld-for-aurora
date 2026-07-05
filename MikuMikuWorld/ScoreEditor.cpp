@@ -181,6 +181,10 @@ namespace MikuMikuWorld
 			{
 				context.ungroupSelection();
 			}
+			if (ImGui::IsAnyPressed(config.input.quantize))
+			{
+				timeline.quantizeSelection();
+			}
 			if (ImGui::IsAnyPressed(config.input.undo))
 			{
 				context.undo();

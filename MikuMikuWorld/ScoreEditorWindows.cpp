@@ -634,6 +634,13 @@ namespace MikuMikuWorld
 					edited = true;
 				}
 
+				if (UI::addCheckboxProperty(getString("interpolation"), speedChange.interpolation))
+				{
+					for (auto id : context.selectedSpeedChanges)
+						context.score.speedChanges.at(id).interpolation = speedChange.interpolation;
+					edited = true;
+				}
+
 				UI::endPropertyColumns();
 			}
 		}
