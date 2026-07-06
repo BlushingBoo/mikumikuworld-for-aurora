@@ -421,6 +421,7 @@ namespace MikuMikuWorld
 			context.workingData = EditorScoreData(context.score.metadata, filename);
 			context.scoreStats.calculateStats(context.score, context.cursorTick);
 			timeline.calculateMaxOffsetFromScore(context.score);
+			context.audio.setMusicOffset(context.getTimeAtCurrentTick(), context.workingData.musicOffset);
 
 			// Just loaded an existing score; nothing to save yet
 			context.upToDate = true;
@@ -477,6 +478,7 @@ namespace MikuMikuWorld
 
 		context.waveformL.generateMipChainsFromSampleBuffer(context.audio.musicBuffer, 0);
 		context.waveformR.generateMipChainsFromSampleBuffer(context.audio.musicBuffer, 1);
+		context.audio.setMusicOffset(context.getTimeAtCurrentTick(), context.workingData.musicOffset);
 		timeline.setPlaying(context, false);
 	}
 
