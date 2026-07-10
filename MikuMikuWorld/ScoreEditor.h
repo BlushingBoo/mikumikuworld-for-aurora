@@ -12,6 +12,7 @@ namespace MikuMikuWorld
 		ScorePropertiesWindow propertiesWindow{};
 		ScoreNotePropertiesWindow notePropertiesWindow{};
 		PresetsWindow presetsWindow{};
+		OptionsWindow optionsWindow{};
 		DebugWindow debugWindow{};
 		LayersWindow layersWindow{};
 		WaypointsWindow waypointsWindow{};

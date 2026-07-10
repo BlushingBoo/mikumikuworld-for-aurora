@@ -402,6 +402,7 @@ shorten_early_window,Shorten Early Window
 perfect,Perfect
 great,Great
 good,Good
+options,Options
 
 # preset manager
 presets,Presets
@@ -490,3 +491,5 @@ note_comment,Comment
 quantize,Quantize
 base_health_per_minute,Base Health per Minute
 health_npm_threshold,Extra Health Notes per Minute Threshold
+recalculate_hitpoints,Recalculate Hitpoints
+double_interpolation_density,Double interpolation speed change density

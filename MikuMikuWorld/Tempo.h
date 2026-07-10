@@ -46,4 +46,8 @@ namespace MikuMikuWorld
 	int findHighSpeedChange(const int tick,
 							const std::unordered_map<int, SpeedChange> &speedChanges,
 							const int selectedLayer);
+
+	float getSpeedAt(const int tick,
+					 const std::unordered_map<int, SpeedChange> &speedChanges,
+					 const int selectedLayer);
 }

@@ -173,11 +173,11 @@ namespace MikuMikuWorld
 			{
 				context.spreadSelection();
 			}
-			if (ImGui::IsAnyPressed(config.input.group))
+			if (ImGui::IsAnyPressed(config.input.group) && context.selectionCanGroup())
 			{
 				context.groupSelection();
 			}
-			if (ImGui::IsAnyPressed(config.input.ungroup))
+			if (ImGui::IsAnyPressed(config.input.ungroup) && context.selectionCanUngroup())
 			{
 				context.ungroupSelection();
 			}
@@ -221,6 +221,47 @@ namespace MikuMikuWorld
 			{
 				context.lerpSpeedChanges(timeline.getDivision());
 			}
+
+			float speedDiff = 0.0f;
+			bool speedChanged = false;
+
+			if (ImGui::IsAnyPressed(config.input.speedChangeBigIncrease, true))
+			{
+				edit.speedChangeValue += 1.0f;
+				speedDiff = 1.0f;
+				speedChanged = true;
+			}
+			if (ImGui::IsAnyPressed(config.input.speedChangeBigDecrease, true))
+			{
+				edit.speedChangeValue -= 1.0f;
+				speedDiff = -1.0f;
+				speedChanged = true;
+			}
+			if (ImGui::IsAnyPressed(config.input.speedChangeSmallIncrease, true))
+			{
+				edit.speedChangeValue += 0.1f;
+				speedDiff = 0.1f;
+				speedChanged = true;
+			}
+			if (ImGui::IsAnyPressed(config.input.speedChangeSmallDecrease, true))
+			{
+				edit.speedChangeValue -= 0.1f;
+				speedDiff = -0.1f;
+				speedChanged = true;
+			}
+			edit.speedChangeInterpolation = ImGui::IsAnyDown(config.input.speedChangeEnableEasing);
+
+			if (speedChanged && !context.selectedSpeedChanges.empty())
+			{
+				Score prev = context.score;
+				for (const auto id : context.selectedSpeedChanges)
+				{
+					context.score.speedChanges.at(id).speed += speedDiff;
+				}
+				context.pushHistory("Modify speed change value", prev, context.score);
+			}
+
+
 
 
 			for (int i = 0; i < (int)TimelineMode::TimelineModeMax; ++i)
@@ -316,6 +357,14 @@ namespace MikuMikuWorld
 						 ImGuiWindowFlags_Static))
 		{
 			notePropertiesWindow.update(context);
+		}
+		ImGui::End();
+
+		if (ImGui::Begin(IMGUI_TITLE(ICON_FA_WRENCH, "options"),
+						 NULL,
+						 ImGuiWindowFlags_Static))
+		{
+			optionsWindow.update(context, edit);
 		}
 		ImGui::End();
 
@@ -478,8 +527,8 @@ namespace MikuMikuWorld
 
 		context.waveformL.generateMipChainsFromSampleBuffer(context.audio.musicBuffer, 0);
 		context.waveformR.generateMipChainsFromSampleBuffer(context.audio.musicBuffer, 1);
-		context.audio.setMusicOffset(context.getTimeAtCurrentTick(), context.workingData.musicOffset);
 		timeline.setPlaying(context, false);
+		context.audio.setMusicOffset(context.getTimeAtCurrentTick(), context.workingData.musicOffset);
 	}
 
 	void ScoreEditor::open()
@@ -815,8 +864,19 @@ namespace MikuMikuWorld
 
 		UI::toolbarSeparator();
 
-		for (int i = 0; i < arrayLength(timelineModes); ++i)
+		static constexpr TimelineMode visibleToolbarModes[] = {
+			TimelineMode::Select,
+			TimelineMode::InsertTap,
+			TimelineMode::InsertHoldStart,
+			TimelineMode::InsertHoldMid,
+			TimelineMode::InsertSpeedChange,
+			TimelineMode::InsertBPM,
+			TimelineMode::InsertTimeSign
+		};
+
+		for (int idx = 0; idx < arrayLength(visibleToolbarModes); ++idx)
 		{
+			int i = (int)visibleToolbarModes[idx];
 			std::string img{IO::concat("toolbar", timelineModes[i], "_")};
 			if (i == (int)TimelineMode::InsertHoldMid)
 			{

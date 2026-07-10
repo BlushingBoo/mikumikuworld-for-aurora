@@ -57,6 +57,7 @@ namespace MikuMikuWorld
 		: tick{0}
 		, lane{0}
 		, width{1}
+		, ID{-1}
 	{
 		setType(_type);
 	}
@@ -74,6 +75,7 @@ namespace MikuMikuWorld
 		: tick{0}
 		, lane{0}
 		, width{1}
+		, ID{-1}
 	{
 		setType(NoteType::Tap);
 	}

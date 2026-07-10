@@ -41,7 +41,7 @@ namespace MikuMikuWorld
 		MultiInputBinding saveAs = {"save_as", { ImGuiKey_S, ImGuiMod_Ctrl | ImGuiMod_Shift }};
 		MultiInputBinding selectAll = {"select_all", { ImGuiKey_A, ImGuiMod_Ctrl }};
 		MultiInputBinding undo = {"undo", { ImGuiKey_Z, ImGuiMod_Ctrl }};
-		MultiInputBinding redo = {"redo", { ImGuiKey_Y, ImGuiMod_Ctrl }};
+		MultiInputBinding redo = {"redo", { ImGuiKey_Z, ImGuiMod_Ctrl | ImGuiMod_Shift }};
 		MultiInputBinding zoomOut = {"zoom_out", {}};
 		MultiInputBinding zoomIn = {"zoom_in", {}};
 
@@ -50,13 +50,13 @@ namespace MikuMikuWorld
 		MultiInputBinding timelineTap = {"timeline_tap", { ImGuiKey_1 }, { ImGuiKey_Keypad1 }};
 		MultiInputBinding timelineHold = {"timeline_hold", { ImGuiKey_2 }, { ImGuiKey_Keypad2 }};
 		MultiInputBinding timelineHoldMid = {"timeline_hold_step", { ImGuiKey_3 }, { ImGuiKey_Keypad3 }};
-		MultiInputBinding timelineFlickLeft = {"timeline_flick_left", { ImGuiKey_4 }, { ImGuiKey_Keypad4 }};
-		MultiInputBinding timelineFlickRight = {"timeline_flick_right", { ImGuiKey_5 }, { ImGuiKey_Keypad5 }};
-		MultiInputBinding timelineFlickUp = {"timeline_flick_up", { ImGuiKey_6 }, { ImGuiKey_Keypad6 }};
-		MultiInputBinding timelineFlickDown = {"timeline_flick_down", { ImGuiKey_7 }, { ImGuiKey_Keypad7 }};
-		MultiInputBinding timelineBpm = {"timeline_bpm", { ImGuiKey_8 }, { ImGuiKey_Keypad8 }};
-		MultiInputBinding timelineTimeSignature = {"timeline_time_signature", { ImGuiKey_9 }, { ImGuiKey_Keypad9 }};
-		MultiInputBinding timelineSpeedChange = {"timeline_speed_change", { ImGuiKey_0 }, {ImGuiKey_Keypad0}};
+		MultiInputBinding timelineFlickLeft = {"timeline_flick_left", {}, {}};
+		MultiInputBinding timelineFlickRight = {"timeline_flick_right", {}, {}};
+		MultiInputBinding timelineFlickUp = {"timeline_flick_up", {}, {}};
+		MultiInputBinding timelineFlickDown = {"timeline_flick_down", {}, {}};
+		MultiInputBinding timelineBpm = {"timeline_bpm", { ImGuiKey_5 }, { ImGuiKey_Keypad5 }};
+		MultiInputBinding timelineTimeSignature = {"timeline_time_signature", { ImGuiKey_6 }, { ImGuiKey_Keypad6 }};
+		MultiInputBinding timelineSpeedChange = {"timeline_speed_change", { ImGuiKey_4 }, {ImGuiKey_Keypad4}};
 
 		// Timeline note modifier keys
 		MultiInputBinding makeFlickLeft = {"make_flick_left", { ImGuiKey_A }};
@@ -138,7 +138,8 @@ namespace MikuMikuWorld
 		bool followCursorInPlayback;
 		bool drawWaveform;
 		bool showTickInProperties;
-
+		float base_health_per_minute{ 8.0f };
+		float health_npm_threshold{ 60.0f };
 		/// @brief How many beats below we search for a hold to extend when placing a mid
 		float hold_extension_max_measure_count;
 
@@ -154,16 +155,19 @@ namespace MikuMikuWorld
 		/// @brief Useful when there are a lot of mids compared to the other note types
 		float hold_mid_npm_weight{};
 
-		float base_health_per_minute{};
-		float health_npm_threshold{};
-
 		bool autoSaveEnabled;
 		int autoSaveInterval;
 		int autoSaveMaxCount;
+		int doubleInterpolationDensity;
 		float masterVolume;
 		float bgmVolume;
 		float seVolume;
 		int seProfileIndex;
+		int defaultTapSfx;
+		int defaultFlickSfx;
+		int defaultHoldStartSfx;
+		int defaultTickSfx;
+		int defaultConnectorSfx;
 		bool debugEnabled;
 
 		/// @brief Enable or disable showing a warning glow around notes stacked on each other

@@ -57,9 +57,10 @@ namespace MikuMikuWorld
 			description = data["description"];
 
 		if (data.find("notes") == data.end() &&
-			data.find("holds") == data.end())
+			data.find("holds") == data.end() &&
+			data.find("speedChanges") == data.end())
 			return Result(ResultStatus::Warning,
-						  "The preset " + name + " does not contain any notes data. Skipping...");
+						  "The preset " + name + " does not contain any notes or speed changes data. Skipping...");
 
 		return Result::Ok();
 	}
@@ -196,14 +197,31 @@ namespace MikuMikuWorld
 		preset.name = name;
 		preset.description = desc;
 
-		int baseTick = score.notes
-			.at(*std::min_element(selectedNotes.begin(), selectedNotes.end(),
-								  [&score](int id1, int id2)
+		int baseTick = INT_MAX;
+		if (!selectedNotes.empty())
 		{
-			return score.notes.at(id1).tick <
-				score.notes.at(id2).tick;
-		}))
-			.tick;
+			int earliestNoteID = *std::min_element(selectedNotes.begin(), selectedNotes.end(),
+				[&score](int id1, int id2)
+				{
+					return score.notes.at(id1).tick < score.notes.at(id2).tick;
+				});
+			baseTick = std::min(baseTick, score.notes.at(earliestNoteID).tick);
+		}
+
+		if (!selectedSpeedChanges.empty())
+		{
+			int earliestSCID = *std::min_element(selectedSpeedChanges.begin(), selectedSpeedChanges.end(),
+				[&score](int id1, int id2)
+				{
+					return score.speedChanges.at(id1).tick < score.speedChanges.at(id2).tick;
+				});
+			baseTick = std::min(baseTick, score.speedChanges.at(earliestSCID).tick);
+		}
+
+		if (baseTick == INT_MAX)
+		{
+			baseTick = 0;
+		}
 		preset.data = jsonIO::serializeSelection(score,
 												 selectedNotes,
 												 selectedSpeedChanges,

@@ -39,7 +39,7 @@ namespace Audio
 	struct SoundBuffer
 	{
 		std::string name;
-		std::unique_ptr<int16_t[]> samples;
+		int16_t* samples{nullptr};
 		ma_format sampleFormat{ ma_format_unknown };
 		ma_uint32 sampleRate{};
 		ma_uint32 channelCount{};
@@ -47,6 +47,9 @@ namespace Audio
 		ma_audio_buffer buffer;
 
 		ma_uint32 effectiveSampleRate;
+
+		SoundBuffer() = default;
+		~SoundBuffer() { dispose(); }
 
 		void initialize(const std::string& name,
 						const ma_uint32 sampleRate,

@@ -31,6 +31,7 @@ namespace MikuMikuWorld
 		flicks = flicks_from_start = flicks_in_segment = 0u;
 		holds = holds_from_start = holds_in_segment = 0u;
 		ticks = ticks_from_start = ticks_in_segment = 0u;
+		speed_changes = speed_changes_from_start = speed_changes_in_segment = 0u;
 		total = total_from_start = total_in_segment = 0u;
 		combo = combo_from_start = combo_in_segment = 0u;
 		npm = npm_from_start = npm_in_segment = 0.f;
@@ -40,9 +41,55 @@ namespace MikuMikuWorld
 
 	void ScoreStats::calculateStats(const Score &score, const int cursorTick)
 	{
-		if (score.notes.empty())
+		if (score.notes.empty() && score.speedChanges.empty())
 		{
 			resetStats();
+			return;
+		}
+
+		if (score.notes.empty())
+		{
+			taps = taps_from_start = taps_in_segment = 0u;
+			flicks = flicks_from_start = flicks_in_segment = 0u;
+			holds = holds_from_start = holds_in_segment = 0u;
+			ticks = ticks_from_start = ticks_in_segment = 0u;
+			combo = combo_from_start = combo_in_segment = 0u;
+			npm = npm_from_start = npm_in_segment = 0.f;
+			avg_diff = avg_diff_from_start = avg_diff_in_segment = 0.f;
+			hardest_segm = easiest_segm = 0.f;
+
+			speed_changes = std::ranges::count_if(score.speedChanges, [](const auto &s)
+			{
+				return !s.second.isLayerStart;
+			});
+
+			speed_changes_from_start = std::ranges::count_if(score.speedChanges, [cursorTick](const auto &s)
+			{
+				return !s.second.isLayerStart && s.second.tick <= cursorTick;
+			});
+
+			int lowerWaypointTick = 0;
+			int upperWaypointTick = INT_MAX;
+			if (!score.waypoints.empty())
+			{
+				const auto belowWaypoint = std::ranges::max_element(score.waypoints, [cursorTick](const auto &current_max, const auto &current_waypoint)
+				{
+					return current_waypoint.tick > current_max.tick &&
+						current_waypoint.tick <= cursorTick;
+				});
+				lowerWaypointTick = belowWaypoint != score.waypoints.cend() ? belowWaypoint->tick : 0;
+				const auto aboveWaypoint = belowWaypoint != score.waypoints.cend() ? belowWaypoint + 1 : score.waypoints.cend();
+				upperWaypointTick = aboveWaypoint != score.waypoints.cend() ? aboveWaypoint->tick : INT_MAX;
+			}
+
+			speed_changes_in_segment = std::ranges::count_if(score.speedChanges, [lowerWaypointTick, upperWaypointTick](const auto &s)
+			{
+				return !s.second.isLayerStart && s.second.tick >= lowerWaypointTick && s.second.tick < upperWaypointTick;
+			});
+
+			total = speed_changes;
+			total_from_start = speed_changes_from_start;
+			total_in_segment = speed_changes_in_segment;
 			return;
 		}
 
@@ -211,20 +258,35 @@ namespace MikuMikuWorld
 				note.tick < upperWaypointTick;
 		});
 
-		total = score.notes.size();
+		speed_changes = std::ranges::count_if(score.speedChanges, [](const auto &s)
+		{
+			return !s.second.isLayerStart;
+		});
+
+		speed_changes_from_start = std::ranges::count_if(score.speedChanges, [cursorTick](const auto &s)
+		{
+			return !s.second.isLayerStart && s.second.tick <= cursorTick;
+		});
+
+		speed_changes_in_segment = std::ranges::count_if(score.speedChanges, [lowerWaypointTick, upperWaypointTick](const auto &s)
+		{
+			return !s.second.isLayerStart && s.second.tick >= lowerWaypointTick && s.second.tick < upperWaypointTick;
+		});
+
+		total = score.notes.size() + speed_changes;
 		total_from_start = std::ranges::count_if(score.notes, [cursorTick](const auto &n)
 		{
 			return n.second.tick <= cursorTick;
-		});
+		}) + speed_changes_from_start;
 		total_in_segment = std::ranges::count_if(score.notes, [lowerWaypointTick, upperWaypointTick](const auto &n)
 		{
 			return n.second.tick >= lowerWaypointTick &&
 				n.second.tick < upperWaypointTick;
-		});
+		}) + speed_changes_in_segment;
 
-		combo = total - hidden_notes;
-		combo_from_start = total_from_start - hidden_notes_from_start;
-		combo_in_segment = total_in_segment - hidden_notes_in_segment;
+		combo = (total - speed_changes) - hidden_notes;
+		combo_from_start = (total_from_start - speed_changes_from_start) - hidden_notes_from_start;
+		combo_in_segment = (total_in_segment - speed_changes_in_segment) - hidden_notes_in_segment;
 
 		// Time of the highest-placed note on the chart (in seconds)
 		const auto maxSeconds = accumulateDuration(highestNote->second.tick, TICKS_PER_BEAT, score.tempoChanges);

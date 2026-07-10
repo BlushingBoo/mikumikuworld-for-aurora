@@ -1,5 +1,6 @@
 #include <fstream>
 #include <string>
+#include <cmath>
 
 #define CPPHTTPLIB_ZLIB_SUPPORT
 #include <cpp-httplib/httplib.h>
@@ -7,12 +8,57 @@
 #include "Score.h"
 #include "IO.h"
 #include "Constants.h"
+#include "ApplicationConfiguration.h"
 
 using namespace IO;
 using namespace std::string_literals;
 
 namespace MikuMikuWorld
 {
+	struct SerializedSpeedChange
+	{
+		int tick{};
+		float speed{1.0f};
+		bool interpolation{false};
+		bool isExplicit{false};
+		int originalID{-1};
+		float lane{0.0f};
+		float width{1.0f};
+		float originalTimescale{1.0f};
+		std::string name;
+	};
+
+	static float getSpeedLimit(const std::vector<SpeedChange>& scs, int tick, bool left)
+	{
+		if (scs.empty()) return 1.0f;
+		if (tick < scs.front().tick) return 1.0f;
+
+		auto it = std::upper_bound(scs.begin(), scs.end(), tick,
+			[](int t, const SpeedChange& sc) { return t < sc.tick; });
+		auto active = std::prev(it);
+
+		if (left)
+		{
+			if (active->tick == tick && active != scs.begin())
+			{
+				auto prev_active = std::prev(active);
+				if (prev_active->interpolation)
+				{
+					float ratio = static_cast<float>(tick - prev_active->tick) / (active->tick - prev_active->tick);
+					return std::lerp(prev_active->speed, active->speed, ratio);
+				}
+				return prev_active->speed;
+			}
+		}
+
+		if (active->interpolation && it != scs.end())
+		{
+			float ratio = static_cast<float>(tick - active->tick) / (it->tick - active->tick);
+			return std::lerp(active->speed, it->speed, ratio);
+		}
+		return active->speed;
+	}
+
 	Score::Score(const bool isDefault)
 	{
 		if (isDefault)
@@ -20,7 +66,7 @@ namespace MikuMikuWorld
 			// Set some defaults when creating a new score
 			tempoChanges.emplace_back(Tempo());
 			timeSignatures[0] = {0, 4, 4};
-			speedChanges[0] = SpeedChange{0, 0, 1.f, 0};
+			speedChanges[0] = SpeedChange{0, 0, 1.f, 0, 0, 0.0f, 1.0f, false, true};
 			layers.emplace_back(Layer{"default"});
 			nextNoteID = 1;
 			nextSpeedChangeID = 1;
@@ -65,6 +111,7 @@ namespace MikuMikuWorld
 		const nlohmann::json saveFileRoot = nlohmann::json::parse(decompressedData);
 		const nlohmann::json entities = saveFileRoot["entities"];
 		uint8_t currentLayer = 0;      // Assumption: no more than 256 layers
+		std::unordered_map<uint8_t, int> layerHeadSpeedChanges;
 		uint16_t currentNoteIndex = 0; // Assumption: no more than 65536 notes in a score
 		std::string sEntityArchetype;
 		std::string sEntityName;
@@ -155,8 +202,15 @@ namespace MikuMikuWorld
 					// Unsupported timescale group type
 					continue;
 				}
-				// The reference to the first speed change is not used in this application, so we're ignoring it completely
 				currentLayer = score.layers.size() - 1; // This is needed by the speed changes
+				if (entity.contains("data"))
+				{
+					const auto headRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "head", "");
+					if (headRef.size() > 1 && headRef[0] == 't')
+					{
+						layerHeadSpeedChanges[currentLayer] = std::stoi(headRef.substr(1));
+					}
+				}
 			}
 
 			// Deserialize speed changes
@@ -173,9 +227,10 @@ namespace MikuMikuWorld
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#TIMESCALE"),
 						currentLayer,
 						0, // sublayer_id
-						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "lane", 0.0f),
+						2 * jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "lane", 0.0f) + NUM_LANES / 2,
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", 1.0f),
-						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "interpolation", 0.0f) != 0.0f
+						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "interpolation", 0.0f) != 0.0f,
+						layerHeadSpeedChanges.contains(currentLayer) && layerHeadSpeedChanges.at(currentLayer) == tscIndex
 					};
 					// The reference to the layer name is not used in this application, so we're ignoring it completely
 					// The reference to the next speed change is not used in this application, so we're ignoring it completely
@@ -192,7 +247,7 @@ namespace MikuMikuWorld
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "original_timescale"),
 						currentLayer,
 						static_cast<uint8_t>(std::stoi(sublayer.substr(1))),
-						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "lane", 0.0f),
+						2 * jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "lane", 0.0f) + NUM_LANES / 2,
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", 1.0f),
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "interpolation", 0.0f) != 0.0f
 					};
@@ -365,11 +420,15 @@ namespace MikuMikuWorld
 							score.notes[currentNoteIndex].parentID = currentHoldNote->hold_start.ID;
 
 						}
-						score.notes[currentNoteIndex].setHoldType(score.holdNotes, HoldStepType::Hidden); // We can only have normal or hidden starts/ends
-						score.notes[currentNoteIndex].setStepType(HoldStepType::Hidden); // We can only have normal or hidden starts/ends
+						const auto hst = (sEntityArchetype == "IgnoredNote") ? HoldStepType::Hidden : HoldStepType::Normal;
+						score.notes[currentNoteIndex].setHoldType(score.holdNotes, hst); // We can only have normal or hidden starts/ends
+						score.notes[currentNoteIndex].setStepType(hst); // We can only have normal or hidden starts/ends
 						nEntityOrigin = (uint8_t)0;
 					}
-					score.notes[currentNoteIndex].setStepType(holdStepTypes[currentNoteIndex]);
+					else if (holdStepTypes.contains(currentNoteIndex))
+					{
+						score.notes[currentNoteIndex].setStepType(holdStepTypes[currentNoteIndex]);
+					}
 			} // End of note entity handling
 
 			// Complete the deserialization of the notes by using the information from the hold connectors
@@ -442,6 +501,41 @@ namespace MikuMikuWorld
 				}
 			} // End of hold connector handling
 		} // End of loop over the entities
+
+		// Ensure each layer has exactly one fixed layer-start speed change.
+		for (int layerId = 0; layerId < static_cast<int>(score.layers.size()); ++layerId)
+		{
+			auto layerStartIt = std::ranges::find_if(score.speedChanges, [layerId](const auto &speedChange)
+			{
+				return speedChange.second.layer_id == layerId &&
+					!speedChange.second.sublayer_id &&
+					speedChange.second.isLayerStart;
+			});
+			if (layerStartIt != score.speedChanges.end())
+			{
+				continue;
+			}
+
+			decltype(score.speedChanges.begin()) candidate = score.speedChanges.end();
+			for (auto it = score.speedChanges.begin(); it != score.speedChanges.end(); ++it)
+			{
+				if (it->second.layer_id != layerId || it->second.sublayer_id)
+				{
+					continue;
+				}
+				if (candidate == score.speedChanges.end() ||
+					it->second.tick < candidate->second.tick ||
+					(it->second.tick == candidate->second.tick && it->second.lane < candidate->second.lane) ||
+					(it->second.tick == candidate->second.tick && it->second.lane == candidate->second.lane && it->first < candidate->first))
+				{
+					candidate = it;
+				}
+			}
+			if (candidate != score.speedChanges.end())
+			{
+				candidate->second.isLayerStart = true;
+			}
+		}
 
 		// Update the note ID counter
 		// Since notes can be inserted and deleted at will and in no particular order, the next note ID is actually to be determined
@@ -565,8 +659,14 @@ namespace MikuMikuWorld
 				}
 			});
 
-			// Sort the layer's ungrouped speed changes ascendingly by tick
-			std::ranges::sort(ungroupedLayerSpeedChanges, {}, &SpeedChange::tick);
+			auto speedChangeCompare = [](const SpeedChange& a, const SpeedChange& b) {
+				if (a.isLayerStart != b.isLayerStart) return a.isLayerStart > b.isLayerStart;
+				if (a.tick != b.tick) return a.tick < b.tick;
+				return a.lane < b.lane;
+			};
+
+			// Sort the layer's ungrouped speed changes ascendingly by tick and then lane
+			std::ranges::sort(ungroupedLayerSpeedChanges, speedChangeCompare);
 
 			// Only serialize the notes' speed if it's set
 			if (layer.note_speed.size())
@@ -607,12 +707,11 @@ namespace MikuMikuWorld
 				entityData.push_back({{"name", "#TIMESCALE"},
 									  {"value", ungroupedSpeedChange.speed},
 									 });
-				if (ungroupedSpeedChange.lane)
-					entityData.push_back({{"name", "lane"}, {"value", ungroupedSpeedChange.lane}});
+				entityData.push_back({{"name", "lane"}, {"value", (ungroupedSpeedChange.lane - NUM_LANES / 2) / 2.0f}});
 				if (ungroupedSpeedChange.width != 1.0f)
 					entityData.push_back({{"name", "width"}, {"value", ungroupedSpeedChange.width}});
 				if (ungroupedSpeedChange.interpolation)
-					entityData.push_back({{"name", "interpolation"}, {"value", 1.0f}});
+					entityData.push_back({{"name", "ease"}, {"value", 1.0f}});
 				if (&ungroupedSpeedChange != &ungroupedLayerSpeedChanges.back())
 				{
 					// Set the reference of an intermediate speed change to the next speed change
@@ -651,17 +750,222 @@ namespace MikuMikuWorld
 					}
 				});
 
-				// Sort the sublayer's speed changes ascendingly by tick
-				std::ranges::sort(sublayerSpeedChanges, {}, &SpeedChange::tick);
+				// Sort the sublayer's speed changes ascendingly by tick and then lane
+				std::ranges::sort(sublayerSpeedChanges, speedChangeCompare);
 
-				// These are the speed changes that we are going to serialize for the sublayers
-				// Sorted ascendingly by tick
-				std::vector<decltype(score.speedChanges)::mapped_type> consideredSpeedChanges;
-				std::ranges::merge(ungroupedLayerSpeedChanges, sublayerSpeedChanges, std::back_inserter(consideredSpeedChanges), {}, &SpeedChange::tick, &SpeedChange::tick);
+				// Build parentScs (parent layer speed changes) and sublayerScs (sublayer speed changes)
+				std::vector<SpeedChange> parentScs = ungroupedLayerSpeedChanges;
+				std::vector<SpeedChange> sublayerScs = sublayerSpeedChanges;
 
-				// Serialize the sublayer
+				// Ensure parentScs has an entry at tick 0
+				if (parentScs.empty() || parentScs.front().tick > 0)
+				{
+					SpeedChange pc0{};
+					pc0.ID = -1;
+					pc0.tick = 0;
+					pc0.speed = 1.0f;
+					pc0.sublayer_id = 0;
+					pc0.layer_id = layerID;
+					pc0.interpolation = false;
+					parentScs.insert(parentScs.begin(), pc0);
+				}
+
+				// Ensure sublayerScs has an entry at tick 0
+				if (sublayerScs.empty() || sublayerScs.front().tick > 0)
+				{
+					SpeedChange sc0{};
+					sc0.ID = -1;
+					sc0.tick = 0;
+					sc0.speed = 1.0f;
+					sc0.sublayer_id = sublayerID;
+					sc0.layer_id = layerID;
+					sc0.interpolation = false;
+					sublayerScs.insert(sublayerScs.begin(), sc0);
+				}
+
+				// Collect all unique breakpoints
+				std::vector<int> breakpoints;
+				for (const auto& sc : parentScs)
+					breakpoints.push_back(sc.tick);
+				for (const auto& sc : sublayerScs)
+					breakpoints.push_back(sc.tick);
+
+				std::ranges::sort(breakpoints);
+				auto [last, end] = std::ranges::unique(breakpoints);
+				breakpoints.erase(last, end);
+
+				// Generate final timescale changes
+				std::vector<SerializedSpeedChange> emitted;
+				const int APPROXIMATION_STEP = std::max(1, config.doubleInterpolationDensity);
+
+				// 1. Process intervals for subdivision (Case D)
+				for (size_t j = 0; j + 1 < breakpoints.size(); ++j)
+				{
+					int tStart = breakpoints[j];
+					int tEnd = breakpoints[j + 1];
+
+					// Find active speed change in parent
+					auto pIt = std::upper_bound(parentScs.begin(), parentScs.end(), tStart,
+						[](int tick, const SpeedChange& sc) { return tick < sc.tick; });
+					auto activeP = std::prev(pIt);
+					bool parentInterpolates = activeP->interpolation && (pIt != parentScs.end());
+
+					// Find active speed change in sublayer
+					auto sIt = std::upper_bound(sublayerScs.begin(), sublayerScs.end(), tStart,
+						[](int tick, const SpeedChange& sc) { return tick < sc.tick; });
+					auto activeS = std::prev(sIt);
+					bool sublayerInterpolates = activeS->interpolation && (sIt != sublayerScs.end());
+
+					if (parentInterpolates && sublayerInterpolates)
+					{
+						// Case D: linear * linear (quadratic) -> subdivide intermediate points
+						// tStart is handled by breakpoint processing, tEnd is handled by the next breakpoint
+						// We emit intermediate points strictly inside (tStart, tEnd)
+						for (int t = tStart + APPROXIMATION_STEP; t < tEnd; t += APPROXIMATION_STEP)
+						{
+							float pSpeed = getSpeedLimit(parentScs, t, false);
+							float sSpeed = getSpeedLimit(sublayerScs, t, false);
+							SerializedSpeedChange ssc{};
+							ssc.tick = t;
+							ssc.speed = pSpeed * sSpeed;
+							ssc.interpolation = true;
+							ssc.lane = 0.0f;
+							ssc.isExplicit = false;
+							emitted.push_back(ssc);
+						}
+					}
+				}
+
+				// 2. Process breakpoints (including discontinuity, explicit, and implicit logic)
+				for (int b : breakpoints)
+				{
+					float parentLeft = getSpeedLimit(parentScs, b, true);
+					float parentRight = getSpeedLimit(parentScs, b, false);
+					float sublayerLeft = getSpeedLimit(sublayerScs, b, true);
+					float sublayerRight = getSpeedLimit(sublayerScs, b, false);
+
+					float leftProduct = parentLeft * sublayerLeft;
+					float rightProduct = parentRight * sublayerRight;
+
+					// Find active next segment properties starting at b
+					auto pIt = std::upper_bound(parentScs.begin(), parentScs.end(), b,
+						[](int tick, const SpeedChange& sc) { return tick < sc.tick; });
+					auto activeP = std::prev(pIt);
+					bool parentInterpolates = activeP->interpolation && (pIt != parentScs.end());
+
+					auto sIt = std::upper_bound(sublayerScs.begin(), sublayerScs.end(), b,
+						[](int tick, const SpeedChange& sc) { return tick < sc.tick; });
+					auto activeS = std::prev(sIt);
+					bool sublayerInterpolates = activeS->interpolation && (sIt != sublayerScs.end());
+
+					bool nextSegmentInterpolates = parentInterpolates || sublayerInterpolates;
+
+					// Check if there is an explicit sublayer speed change at tick b
+					auto sublayerScIt = std::ranges::find_if(sublayerSpeedChanges, [b](const SpeedChange& sc) {
+						return sc.tick == b;
+					});
+					bool hasExplicit = (sublayerScIt != sublayerSpeedChanges.end());
+
+					// A discontinuity (instant jump) exists if the left limit product differs from the right limit product
+					bool isDiscontinuous = (leftProduct != rightProduct);
+
+					// Calculate if the previous segment interpolated
+					bool prevSegmentInterpolates = false;
+					if (b > breakpoints.front())
+					{
+						auto bIt = std::ranges::find(breakpoints, b);
+						int tStart = *std::prev(bIt);
+
+						auto activeP_prev = std::prev(std::upper_bound(parentScs.begin(), parentScs.end(), tStart,
+							[](int tick, const SpeedChange& sc) { return tick < sc.tick; }));
+						auto pIt_prev = std::upper_bound(parentScs.begin(), parentScs.end(), tStart,
+							[](int tick, const SpeedChange& sc) { return tick < sc.tick; });
+						bool parentInterpolates_prev = activeP_prev->interpolation && (pIt_prev != parentScs.end());
+
+						auto activeS_prev = std::prev(std::upper_bound(sublayerScs.begin(), sublayerScs.end(), tStart,
+							[](int tick, const SpeedChange& sc) { return tick < sc.tick; }));
+						auto sIt_prev = std::upper_bound(sublayerScs.begin(), sublayerScs.end(), tStart,
+							[](int tick, const SpeedChange& sc) { return tick < sc.tick; });
+						bool sublayerInterpolates_prev = activeS_prev->interpolation && (sIt_prev != sublayerScs.end());
+
+						prevSegmentInterpolates = parentInterpolates_prev || sublayerInterpolates_prev;
+					}
+
+					// Emit implicit_pre (target of previous segment) if discontinuous and previous segment interpolated
+					if (isDiscontinuous && prevSegmentInterpolates)
+					{
+						SerializedSpeedChange sscPre{};
+						sscPre.tick = b;
+						sscPre.speed = leftProduct;
+						sscPre.interpolation = false;
+						sscPre.lane = -1000.0f; // Sorts before explicit
+						sscPre.isExplicit = false;
+						emitted.push_back(sscPre);
+					}
+
+					// Emit explicit or implicit right limit at b
+					if (hasExplicit)
+					{
+						SerializedSpeedChange sscExpl{};
+						sscExpl.tick = b;
+						sscExpl.speed = rightProduct;
+						sscExpl.interpolation = sublayerScIt->interpolation;
+						sscExpl.lane = sublayerScIt->lane;
+						sscExpl.isExplicit = true;
+						sscExpl.originalID = sublayerScIt->ID;
+						sscExpl.width = sublayerScIt->width;
+						sscExpl.originalTimescale = sublayerScIt->speed;
+						emitted.push_back(sscExpl);
+
+						// If the explicit change does not interpolate but the next segment does,
+						// emit implicit_post to continue linear interpolation in the exported JSON
+						if (!sublayerScIt->interpolation && nextSegmentInterpolates)
+						{
+							SerializedSpeedChange sscPost{};
+							sscPost.tick = b;
+							sscPost.speed = rightProduct;
+							sscPost.interpolation = true;
+							sscPost.lane = 1000.0f; // Sorts after explicit
+							sscPost.isExplicit = false;
+							emitted.push_back(sscPost);
+						}
+					}
+					else
+					{
+						SerializedSpeedChange sscImpl{};
+						sscImpl.tick = b;
+						sscImpl.speed = rightProduct;
+						// If this is the last breakpoint, it terminates the sequence and does not interpolate
+						sscImpl.interpolation = (b == breakpoints.back()) ? false : nextSegmentInterpolates;
+						sscImpl.lane = 0.0f;
+						sscImpl.isExplicit = false;
+						emitted.push_back(sscImpl);
+					}
+				}
+
+				// Sort all emitted changes by tick, then by lane
+				auto emittedCompare = [](const SerializedSpeedChange& a, const SerializedSpeedChange& b) {
+					if (a.tick != b.tick) return a.tick < b.tick;
+					return a.lane < b.lane;
+				};
+				std::ranges::sort(emitted, emittedCompare);
+
+				// Assign unique entity names
+				for (size_t i = 0; i < emitted.size(); ++i)
+				{
+					if (emitted[i].isExplicit)
+					{
+						emitted[i].name = "s" + std::to_string(sublayerID) + "e" + std::to_string(emitted[i].originalID);
+					}
+					else
+					{
+						emitted[i].name = "s" + std::to_string(sublayerID) + "i" + std::to_string(i);
+					}
+				}
+
+				// Serialize the sublayer group head
 				entityData.push_back({{"name", "head"},
-									  {"ref", "s" + std::to_string(sublayerID) + "i" + std::to_string(consideredSpeedChanges[0].ID)},
+									  {"ref", emitted[0].name},
 									 });
 
 				// Only serialize the notes' speed if it's set on the parent layer
@@ -679,70 +983,49 @@ namespace MikuMikuWorld
 									});
 				entityData.clear();
 
-				SpeedChange currentLayerSpeedChange{};
-				SpeedChange currentSublayerSpeedChange{};
-				std::string speedChangeNamePrefix;
-				for (const auto &speedChange : std::as_const(consideredSpeedChanges))
+				// Serialize each emitted timescale change
+				for (size_t i = 0; i < emitted.size(); ++i)
 				{
-					// Ungrouped speed changes on the same tick with a grouped speed change don't get serialized,
-					// but they influence the speed of the respective grouped speed change which is the next
-					// speed change normally, due to them being sorted by tick
-					if (!speedChange.sublayer_id &&
-						std::ranges::any_of(sublayerSpeedChanges, [&speedChange](const auto &sublayerSpeedChange)
-					{
-						return sublayerSpeedChange.tick == speedChange.tick;
-					}))
-					{
-						currentLayerSpeedChange = speedChange;
-						continue;
-					}
-
+					const auto& ssc = emitted[i];
 					entityData.push_back({{"name", "group"},
 										  {"ref", "s" + std::to_string(sublayerID)},
 										 });
 					entityData.push_back({{"name", "#BEAT"},
-										  {"value", speedChange.tick / static_cast<float>(TICKS_PER_BEAT)},
+										  {"value", ssc.tick / static_cast<float>(TICKS_PER_BEAT)},
 										 });
-					if (speedChange.sublayer_id)
+					entityData.push_back({{"name", "#TIMESCALE"},
+										  {"value", ssc.speed},
+										 });
+
+					if (ssc.isExplicit)
 					{
-						entityData.push_back({{"name", "#TIMESCALE"},
-											  {"value", currentLayerSpeedChange.speed ? currentLayerSpeedChange.speed * speedChange.speed : speedChange.speed},
-											 });
 						entityData.push_back({{"name", "original_timescale"},
-											  {"value", speedChange.speed},
+											  {"value", ssc.originalTimescale},
 											 });
-						speedChangeNamePrefix = "e";
-						currentSublayerSpeedChange = speedChange;
-					}
-					else
-					{
-						entityData.push_back({{"name", "#TIMESCALE"},
-											  {"value", currentSublayerSpeedChange.speed ? currentSublayerSpeedChange.speed * speedChange.speed : speedChange.speed},
-											 });
-						speedChangeNamePrefix = "i";
-						currentLayerSpeedChange = speedChange;
+						if (ssc.lane)
+							entityData.push_back({{"name", "lane"}, {"value", (ssc.lane - NUM_LANES / 2) / 2.0f}});
+						if (ssc.width != 1.0f)
+							entityData.push_back({{"name", "width"}, {"value", ssc.width}});
 					}
 
-					if (speedChange.sublayer_id && speedChange.lane)
-						entityData.push_back({{"name", "lane"}, {"value", speedChange.lane}});
-					if (speedChange.sublayer_id && speedChange.width != 1.0f)
-						entityData.push_back({{"name", "width"}, {"value", speedChange.width}});
-					if (speedChange.sublayer_id && speedChange.interpolation)
-						entityData.push_back({{"name", "interpolation"}, {"value", 1.0f}});
-					if (&speedChange != &consideredSpeedChanges.back())
+					if (ssc.interpolation)
 					{
-						// Set the reference of an intermediate speed change to the next speed change
-						const auto nextSpeedChange = std::next(&speedChange);
+						entityData.push_back({{"name", "ease"}, {"value", 1.0f}});
+					}
+
+					if (i + 1 < emitted.size())
+					{
 						entityData.push_back({{"name", "next"},
-											  {"ref", "s" + std::to_string(sublayerID) + (nextSpeedChange->sublayer_id ? "e" : "i") + std::to_string(nextSpeedChange->ID)},
+											  {"ref", emitted[i + 1].name},
 											 });
 					}
-					entities.push_back({{"name", "s" + std::to_string(sublayerID) + speedChangeNamePrefix + std::to_string(speedChange.ID)},
+
+					entities.push_back({{"name", ssc.name},
 										{"archetype", "TimeScaleChange"},
 										{"data", entityData}
 									   });
 					entityData.clear();
-				} // End of loop over the sublayer's speed changes
+				}
 			} // End of loop over the sublayers
 		} // End of loop over the layers
 
@@ -797,17 +1080,11 @@ namespace MikuMikuWorld
 				entityData.push_back({{"name", "sfx"},
 									  {"value", toSfxInt(note.customSoundEffect)},
 									 });
-				if (note.getType() == NoteType::HoldStart)
+				if (note.getType() == NoteType::HoldStart ||
+				    (note.parentID != -1 && score.notes.find(note.parentID) != score.notes.end()))
 				{
 					entityData.push_back({{"name", "holdSfx"},
 										  {"value", toSfxInt(note.connectorSfx)},
-										 });
-				}
-				else if (note.parentID != -1 && score.notes.find(note.parentID) != score.notes.end())
-				{
-					const auto& startNote = score.notes.at(note.parentID);
-					entityData.push_back({{"name", "holdSfx"},
-										  {"value", toSfxInt(startNote.connectorSfx)},
 										 });
 				}
 			}

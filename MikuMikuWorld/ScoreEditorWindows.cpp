@@ -170,6 +170,14 @@ namespace MikuMikuWorld
 				ImGui::Text("%d", context.scoreStats.ticks_in_segment);
 				ImGui::TableNextColumn();
 				ImGui::Text("%d", context.scoreStats.ticks_from_start);
+				ImGui::TableNextColumn();
+				ImGui::Text(getString("speed_change"));
+				ImGui::TableNextColumn();
+				ImGui::Text("%d", context.scoreStats.speed_changes);
+				ImGui::TableNextColumn();
+				ImGui::Text("%d", context.scoreStats.speed_changes_in_segment);
+				ImGui::TableNextColumn();
+				ImGui::Text("%d", context.scoreStats.speed_changes_from_start);
 
 				ImGui::TableNextColumn();
 				ImGui::Text(getString("total"));
@@ -2162,12 +2170,16 @@ namespace MikuMikuWorld
 				context.score.layers.push_back(Layer{layerName, layerNoteSpeed});
 
 				const auto id = nextSpeedChangeID++;
-				context.score.speedChanges[id] =
-				{
+				context.score.speedChanges[id] = SpeedChange{
 					id,
 					0,
-					1,
-					static_cast<int>(context.score.layers.size()) - 1
+					1.0f,
+					static_cast<int>(context.score.layers.size()) - 1,
+					0,
+					0.0f,
+					1.0f,
+					false,
+					true
 				};
 				layerName.clear();
 				layerNoteSpeed.clear();
@@ -2314,5 +2326,73 @@ namespace MikuMikuWorld
 		}
 
 		ImGui::End();
+	}
+
+	void OptionsWindow::update(ScoreContext &context, EditArgs &edit)
+	{
+		constexpr const char* const sfxOptions[]{"Default", "Alternative 2", "Alternative 3", "Alternative 4", "Mute"};
+		constexpr const char* const allSfxOptions[]{"Default", "Alternative 2", "Alternative 3", "Alternative 4", "Mute", "Mixed"};
+
+		int allSfx = -1;
+		if (config.defaultTapSfx == config.defaultFlickSfx &&
+			config.defaultTapSfx == config.defaultHoldStartSfx &&
+			config.defaultTapSfx == config.defaultTickSfx &&
+			config.defaultTapSfx == config.defaultConnectorSfx)
+		{
+			allSfx = config.defaultTapSfx;
+		}
+
+		UI::beginPropertyColumns("all_options");
+		int tempAllSfx = allSfx == -1 ? 5 : allSfx;
+		if (UI::addSelectProperty("All SFX", tempAllSfx, allSfxOptions, allSfx == -1 ? 6 : 5))
+		{
+			config.defaultTapSfx = tempAllSfx;
+			config.defaultFlickSfx = tempAllSfx;
+			config.defaultHoldStartSfx = tempAllSfx;
+			config.defaultTickSfx = tempAllSfx;
+			config.defaultConnectorSfx = tempAllSfx;
+		}
+		UI::endPropertyColumns();
+
+		ImGui::Separator();
+
+		UI::beginPropertyColumns("note_options");
+
+		// Display Tap SFX
+		int tapSfx = config.defaultTapSfx;
+		if (UI::addSelectProperty("Tap SFX", tapSfx, sfxOptions, arrayLength(sfxOptions)))
+		{
+			config.defaultTapSfx = tapSfx;
+		}
+
+		// Display Flick SFX
+		int flickSfx = config.defaultFlickSfx;
+		if (UI::addSelectProperty("Flick SFX", flickSfx, sfxOptions, arrayLength(sfxOptions)))
+		{
+			config.defaultFlickSfx = flickSfx;
+		}
+
+		// Display Hold Start SFX
+		int holdStartSfx = config.defaultHoldStartSfx;
+		if (UI::addSelectProperty("Hold Start SFX", holdStartSfx, sfxOptions, arrayLength(sfxOptions)))
+		{
+			config.defaultHoldStartSfx = holdStartSfx;
+		}
+
+		// Display Tick SFX
+		int tickSfx = config.defaultTickSfx;
+		if (UI::addSelectProperty("Tick SFX", tickSfx, sfxOptions, arrayLength(sfxOptions)))
+		{
+			config.defaultTickSfx = tickSfx;
+		}
+
+		// Display Connector SFX
+		int connectorSfx = config.defaultConnectorSfx;
+		if (UI::addSelectProperty("Connector SFX", connectorSfx, sfxOptions, arrayLength(sfxOptions)))
+		{
+			config.defaultConnectorSfx = connectorSfx;
+		}
+
+		UI::endPropertyColumns();
 	}
 }

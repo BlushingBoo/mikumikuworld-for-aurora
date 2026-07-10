@@ -171,6 +171,10 @@ namespace MikuMikuWorld
 			{
 				continue;
 			}
+			if (sc.sublayer_id != 0)
+			{
+				continue;
+			}
 			currentLayerSpeedChanges.push_back(std::pair(i, sc));
 		}
 		std::ranges::sort(currentLayerSpeedChanges,
@@ -212,5 +216,66 @@ namespace MikuMikuWorld
 			tick += subDivision;
 
 		return std::max(tick, 0);
+	}
+
+	float getSpeedAt(const int tick,
+					 const std::unordered_map<int, SpeedChange> &speedChanges,
+					 const int selectedLayer)
+	{
+		std::vector<SpeedChange> currentLayerSpeedChanges;
+		for (auto &[i, sc] : speedChanges)
+		{
+			if (selectedLayer != -1 && sc.layer_id != selectedLayer)
+			{
+				continue;
+			}
+			if (sc.sublayer_id != 0)
+			{
+				continue;
+			}
+			currentLayerSpeedChanges.push_back(sc);
+		}
+
+		if (currentLayerSpeedChanges.empty())
+		{
+			return 1.0f;
+		}
+
+		std::ranges::sort(currentLayerSpeedChanges,
+						  [](const auto &a, const auto &b)
+		{
+			return a.tick < b.tick;
+		});
+
+		const SpeedChange *curr = nullptr;
+		const SpeedChange *next = nullptr;
+		for (size_t i = 0; i < currentLayerSpeedChanges.size(); ++i)
+		{
+			if (currentLayerSpeedChanges[i].tick <= tick)
+			{
+				curr = &currentLayerSpeedChanges[i];
+				if (i + 1 < currentLayerSpeedChanges.size())
+				{
+					next = &currentLayerSpeedChanges[i + 1];
+				}
+				else
+				{
+					next = nullptr;
+				}
+			}
+		}
+
+		if (!curr)
+		{
+			return currentLayerSpeedChanges[0].speed;
+		}
+
+		if (curr->interpolation && next)
+		{
+			float ratio = (float)(tick - curr->tick) / (float)(next->tick - curr->tick);
+			return std::lerp(curr->speed, next->speed, ratio);
+		}
+
+		return curr->speed;
 	}
 }

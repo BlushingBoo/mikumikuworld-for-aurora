@@ -160,11 +160,23 @@ namespace jsonIO
 		for (const int id : speedChangeSelection)
 		{
 			const mmw::SpeedChange &sc = score.speedChanges.at(id);
-			data["tick"] = sc.tick - baseTick;
-			data["speed"] = sc.speed;
-			data["sublayer_id"] = sc.sublayer_id;
+			json scData;
+			scData["tick"] = sc.tick - baseTick;
+			scData["speed"] = sc.speed;
+			scData["sublayer_id"] = sc.sublayer_id;
+			scData["lane"] = sc.lane;
+			scData["width"] = sc.width;
+			scData["interpolation"] = sc.interpolation;
+			if (sc.marker > 0)
+			{
+				scData["marker"] = sc.marker;
+			}
+			if (!sc.comment.empty())
+			{
+				scData["comment"] = sc.comment;
+			}
 
-			speedChanges.push_back(data);
+			speedChanges.push_back(scData);
 		}
 
 		for (const int id : selectedHolds)

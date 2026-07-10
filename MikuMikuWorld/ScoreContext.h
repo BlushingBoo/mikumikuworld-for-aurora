@@ -20,6 +20,7 @@ namespace MikuMikuWorld
 		int timeSignatureNumerator{4};
 		int timeSignatureDenominator{4};
 		float speedChangeValue{1.f};
+		bool speedChangeInterpolation{false};
 	};
 
 	class EditorScoreData

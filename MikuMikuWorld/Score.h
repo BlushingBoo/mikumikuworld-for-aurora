@@ -67,14 +67,17 @@ namespace MikuMikuWorld
 	{
 		static constexpr auto GROUP_MARKER{ICON_FA_LOCK};
 
-		int ID;
-		int tick;
-		float speed;
+		int ID{-1};
+		int tick{0};
+		float speed{1.0f};
 		int layer_id = 0;
 		uint8_t sublayer_id{0};
 		float lane{0.0f};
 		float width{1.0f};
 		bool interpolation{false};
+		bool isLayerStart{false};
+		int marker{0};
+		std::string comment;
 	};
 
 	struct ScoreMetadata

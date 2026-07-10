@@ -138,4 +138,10 @@ namespace MikuMikuWorld
 		public:
 		void update(ScoreContext &context, ScoreEditorTimeline &timeline);
 	};
+
+	class OptionsWindow
+	{
+		public:
+		void update(ScoreContext &context, EditArgs &edit);
+	};
 }

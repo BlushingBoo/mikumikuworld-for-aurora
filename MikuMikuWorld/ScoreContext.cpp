@@ -80,7 +80,7 @@ namespace MikuMikuWorld
 
 	void ScoreContext::setLayer(int layer)
 	{
-		if (selectedNotes.empty())
+		if (selectedNotes.empty() && selectedSpeedChanges.empty())
 		{
 			return;
 		}
@@ -96,6 +96,22 @@ namespace MikuMikuWorld
 				continue;
 			}
 			note.layer_id = layer;
+			edit = true;
+		}
+
+		for (int id : selectedSpeedChanges)
+		{
+			SpeedChange &sc = score.speedChanges.at(id);
+			if (sc.isLayerStart)
+			{
+				continue;
+			}
+
+			if (sc.layer_id == layer)
+			{
+				continue;
+			}
+			sc.layer_id = layer;
 			edit = true;
 		}
 
@@ -208,9 +224,9 @@ namespace MikuMikuWorld
 
 		for (const auto &id : highSpeedChangeList)
 		{
-			if (!score.speedChanges[id].tick)
+			if (score.speedChanges[id].isLayerStart)
 			{
-				// Do not allow cutting the default high-speed change
+				// Do not allow deleting the base beat-0 speed change of a layer
 				continue;
 			}
 
@@ -233,11 +249,17 @@ namespace MikuMikuWorld
 			return;
 		}
 
-		const auto [leftMostNoteID, rightMostNoteID] = std::ranges::minmax_element(std::begin(selectedNotes), std::end(selectedNotes), [this](const auto &noteID1, const auto &noteID2)
+		float leftmostLane = MAX_LANE;
+		float rightmostLane = MIN_LANE;
+
+		for (const auto id : selectedNotes)
 		{
-			return score.notes.at(noteID1).lane < score.notes.at(noteID2).lane;
-		});
-		const auto refLane = score.notes.at(*leftMostNoteID).lane + score.notes.at(*rightMostNoteID).lane;
+			const Note &note = score.notes.at(id);
+			leftmostLane = std::min(leftmostLane, note.lane);
+			rightmostLane = std::max(rightmostLane, note.lane);
+		}
+
+		const auto refLane = leftmostLane + rightmostLane;
 
 		Score prev = score;
 		for (const auto id : selectedNotes)
@@ -247,7 +269,7 @@ namespace MikuMikuWorld
 			note.flip();
 		}
 
-		pushHistory("Flip notes", prev, score);
+		pushHistory("Flip selection", prev, score);
 	}
 
 	void ScoreContext::mirrorSelection()
@@ -265,26 +287,45 @@ namespace MikuMikuWorld
 			note.flip();
 		}
 
-		pushHistory("Mirror notes", prev, score);
+		pushHistory("Mirror selection", prev, score);
 	}
 
 	void ScoreContext::clampSelection()
 	{
-		if (selectedNotes.empty())
+		float minLane = (float)MAX_LANE;
+		float maxLane = (float)MIN_LANE;
+		bool found = false;
+
+		for (const auto id : selectedNotes)
+		{
+			const auto &note = score.notes.at(id);
+			if (note.sublayer_id != 0) continue;
+			minLane = std::min(minLane, note.lane);
+			maxLane = std::max(maxLane, note.lane);
+			found = true;
+		}
+
+		for (const auto id : selectedSpeedChanges)
+		{
+			const auto &sc = score.speedChanges.at(id);
+			if (sc.sublayer_id != 0) continue;
+			minLane = std::min(minLane, sc.lane);
+			maxLane = std::max(maxLane, sc.lane);
+			found = true;
+		}
+
+		if (!found)
 		{
 			return;
 		}
 
-		const auto [leftMostNoteID, rightMostNoteID] = std::minmax_element(std::begin(selectedNotes), std::end(selectedNotes), [this](const auto &noteID1, const auto &noteID2)
-		{
-			return score.notes.at(noteID1).lane < score.notes.at(noteID2).lane;
-		});
-		const auto middleLane = (score.notes.at(*leftMostNoteID).lane + score.notes.at(*rightMostNoteID).lane) / 2;
+		const auto middleLane = (minLane + maxLane) / 2.0f;
 
 		Score prev = score;
 		for (const auto id : selectedNotes)
 		{
 			Note &note = score.notes.at(id);
+			if (note.sublayer_id != 0) continue;
 			if (note.lane < middleLane)
 			{
 				note.lane = std::clamp(note.lane + NOTE_TANDEM_MOVE_STEP, (float)MIN_LANE, (float)MAX_LANE);
@@ -295,26 +336,59 @@ namespace MikuMikuWorld
 			}
 		}
 
-		pushHistory("Clamp notes", prev, score);
+		for (const auto id : selectedSpeedChanges)
+		{
+			SpeedChange &sc = score.speedChanges.at(id);
+			if (sc.sublayer_id != 0) continue;
+			if (sc.lane < middleLane)
+			{
+				sc.lane = std::clamp(sc.lane + NOTE_TANDEM_MOVE_STEP, (float)MIN_LANE, (float)MAX_LANE);
+			}
+			else if (sc.lane > middleLane)
+			{
+				sc.lane = std::clamp(sc.lane - NOTE_TANDEM_MOVE_STEP, (float)MIN_LANE, (float)MAX_LANE);
+			}
+		}
+
+		pushHistory("Clamp selection", prev, score);
 	}
 
 	void ScoreContext::spreadSelection()
 	{
-		if (selectedNotes.empty())
+		float minLane = (float)MAX_LANE;
+		float maxLane = (float)MIN_LANE;
+		bool found = false;
+
+		for (const auto id : selectedNotes)
+		{
+			const auto &note = score.notes.at(id);
+			if (note.sublayer_id != 0) continue;
+			minLane = std::min(minLane, note.lane);
+			maxLane = std::max(maxLane, note.lane);
+			found = true;
+		}
+
+		for (const auto id : selectedSpeedChanges)
+		{
+			const auto &sc = score.speedChanges.at(id);
+			if (sc.sublayer_id != 0) continue;
+			minLane = std::min(minLane, sc.lane);
+			maxLane = std::max(maxLane, sc.lane);
+			found = true;
+		}
+
+		if (!found)
 		{
 			return;
 		}
 
-		const auto [leftMostNoteID, rightMostNoteID] = std::minmax_element(std::begin(selectedNotes), std::end(selectedNotes), [this](const auto &noteID1, const auto &noteID2)
-		{
-			return score.notes.at(noteID1).lane < score.notes.at(noteID2).lane;
-		});
-		const auto middleLane = (score.notes.at(*leftMostNoteID).lane + score.notes.at(*rightMostNoteID).lane) / 2;
+		const auto middleLane = (minLane + maxLane) / 2.0f;
 
 		Score prev = score;
 		for (const auto id : selectedNotes)
 		{
 			Note &note = score.notes.at(id);
+			if (note.sublayer_id != 0) continue;
 			if (note.lane < middleLane)
 			{
 				note.lane = std::clamp(note.lane - NOTE_TANDEM_MOVE_STEP, (float)MIN_LANE, (float)MAX_LANE);
@@ -325,38 +399,88 @@ namespace MikuMikuWorld
 			}
 		}
 
-		pushHistory("Spread notes", prev, score);
+		for (const auto id : selectedSpeedChanges)
+		{
+			SpeedChange &sc = score.speedChanges.at(id);
+			if (sc.sublayer_id != 0) continue;
+			if (sc.lane < middleLane)
+			{
+				sc.lane = std::clamp(sc.lane - NOTE_TANDEM_MOVE_STEP, (float)MIN_LANE, (float)MAX_LANE);
+			}
+			else if (sc.lane > middleLane)
+			{
+				sc.lane = std::clamp(sc.lane + NOTE_TANDEM_MOVE_STEP, (float)MIN_LANE, (float)MAX_LANE);
+			}
+		}
+
+		pushHistory("Spread selection", prev, score);
 	}
 
 	void ScoreContext::alignSelection()
 	{
-		const auto [lowestSelectedNoteID, highestSelectedNoteID] = std::ranges::minmax(selectedNotes, {}, [this](const auto i)
+		struct TargetEntity
 		{
-			return score.notes.at(i).tick;
+			enum class Type { Note, SpeedChange } type;
+			int id;
+			int tick;
+			float lane;
+		};
+
+		std::vector<TargetEntity> targets;
+		for (int id : selectedNotes)
+		{
+			const auto &n = score.notes.at(id);
+			if (n.sublayer_id != 0) continue;
+			targets.push_back({ TargetEntity::Type::Note, id, n.tick, n.lane });
+		}
+		for (int id : selectedSpeedChanges)
+		{
+			const auto &sc = score.speedChanges.at(id);
+			if (sc.sublayer_id != 0) continue;
+			targets.push_back({ TargetEntity::Type::SpeedChange, id, sc.tick, sc.lane });
+		}
+
+		if (targets.size() < 3)
+		{
+			return;
+		}
+
+		const auto [minIt, maxIt] = std::minmax_element(targets.begin(), targets.end(), [](const auto &a, const auto &b) {
+			return a.tick < b.tick;
 		});
 
-		const auto lowestSelectedNoteLane = score.notes.at(lowestSelectedNoteID).lane;
-		const auto highestSelectedNoteLane = score.notes.at(highestSelectedNoteID).lane;
-		const auto lowestSelectedNoteTick = score.notes.at(lowestSelectedNoteID).tick;
-		const auto highestSelectedNoteTick = score.notes.at(highestSelectedNoteID).tick;
+		float lowestLane = minIt->lane;
+		float highestLane = maxIt->lane;
+		int lowestTick = minIt->tick;
+		int highestTick = maxIt->tick;
 
-		// The denominator is always positive. The numerator's sign will be dictated by who's more to the left: the lowest note or the highest note.
-		const auto horizontalLinearInterpolationFactor = (highestSelectedNoteLane - lowestSelectedNoteLane) / (highestSelectedNoteTick - lowestSelectedNoteTick);
+		if (lowestTick == highestTick)
+		{
+			return;
+		}
+
+		float horizontalLinearInterpolationFactor = (highestLane - lowestLane) / (highestTick - lowestTick);
 
 		Score prev = score;
-		for (const auto selectedNoteID : selectedNotes)
+		for (const auto &t : targets)
 		{
-			if (selectedNoteID == lowestSelectedNoteID ||
-				selectedNoteID == highestSelectedNoteID)
+			if (t.tick == lowestTick || t.tick == highestTick)
 			{
 				continue;
 			}
 
-			const auto currentSelectedNoteTick = score.notes.at(selectedNoteID).tick;
-			score.notes[selectedNoteID].lane = std::lerp(lowestSelectedNoteLane, currentSelectedNoteTick - lowestSelectedNoteTick, horizontalLinearInterpolationFactor);
+			float newLane = std::lerp(lowestLane, (float)(t.tick - lowestTick), horizontalLinearInterpolationFactor);
+			if (t.type == TargetEntity::Type::Note)
+			{
+				score.notes[t.id].lane = newLane;
+			}
+			else
+			{
+				score.speedChanges[t.id].lane = newLane;
+			}
 		}
 
-		pushHistory("Align notes", prev, score);
+		pushHistory("Align selection", prev, score);
 	}
 
 	void ScoreContext::groupSelection()
@@ -551,8 +675,16 @@ namespace MikuMikuWorld
 	{
 		if (!selectedSpeedChanges.empty())
 		{
-			// The first speed change is fixed and non-deletable
-			selectedSpeedChanges.erase(0);
+			for (auto it = selectedSpeedChanges.begin(); it != selectedSpeedChanges.end();)
+			{
+				const auto scIt = score.speedChanges.find(*it);
+				if (scIt != score.speedChanges.end() && scIt->second.isLayerStart)
+				{
+					it = selectedSpeedChanges.erase(it);
+					continue;
+				}
+				++it;
+			}
 		}
 
 		copySelection();
@@ -573,6 +705,16 @@ namespace MikuMikuWorld
 		copyOrCutSelected = true;
 		cutSelected = false;
 
+		std::unordered_set<int> copyableSpeedChanges;
+		for (const auto id : selectedSpeedChanges)
+		{
+			const auto scIt = score.speedChanges.find(id);
+			if (scIt != score.speedChanges.end() && !scIt->second.isLayerStart)
+			{
+				copyableSpeedChanges.insert(id);
+			}
+		}
+
 		auto minTick = INT_MAX;
 		if (!selectedNotes.empty())
 		{
@@ -581,15 +723,15 @@ namespace MikuMikuWorld
 				return score.notes.at(id1).tick < score.notes.at(id2).tick;
 			})).tick;
 		}
-		if (!selectedSpeedChanges.empty())
+		if (!copyableSpeedChanges.empty())
 		{
-			minTick = std::min(minTick, score.speedChanges.at(*std::ranges::min_element(selectedSpeedChanges, [this](const int id1, const int id2)
+			minTick = std::min(minTick, score.speedChanges.at(*std::ranges::min_element(copyableSpeedChanges, [this](const int id1, const int id2)
 			{
 				return score.speedChanges.at(id1).tick < score.speedChanges.at(id2).tick;
 			})).tick);
 		}
 
-		const auto data = jsonIO::serializeSelection(score, selectedNotes, selectedSpeedChanges, minTick);
+		const auto data = jsonIO::serializeSelection(score, selectedNotes, copyableSpeedChanges, minTick);
 
 		std::string clipboard{CLIPBOARD_SIGNATURE};
 		clipboard.append(data.dump());
@@ -691,6 +833,12 @@ namespace MikuMikuWorld
 				sc.tick = entry["tick"];
 				sc.speed = entry["speed"];
 				sc.sublayer_id = entry["sublayer_id"];
+				sc.lane = jsonIO::tryGetValue<float>(entry, "lane", 0.0f);
+				sc.width = jsonIO::tryGetValue<float>(entry, "width", 1.0f);
+				sc.interpolation = jsonIO::tryGetValue<bool>(entry, "interpolation", false);
+				sc.marker = jsonIO::tryGetValue<int>(entry, "marker", 0);
+				sc.comment = jsonIO::tryGetValue<std::string>(entry, "comment", "");
+				sc.layer_id = selectedLayer;
 
 				pasteData.speedChanges[sc.ID] = sc;
 			}
@@ -723,6 +871,14 @@ namespace MikuMikuWorld
 				rightmostLane = std::max((float)rightmostLane, note.lane + note.width - 1);
 				left = std::min((float)left, note.lane + note.width);
 				right = std::max((float)right, note.lane);
+			}
+
+			for (const auto &[_, sc] : pasteData.speedChanges)
+			{
+				leftmostLane = std::min((float)leftmostLane, sc.lane);
+				rightmostLane = std::max((float)rightmostLane, sc.lane + sc.width - 1);
+				left = std::min((float)left, sc.lane + sc.width);
+				right = std::max((float)right, sc.lane);
 			}
 
 			pasteData.minLaneOffset = MIN_LANE - score.metadata.laneExtension - leftmostLane;
@@ -779,6 +935,7 @@ namespace MikuMikuWorld
 		{
 			sc.ID = nextSpeedChangeID++;
 			sc.layer_id = selectedLayer;
+			sc.lane += pasteData.offsetLane;
 			sc.tick += pasteData.offsetTicks;
 			score.speedChanges[sc.ID] = sc;
 		}
@@ -852,11 +1009,18 @@ namespace MikuMikuWorld
 		std::vector<std::pair<Type, int>> sortedSelection;
 		for (auto noteID : selectedNotes)
 		{
+			if (score.notes.at(noteID).sublayer_id != 0) continue;
 			sortedSelection.push_back({Type::Note, noteID});
 		}
 		for (auto scID : selectedSpeedChanges)
 		{
+			if (score.speedChanges.at(scID).sublayer_id != 0) continue;
 			sortedSelection.push_back({Type::SpeedChange, scID});
+		}
+
+		if (sortedSelection.size() < 2)
+		{
+			return;
 		}
 		std::sort(sortedSelection.begin(),
 				  sortedSelection.end(),
@@ -1349,26 +1513,54 @@ namespace MikuMikuWorld
 
 	bool ScoreContext::selectionCanAlign() const
 	{
-		if (selectedNotes.size() < 3)
+		struct TargetEntity
+		{
+			enum class Type { Note, SpeedChange } type;
+			int id;
+			int tick;
+			float lane;
+		};
+
+		std::vector<TargetEntity> targets;
+		for (int id : selectedNotes)
+		{
+			const auto &n = score.notes.at(id);
+			if (n.sublayer_id != 0) continue;
+			targets.push_back({ TargetEntity::Type::Note, id, n.tick, n.lane });
+		}
+		for (int id : selectedSpeedChanges)
+		{
+			const auto &sc = score.speedChanges.at(id);
+			if (sc.sublayer_id != 0) continue;
+			targets.push_back({ TargetEntity::Type::SpeedChange, id, sc.tick, sc.lane });
+		}
+
+		if (targets.size() < 3)
 		{
 			return false;
 		}
 
-		const auto [lowestSelectedNoteID, highestSelectedNoteID] = std::ranges::minmax(selectedNotes, {}, noteIDToTickProjection);
+		const auto [minIt, maxIt] = std::minmax_element(targets.begin(), targets.end(), [](const auto &a, const auto &b) {
+			return a.tick < b.tick;
+		});
 
-		const auto lowestSelectedNoteTick = score.notes.at(lowestSelectedNoteID).tick;
-		const auto highestSelectedNoteTick = score.notes.at(highestSelectedNoteID).tick;
+		int lowestTick = minIt->tick;
+		int highestTick = maxIt->tick;
 
-		const auto notesOnLowestTick = std::ranges::count(selectedNotes, lowestSelectedNoteTick, noteIDToTickProjection);
-
-		if (notesOnLowestTick > 1)
+		if (lowestTick == highestTick)
 		{
 			return false;
 		}
 
-		const auto notesOnHighestTick = std::ranges::count(selectedNotes, highestSelectedNoteTick, noteIDToTickProjection);
+		int countLowest = 0;
+		int countHighest = 0;
+		for (const auto &t : targets)
+		{
+			if (t.tick == lowestTick) countLowest++;
+			if (t.tick == highestTick) countHighest++;
+		}
 
-		if (notesOnHighestTick > 1)
+		if (countLowest > 1 || countHighest > 1)
 		{
 			return false;
 		}

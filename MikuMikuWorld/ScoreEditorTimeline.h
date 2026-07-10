@@ -1,5 +1,5 @@
 #pragma once
-
+#include <set>
 #include "ImGui/imgui_internal.h"
 
 #include "Background.h"
@@ -90,6 +90,7 @@ namespace MikuMikuWorld
 		float time{};
 		float timeLastFrame{};
 		float playStartTime{};
+		float engineStartTime{};
 		float songPos{};
 		float songPosLastFrame{};
 		float playbackSpeed{1.f};
@@ -145,6 +146,7 @@ namespace MikuMikuWorld
 		} noteTransformOrigin;
 
 		std::unordered_set<std::string> playingNoteSounds;
+		mutable std::set<std::pair<int, int>> drawnOverlapPositions;
 		static constexpr auto AUDIO_LOOK_AHEAD = .05f;
 
 		/// @brief The details of the currently edited event
@@ -180,6 +182,9 @@ namespace MikuMikuWorld
 		void drawSpeedChangeNote(const SpeedChange& speedChange, const Color& tint,
 		                         const int offsetTick = 0, const int offsetLane = 0,
 		                         const bool isOnSelectedLayer = true) const;
+
+		void drawSpeedChangeText(const SpeedChange& speedChange, const int offsetTick = 0,
+		                         const int offsetLane = 0) const;
 
 		/// @brief Draw the line/curve connecting 2 consecutive notes in a hold
 		/// @param n1 

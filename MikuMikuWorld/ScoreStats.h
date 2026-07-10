@@ -43,6 +43,12 @@ namespace MikuMikuWorld
 
 		uint16_t ticks_in_segment;
 
+		uint16_t speed_changes;
+
+		uint16_t speed_changes_from_start;
+
+		uint16_t speed_changes_in_segment;
+
 		uint16_t total;
 
 		uint16_t total_from_start;

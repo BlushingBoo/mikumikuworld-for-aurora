@@ -95,6 +95,7 @@ namespace MikuMikuWorld
 			base_health_per_minute = jsonIO::tryGetValue<float>(config["timeline"], "base_health_per_minute", 8.f);
 			health_npm_threshold = jsonIO::tryGetValue<float>(config["timeline"], "health_npm_threshold", 60.f);
 			drawNoteOverlapWarnGlow = jsonIO::tryGetValue<bool>(config["timeline"], "drawNoteOverlapWarnGlow", true);
+			doubleInterpolationDensity = jsonIO::tryGetValue<int>(config["timeline"], "double_interpolation_density", 30);
 		}
 
 		if (config.contains("theme"))
@@ -117,6 +118,11 @@ namespace MikuMikuWorld
 			masterVolume = std::clamp(jsonIO::tryGetValue<float>(config["audio"], "master_volume", 1.f), 0.f, 1.f);
 			bgmVolume = std::clamp(jsonIO::tryGetValue<float>(config["audio"], "bgm_volume", 1.f), 0.f, 1.f);
 			seVolume = std::clamp(jsonIO::tryGetValue<float>(config["audio"], "se_volume", 1.f), 0.f, 1.f);
+			defaultTapSfx = jsonIO::tryGetValue<int>(config["audio"], "default_tap_sfx", 0);
+			defaultFlickSfx = jsonIO::tryGetValue<int>(config["audio"], "default_flick_sfx", 0);
+			defaultHoldStartSfx = jsonIO::tryGetValue<int>(config["audio"], "default_hold_start_sfx", 0);
+			defaultTickSfx = jsonIO::tryGetValue<int>(config["audio"], "default_tick_sfx", 0);
+			defaultConnectorSfx = jsonIO::tryGetValue<int>(config["audio"], "default_connector_sfx", 0);
 		}
 
 		if (config.contains("input") && config["input"].contains("bindings"))
@@ -248,6 +254,7 @@ namespace MikuMikuWorld
 			{ "base_health_per_minute", base_health_per_minute },
 			{ "health_npm_threshold", health_npm_threshold },
 			{ "drawNoteOverlapWarnGlow", drawNoteOverlapWarnGlow },
+			{ "double_interpolation_density", doubleInterpolationDensity },
 		};
 
 		config["theme"] =
@@ -275,6 +282,11 @@ namespace MikuMikuWorld
 							{ "master_volume", masterVolume },
 							{ "bgm_volume", bgmVolume },
 							{ "se_volume", seVolume },
+							{ "default_tap_sfx", defaultTapSfx },
+							{ "default_flick_sfx", defaultFlickSfx },
+							{ "default_hold_start_sfx", defaultHoldStartSfx },
+							{ "default_tick_sfx", defaultTickSfx },
+							{ "default_connector_sfx", defaultConnectorSfx },
 		};
 
 		json keyBindings;
@@ -335,6 +347,7 @@ namespace MikuMikuWorld
 		hold_mid_npm_weight = 1.f;
 		base_health_per_minute = 8.f;
 		health_npm_threshold = 60.f;
+		doubleInterpolationDensity = 30;
 		scrollSpeedShift = 5.f;
 		cursorPositionThreshold = .5f;
 		drawWaveform = true;
@@ -356,6 +369,11 @@ namespace MikuMikuWorld
 		masterVolume = 1.f;
 		bgmVolume = 1.f;
 		seVolume = 1.f;
+		defaultTapSfx = 0;
+		defaultFlickSfx = 0;
+		defaultHoldStartSfx = 0;
+		defaultTickSfx = 0;
+		defaultConnectorSfx = 0;
 
 		debugEnabled = false;
 

@@ -21,13 +21,13 @@ namespace Audio
 		this->channelCount = channelCount;
 		this->frameCount = frameCount;
 		this->sampleRate = sampleRate;
-		this->samples = std::unique_ptr<int16_t[]>(samples);
+		this->samples = samples;
 		this->effectiveSampleRate = sampleRate;
 
 		ma_audio_buffer_config bufferConfig = ma_audio_buffer_config_init(this->sampleFormat, 
 																		  channelCount, 
 																		  frameCount, 
-																		  this->samples.get(), 
+																		  this->samples, 
 																		  nullptr);
 		bufferConfig.sampleRate = sampleRate;
 		ma_audio_buffer_init(&bufferConfig, &buffer);
@@ -37,7 +37,11 @@ namespace Audio
 	{
 		name.clear();
 		ma_audio_buffer_uninit(&buffer);
-		samples.reset();
+		if (samples)
+		{
+			free(samples);
+			samples = nullptr;
+		}
 
 		sampleFormat = ma_format_unknown;
 		sampleRate = 0;
@@ -48,7 +52,7 @@ namespace Audio
 
 	bool SoundBuffer::isValid() const
 	{
-		return samples.get() != nullptr && 
+		return samples != nullptr && 
 			sampleRate > 0 && 
 			frameCount > 0;
 	}
