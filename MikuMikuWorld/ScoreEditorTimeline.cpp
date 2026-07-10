@@ -2188,6 +2188,10 @@ namespace MikuMikuWorld
 			{
 				insertHoldStep(edit, id);
 			}
+			else
+			{
+				scoreContext.clearSelection();
+			}
 		}
 		break;
 
