@@ -1209,14 +1209,14 @@ namespace MikuMikuWorld
 			if (l == -2 || l == NUM_LANES + 1)
 			{
 				color = Color::abgrToInt(std::clamp((int)(config.laneOpacity * 255), 0, 255),
-				                           config.speedChangeLaneColor1.b * 255, config.speedChangeLaneColor1.g * 255,
-				                           config.speedChangeLaneColor1.r * 255);
+				                           config.speedChangeLaneColor2.b * 255, config.speedChangeLaneColor2.g * 255,
+				                           config.speedChangeLaneColor2.r * 255);
 			}
 			else if (l == -1 || l == NUM_LANES)
 			{
 				color = Color::abgrToInt(std::clamp((int)(config.laneOpacity * 255), 0, 255),
-				                           config.speedChangeLaneColor2.b * 255, config.speedChangeLaneColor2.g * 255,
-				                           config.speedChangeLaneColor2.r * 255);
+				                           config.speedChangeLaneColor1.b * 255, config.speedChangeLaneColor1.g * 255,
+				                           config.speedChangeLaneColor1.r * 255);
 			}
 			else
 			{
