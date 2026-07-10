@@ -383,6 +383,7 @@ remove,Remove
 edit_time_signature,Edit Time Signature
 measure,Measure
 speed_change,Speed Change
+speed_changes,Speed Changes
 edit_speed_change,Edit Speed Change
 speed_change_speed,Speed
 layer,Layer
@@ -392,7 +393,7 @@ lane,Lane
 width,Width
 advanced,Advanced
 note_properties_note,Note Properties
-note_properties_speed_change,Speed Change Properties
+note_properties_speed_change,Speed Changes Properties
 note_properties_hold_note,Hold Note Properties
 note_properties_not_selected,No notes or speed changes are selected
 note_properties_many_hold_notes,More than one hold note is selected

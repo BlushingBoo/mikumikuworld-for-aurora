@@ -187,6 +187,7 @@ remove, Kaldir
 edit_time_signature, Zaman Imzasini Düzenle
 measure, Ölçü
 speed_change, Speed Change
+speed_changes, Speed Changes
 edit_speed_change, Speed Change Düzenle
 speed_change_speed, Hiz
 layer, Katman
@@ -196,7 +197,7 @@ lane, Yol
 width, Genislik
 advanced, Gelismis
 note_properties_note, Nota Özellikleri
-note_properties_speed_change, Speed Change Özellikleri
+note_properties_speed_change, Speed Changes Özellikleri
 note_properties_hold_note, Basili Tutma Nota Özellikleri
 note_properties_not_selected, Speed Change'ler veya notalar seçilmedi
 note_properties_many_hold_notes, Birden fazla basili tutma notasi seçildi

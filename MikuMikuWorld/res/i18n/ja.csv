@@ -187,6 +187,7 @@ remove, 削除
 edit_time_signature, 拍子を編集
 measure, 小節
 speed_change, ハイスピード
+speed_changes, ハイスピード
 edit_speed_change, ハイスピードを編集
 speed_change_speed, ハイスピード速度
 layer, レイヤー

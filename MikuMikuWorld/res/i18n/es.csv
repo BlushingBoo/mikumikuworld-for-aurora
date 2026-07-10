@@ -187,6 +187,7 @@ remove, Remover
 edit_time_signature, Cambiar signatura de compás
 measure, Compás
 speed_change, Speed Change
+speed_changes, Speed Changes
 edit_speed_change, Editar Speed Change
 speed_change_speed, Velocidad
 layer, Capa
@@ -196,7 +197,7 @@ lane, Posición
 width, Ancho
 advanced, Avanzado
 note_properties_note, Propiedades de la nota
-note_properties_speed_change, Propiedades de Speed Change
+note_properties_speed_change, Propiedades de Speed Changes
 note_properties_hold_note, Propiedades de Hold
 note_properties_not_selected, No hay notas o speed changes seleccionadas
 note_properties_many_hold_notes,More than one hold note is selected

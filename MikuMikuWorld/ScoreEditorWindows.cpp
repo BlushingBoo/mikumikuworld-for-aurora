@@ -171,7 +171,7 @@ namespace MikuMikuWorld
 				ImGui::TableNextColumn();
 				ImGui::Text("%d", context.scoreStats.ticks_from_start);
 				ImGui::TableNextColumn();
-				ImGui::Text(getString("speed_change"));
+				ImGui::Text(getString("speed_changes"));
 				ImGui::TableNextColumn();
 				ImGui::Text("%d", context.scoreStats.speed_changes);
 				ImGui::TableNextColumn();
