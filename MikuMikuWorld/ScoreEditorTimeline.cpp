@@ -1751,7 +1751,7 @@ namespace MikuMikuWorld
 
 			// We shouldn't use isNoteVisible directly, but a simple check
 			float yPos = getNoteYPosFromTick(sc.tick);
-			if (yPos > size.y + 100.f || yPos < -100.f)
+			if (yPos < 0.f || yPos > size.y + position.y + 100.f)
 				continue;
 
 			if (sc.lane < -2.0f || sc.lane > 18.0f)
@@ -1824,15 +1824,16 @@ namespace MikuMikuWorld
 		drawList->AddImage((ImTextureID)framebuffer->getTexture(), position, position + size);
 
 		// Draw speed change texts on top of the OpenGL timeline image
-		for (const auto& [id, speedChange] : scoreContext.score.speedChanges)
+		for (const auto& [_, speedChange] : scoreContext.score.speedChanges)
 		{
 			if (speedChange.isLayerStart) continue;
+
 			const bool layerHidden = scoreContext.score.layers.at(speedChange.layer_id).hidden;
 			if (layerHidden && !scoreContext.showAllLayers) continue;
 
 			// Check if visible
 			float yPos = getNoteYPosFromTick(speedChange.tick);
-			if (yPos < -100.f || yPos > size.y + 100.f) continue;
+			if (yPos < 0.f || yPos > size.y + position.y + 100.f) continue;
 
 			drawSpeedChangeText(speedChange);
 		}
@@ -1842,7 +1843,7 @@ namespace MikuMikuWorld
 			for (const auto& [_, sc] : scoreContext.pasteData.speedChanges)
 			{
 				float yPos = getNoteYPosFromTick(sc.tick + hoverTick);
-				if (yPos < -100.f || yPos > size.y + 100.f) continue;
+				if (yPos < 0.f || yPos > size.y + position.y + 100.f) continue;
 
 				drawSpeedChangeText(sc, hoverTick, scoreContext.pasteData.offsetLane);
 			}
@@ -3654,7 +3655,7 @@ namespace MikuMikuWorld
 	{
 		Vector2 notePosition{ laneToPosition(speedChange.lane + offsetLane),
 			                  getNoteYPosFromTick(speedChange.tick + offsetTick) };
-		if (notePosition.y < -100.f || notePosition.y > size.y + 100.f)
+		if (notePosition.y < 0.f || notePosition.y > size.y + position.y + 100.f)
 			return; // Visibility check
 
 		const auto z = (isOnSelectedLayer ? (int)ZIndex::zCount : 0) + (int)ZIndex::Note;
