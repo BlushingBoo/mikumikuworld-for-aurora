@@ -1006,6 +1006,8 @@ namespace MikuMikuWorld
 
 	void ScoreEditorTimeline::update(ScoreContext& context, EditArgs& edit)
 	{
+		edit.speedChangeInterpolation = ImGui::IsAnyDown(config.input.speedChangeEnableEasing);
+
 		drawnOverlapPositions.clear();
 		prevSize = size;
 		prevPos = position;
