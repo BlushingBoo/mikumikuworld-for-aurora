@@ -85,6 +85,7 @@ namespace MikuMikuWorld
 		bool isMovingNote{false};
 		bool skipUpdateAfterSortingSteps{false};
 		bool dragging{false};
+		bool dragBoxReleased{false};
 		bool insertingHold{false};
 
 		float time{};

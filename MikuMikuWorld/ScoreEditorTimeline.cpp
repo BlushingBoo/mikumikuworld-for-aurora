@@ -599,7 +599,8 @@ namespace MikuMikuWorld
 			}
 		}
 
-		if (hoveredNoteID == -1 && scoreContext.selectedNotes.empty() &&
+		int effectiveHoveredNoteID = dragBoxReleased ? -1 : hoveredNoteID;
+		if (effectiveHoveredNoteID == -1 && scoreContext.selectedNotes.empty() &&
 		    scoreContext.selectedSpeedChanges.empty())
 		{
 			return;
@@ -645,14 +646,14 @@ namespace MikuMikuWorld
 			}
 		}
 
-		if (!insertingHold && (hoveredNoteID >= 0 || !scoreContext.selectedNotes.empty()))
+		if (!insertingHold && (effectiveHoveredNoteID >= 0 || !scoreContext.selectedNotes.empty()))
 		{
 			// If multiple notes are selected but the modifier is pressed while hovering one, apply
 			// the modifier to the hovered note
-			const auto concernedNotes = (hoveredNoteID >= 0 && scoreContext.selectedNotes.find(hoveredNoteID) != scoreContext.selectedNotes.end())
+			const auto concernedNotes = (effectiveHoveredNoteID >= 0 && scoreContext.selectedNotes.find(effectiveHoveredNoteID) != scoreContext.selectedNotes.end())
 				? scoreContext.selectedNotes
-				: (hoveredNoteID >= 0)
-					? std::initializer_list{ hoveredNoteID }
+				: (effectiveHoveredNoteID >= 0)
+					? std::initializer_list{ effectiveHoveredNoteID }
 					: scoreContext.selectedNotes;
 
 			// If the insert hold tool is selected and a modifier is pressed while above the hold
@@ -929,7 +930,7 @@ namespace MikuMikuWorld
 
 		}
 
-		int hoveredSpeedChangeID = (hoveredNoteID <= -2) ? (-hoveredNoteID - 2) : -1;
+		int hoveredSpeedChangeID = (effectiveHoveredNoteID <= -2) ? (-effectiveHoveredNoteID - 2) : -1;
 		const auto concernedSpeedChanges = (hoveredSpeedChangeID >= 0 && scoreContext.selectedSpeedChanges.find(hoveredSpeedChangeID) != scoreContext.selectedSpeedChanges.end())
 			? scoreContext.selectedSpeedChanges
 			: (hoveredSpeedChangeID >= 0)
@@ -1008,6 +1009,7 @@ namespace MikuMikuWorld
 		drawnOverlapPositions.clear();
 		prevSize = size;
 		prevPos = position;
+		dragBoxReleased = false;
 
 		// Make space for the scrollbar and the status bar
 		size = ImGui::GetContentRegionAvail() -
@@ -1188,6 +1190,7 @@ namespace MikuMikuWorld
 			}
 
 			dragging = false;
+			dragBoxReleased = true;
 		}
 
 		const float x1 = getTimelineStartX();
