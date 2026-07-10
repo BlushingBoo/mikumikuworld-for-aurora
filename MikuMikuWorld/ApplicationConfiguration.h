@@ -111,6 +111,8 @@ namespace MikuMikuWorld
 		Color laneColor;
 		Color subLaneColor;
 		Color mainLaneColor;
+		Color speedChangeLaneColor1;
+		Color speedChangeLaneColor2;
 		Color measureAndBeatColor;
 		Color dividerColor;
 		Color waveformColor;

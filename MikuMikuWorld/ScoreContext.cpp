@@ -861,28 +861,43 @@ namespace MikuMikuWorld
 		if (pasteData.pasting)
 		{
 			// find the lane in which the cursor is in the middle of pasted notes
-			float left = MAX_LANE + score.metadata.laneExtension;
-			float right = MIN_LANE - score.metadata.laneExtension;
-			float leftmostLane = MAX_LANE + score.metadata.laneExtension;
-			float rightmostLane = MIN_LANE - score.metadata.laneExtension;
+			float left = 1e9f, right = -1e9f;
+			float leftmostNoteLane = 1e9f, rightmostNoteLane = -1e9f;
+			float leftmostScLane = 1e9f, rightmostScLane = -1e9f;
+			bool hasNotes = false, hasSc = false;
+
 			for (const auto &[_, note] : pasteData.notes)
 			{
-				leftmostLane = std::min((float)leftmostLane, note.lane);
-				rightmostLane = std::max((float)rightmostLane, note.lane + note.width - 1);
+				leftmostNoteLane = std::min((float)leftmostNoteLane, note.lane);
+				rightmostNoteLane = std::max((float)rightmostNoteLane, note.lane + note.width - 1);
 				left = std::min((float)left, note.lane + note.width);
 				right = std::max((float)right, note.lane);
+				hasNotes = true;
 			}
 
 			for (const auto &[_, sc] : pasteData.speedChanges)
 			{
-				leftmostLane = std::min((float)leftmostLane, sc.lane);
-				rightmostLane = std::max((float)rightmostLane, sc.lane + sc.width - 1);
+				leftmostScLane = std::min((float)leftmostScLane, sc.lane);
+				rightmostScLane = std::max((float)rightmostScLane, sc.lane + sc.width - 1);
 				left = std::min((float)left, sc.lane + sc.width);
 				right = std::max((float)right, sc.lane);
+				hasSc = true;
 			}
 
-			pasteData.minLaneOffset = MIN_LANE - score.metadata.laneExtension - leftmostLane;
-			pasteData.maxLaneOffset = MAX_LANE + score.metadata.laneExtension - rightmostLane;
+			float minOffset = -1e9f;
+			if (hasNotes)
+				minOffset = std::max(minOffset, (float)(MIN_LANE - score.metadata.laneExtension) - leftmostNoteLane);
+			if (hasSc)
+				minOffset = std::max(minOffset, -2.0f - leftmostScLane);
+
+			float maxOffset = 1e9f;
+			if (hasNotes)
+				maxOffset = std::min(maxOffset, (float)(MAX_LANE + score.metadata.laneExtension) - rightmostNoteLane);
+			if (hasSc)
+				maxOffset = std::min(maxOffset, 18.0f - rightmostScLane);
+
+			pasteData.minLaneOffset = (minOffset == -1e9f) ? 0 : (int)std::round(minOffset);
+			pasteData.maxLaneOffset = (maxOffset == 1e9f) ? 0 : (int)std::round(maxOffset);
 			pasteData.midLane = (left + right) / 2;
 		}
 	}
@@ -1355,6 +1370,7 @@ namespace MikuMikuWorld
 			return score.speedChanges[a].tick < score.speedChanges[b].tick;
 		});
 
+		float firstLane = score.speedChanges[sortedSelection[0]].lane;
 		for (int i = 0; i < sortedSelection.size() - 1; i++)
 		{
 			const auto &first = score.speedChanges[sortedSelection[i]];
@@ -1371,12 +1387,13 @@ namespace MikuMikuWorld
 
 				// Remapping the current tick to the speed
 				const auto id = nextSpeedChangeID++;
-				score.speedChanges[id] =
-				{
+				score.speedChanges[id] = SpeedChange{
 					id,
 					tick,
 					speed,
-					selectedLayer
+					selectedLayer,
+					0,
+					firstLane
 				};
 			}
 		}

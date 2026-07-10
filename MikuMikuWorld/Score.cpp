@@ -1,6 +1,7 @@
 #include <fstream>
 #include <string>
 #include <cmath>
+#include <unordered_map>
 
 #define CPPHTTPLIB_ZLIB_SUPPORT
 #include <cpp-httplib/httplib.h>
@@ -108,6 +109,7 @@ namespace MikuMikuWorld
 
 		// Start the deserialization
 		Score score(false); // This is not a new score, this is an existing score we're loading from the save file, so no defaults please
+		std::unordered_map<std::string, std::string> uniqueLayerNames;
 		const nlohmann::json saveFileRoot = nlohmann::json::parse(decompressedData);
 		const nlohmann::json entities = saveFileRoot["entities"];
 		uint8_t currentLayer = 0;      // Assumption: no more than 256 layers
@@ -185,9 +187,17 @@ namespace MikuMikuWorld
 				{
 					// Layer
 					const auto note_speed = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "noteSpeed", std::make_optional(-1.f));
+					std::string rawName = sEntityName.substr(1);
+					std::string uniqueName = rawName;
+					int suffix = 1;
+					while (std::ranges::any_of(score.layers, [&uniqueName](const Layer& l) { return l.layer_name == uniqueName; }))
+					{
+						uniqueName = rawName + " (" + std::to_string(suffix++) + ")";
+					}
+					uniqueLayerNames[rawName] = uniqueName;
 					score.layers.emplace_back(Layer
 											  {
-												  sEntityName.substr(1),
+												  uniqueName,
 												  note_speed != -1.f ? std::format("{:.1f}", note_speed) : "",
 											  }
 											  );
@@ -220,14 +230,26 @@ namespace MikuMikuWorld
 				{
 					// Ungrouped speed change
 					const auto tscIndex = std::stoi(sEntityName.substr(1));
+					bool hasLane = false;
+					for (const auto &element : jEntityData)
+					{
+						if (element.contains("name") && element["name"] == "lane")
+						{
+							hasLane = true;
+							break;
+						}
+					}
+					float beat = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT");
+					float defaultLaneVal = (hasLane || std::abs(beat) < 1e-4) ? 0.0f : 5.0f;
+
 					score.speedChanges[tscIndex] =
 					{
 						tscIndex,
-						static_cast<int>(TICKS_PER_BEAT * jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT")),
+						static_cast<int>(TICKS_PER_BEAT * beat),
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#TIMESCALE"),
 						currentLayer,
 						0, // sublayer_id
-						2 * jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "lane", 0.0f) + NUM_LANES / 2,
+						2 * jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "lane", defaultLaneVal) + NUM_LANES / 2,
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", 1.0f),
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "interpolation", 0.0f) != 0.0f,
 						layerHeadSpeedChanges.contains(currentLayer) && layerHeadSpeedChanges.at(currentLayer) == tscIndex
@@ -240,14 +262,26 @@ namespace MikuMikuWorld
 					// Grouped speed change
 					const auto tscIndex = std::stoi(sEntityName.substr(sEntityName.find('e') + 1));
 					const auto sublayer = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "group");
+					bool hasLane = false;
+					for (const auto &element : jEntityData)
+					{
+						if (element.contains("name") && element["name"] == "lane")
+						{
+							hasLane = true;
+							break;
+						}
+					}
+					float beat = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT");
+					float defaultLaneVal = (hasLane || std::abs(beat) < 1e-4) ? 0.0f : 5.0f;
+
 					score.speedChanges[tscIndex] =
 					{
 						tscIndex,
-						static_cast<int>(TICKS_PER_BEAT * jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT")),
+						static_cast<int>(TICKS_PER_BEAT * beat),
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "original_timescale"),
 						currentLayer,
 						static_cast<uint8_t>(std::stoi(sublayer.substr(1))),
-						2 * jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "lane", 0.0f) + NUM_LANES / 2,
+						2 * jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "lane", defaultLaneVal) + NUM_LANES / 2,
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", 1.0f),
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "interpolation", 0.0f) != 0.0f
 					};
@@ -371,7 +405,10 @@ namespace MikuMikuWorld
 					const auto noteGroup = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "group");
 					const auto noteSublayerID = noteGroup[0] == 's' ? std::stoi(noteGroup.substr(1)) : 0;
 					const auto noteLayerName = noteGroup[0] == 's' ? jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "parent_layer").substr(1) : noteGroup.substr(1);
-					const auto layerIter = std::ranges::find(std::as_const(score.layers), noteLayerName, &Layer::layer_name);
+					std::string mappedLayerName = noteLayerName;
+					if (uniqueLayerNames.contains(noteLayerName))
+						mappedLayerName = uniqueLayerNames[noteLayerName];
+					const auto layerIter = std::ranges::find(std::as_const(score.layers), mappedLayerName, &Layer::layer_name);
 					score.notes[currentNoteIndex].layer_id = layerIter != score.layers.cend() ? layerIter - score.layers.cbegin() : 0;
 					score.notes[currentNoteIndex].earlyWindowShortenType = jsonIO::tryGetValueFromSonolusDataArray<ShortenToWindowType>(jEntityData, 
 																																		"shortenEarlyWindow", 

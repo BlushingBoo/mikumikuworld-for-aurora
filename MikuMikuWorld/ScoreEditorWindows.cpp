@@ -638,7 +638,18 @@ namespace MikuMikuWorld
 
 				if (UI::addFloatProperty(getString("speed_change"), speedChange.speed, "%.3f"))
 				{
-					speedChange.speed = speedChange.speed;
+					for (auto id : context.selectedSpeedChanges)
+						context.score.speedChanges.at(id).speed = speedChange.speed;
+					edited = true;
+				}
+
+				auto displayLane = (speedChange.lane - NUM_LANES / 2) / 2.f;
+				if (UI::addFloatProperty(getString("lane"), displayLane, "%.2f", -5.f, 5.f, .5f, 1.f))
+				{
+					for (const auto id : context.selectedSpeedChanges)
+					{
+						context.score.speedChanges.at(id).lane = 2 * displayLane + NUM_LANES / 2;
+					}
 					edited = true;
 				}
 
@@ -1641,6 +1652,94 @@ namespace MikuMikuWorld
 
 						ImGui::Separator();
 
+						// Speed Change Lane Color 1 selector
+						static ColorDisplay colorCoordinatesModeForScLaneColor1 = ColorDisplay::HEX;
+						ImGui::Text("Speed Change Lane Color 1 (-5 / 5)");
+						UI::beginPropertyColumns("select_sc_lane_color1");
+						UI::propertyLabel(getString("display_mode"));
+						if (ImGui::BeginCombo("##sc_lane_color1_display_mode",
+											  colorDisplayStr[(int)colorCoordinatesModeForScLaneColor1]))
+						{
+							for (uint8_t i = 0; i < 3; ++i)
+							{
+								const bool selected = (int)colorCoordinatesModeForScLaneColor1 == i;
+								if (ImGui::Selectable(colorDisplayStr[i], selected))
+									colorCoordinatesModeForScLaneColor1 = (ColorDisplay)i;
+							}
+
+							ImGui::EndCombo();
+						}
+
+						ImGui::NextColumn();
+
+						UI::propertyLabel(getString("custom_color"));
+
+						ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
+											ImVec2(ImGui::GetStyle().ItemSpacing.x + 3, 15));
+						ImGuiColorEditFlags scLaneColor1Flags = 1 << (20 + (int)colorCoordinatesModeForScLaneColor1);
+
+						float scLaneColor1[]
+						{
+							config.speedChangeLaneColor1.r,
+							config.speedChangeLaneColor1.g,
+							config.speedChangeLaneColor1.b,
+						};
+						if (ImGui::ColorEdit3("##custom_sc_lane_color1", scLaneColor1, scLaneColor1Flags))
+						{
+							config.speedChangeLaneColor1.r = scLaneColor1[0];
+							config.speedChangeLaneColor1.g = scLaneColor1[1];
+							config.speedChangeLaneColor1.b = scLaneColor1[2];
+						}
+
+						UI::endPropertyColumns();
+						ImGui::PopStyleVar();
+
+						ImGui::Separator();
+
+						// Speed Change Lane Color 2 selector
+						static ColorDisplay colorCoordinatesModeForScLaneColor2 = ColorDisplay::HEX;
+						ImGui::Text("Speed Change Lane Color 2 (-4.5 / 4.5)");
+						UI::beginPropertyColumns("select_sc_lane_color2");
+						UI::propertyLabel(getString("display_mode"));
+						if (ImGui::BeginCombo("##sc_lane_color2_display_mode",
+											  colorDisplayStr[(int)colorCoordinatesModeForScLaneColor2]))
+						{
+							for (uint8_t i = 0; i < 3; ++i)
+							{
+								const bool selected = (int)colorCoordinatesModeForScLaneColor2 == i;
+								if (ImGui::Selectable(colorDisplayStr[i], selected))
+									colorCoordinatesModeForScLaneColor2 = (ColorDisplay)i;
+							}
+
+							ImGui::EndCombo();
+						}
+
+						ImGui::NextColumn();
+
+						UI::propertyLabel(getString("custom_color"));
+
+						ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
+											ImVec2(ImGui::GetStyle().ItemSpacing.x + 3, 15));
+						ImGuiColorEditFlags scLaneColor2Flags = 1 << (20 + (int)colorCoordinatesModeForScLaneColor2);
+
+						float scLaneColor2[]
+						{
+							config.speedChangeLaneColor2.r,
+							config.speedChangeLaneColor2.g,
+							config.speedChangeLaneColor2.b,
+						};
+						if (ImGui::ColorEdit3("##custom_sc_lane_color2", scLaneColor2, scLaneColor2Flags))
+						{
+							config.speedChangeLaneColor2.r = scLaneColor2[0];
+							config.speedChangeLaneColor2.g = scLaneColor2[1];
+							config.speedChangeLaneColor2.b = scLaneColor2[2];
+						}
+
+						UI::endPropertyColumns();
+						ImGui::PopStyleVar();
+
+						ImGui::Separator();
+
 						// Measure/beat color selector
 						static ColorDisplay colorCoordinatesModeForMeasureAndBeatColor = ColorDisplay::HEX;
 
@@ -1893,6 +1992,31 @@ namespace MikuMikuWorld
 		}
 
 		ImGui::PopStyleVar();
+	}
+
+	static std::string getUniqueLayerName(const Score& score, const std::string& name, int excludeIndex = -1)
+	{
+		std::string uniqueName = name;
+		int suffix = 1;
+		while (true)
+		{
+			bool duplicate = false;
+			for (int i = 0; i < score.layers.size(); ++i)
+			{
+				if (i == excludeIndex)
+					continue;
+				if (score.layers[i].layer_name == uniqueName)
+				{
+					duplicate = true;
+					break;
+				}
+			}
+			if (!duplicate)
+				break;
+
+			uniqueName = name + " (" + std::to_string(suffix++) + ")";
+		}
+		return uniqueName;
 	}
 
 	void LayersWindow::update(ScoreContext &context)
@@ -2161,13 +2285,14 @@ namespace MikuMikuWorld
 		{
 			if (layerIndex >= 0)
 			{
-				context.score.layers[layerIndex].layer_name = layerName;
+				context.score.layers[layerIndex].layer_name = getUniqueLayerName(context.score, layerName, layerIndex);
 				context.score.layers[layerIndex].note_speed = layerNoteSpeed;
 				layerIndex = -1;
 			}
 			else
 			{
-				context.score.layers.push_back(Layer{layerName, layerNoteSpeed});
+				std::string uniqueName = getUniqueLayerName(context.score, layerName);
+				context.score.layers.push_back(Layer{uniqueName, layerNoteSpeed});
 
 				const auto id = nextSpeedChangeID++;
 				context.score.speedChanges[id] = SpeedChange{

@@ -6,7 +6,7 @@ namespace MikuMikuWorld
 
 	static constexpr auto MEASURE_WIDTH = 30.f;
 
-	static constexpr uint8_t DEFAULT_LANE_WIDTH = 60;
+	static constexpr uint8_t DEFAULT_LANE_WIDTH = 45;
 	static constexpr uint8_t MIN_LANE_WIDTH = 24;
 	static constexpr uint8_t MAX_LANE_WIDTH = 250;
 	static constexpr uint8_t MIN_NOTES_HEIGHT = 24;

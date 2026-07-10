@@ -299,6 +299,7 @@ namespace MikuMikuWorld
 		float tickToPosition(const int tick) const;
 		float getNoteYPosFromTick(const int tick) const;
 		int laneFromCenterPosition(const Score &score, const int lane, const int width);
+		int speedChangeLaneFromCenterPosition(const Score &score, const int lane, const int width);
 		float positionToLane(const float pos) const;
 		float laneToPosition(const float lane) const;
 

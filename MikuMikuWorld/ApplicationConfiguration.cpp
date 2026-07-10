@@ -73,6 +73,8 @@ namespace MikuMikuWorld
 			laneColor = jsonIO::tryGetValue(config["timeline"], "lane_color", Color{0x32 / 255.f, 0x32 / 255.f, 0x32 / 255.f});
 			subLaneColor = jsonIO::tryGetValue(config["timeline"], "sub_lane_color", Color{0x2a / 255.f, 0x2a / 255.f, 0x2a / 255.f});
 			mainLaneColor = jsonIO::tryGetValue(config["timeline"], "main_lane_color", Color{0x3a / 255.f, 0x3a / 255.f, 0x3a / 255.f});
+			speedChangeLaneColor1 = jsonIO::tryGetValue(config["timeline"], "speed_change_lane_color1", Color{0x50 / 255.f, 0x32 / 255.f, 0x32 / 255.f});
+			speedChangeLaneColor2 = jsonIO::tryGetValue(config["timeline"], "speed_change_lane_color2", Color{0x46 / 255.f, 0x2A / 255.f, 0x2A / 255.f});
 			measureAndBeatColor = jsonIO::tryGetValue(config["timeline"], "measure_and_beat_color", Color{0xCC / 255.f, 0xCC / 255.f, 0xCC / 255.f});
 			dividerColor = jsonIO::tryGetValue(config["timeline"], "divider_color", Color{0x77 / 255.f, 0x77 / 255.f, 0x77 / 255.f});
 			backgroundBrightness = jsonIO::tryGetValue<float>(config["timeline"], "background_brightness", .5f);
@@ -220,6 +222,16 @@ namespace MikuMikuWorld
 				{ "g", mainLaneColor.g },
 				{ "b", mainLaneColor.b },
 				{ "a", mainLaneColor.a } } },
+			{ "speed_change_lane_color1",
+				{ { "r", speedChangeLaneColor1.r },
+				{ "g", speedChangeLaneColor1.g },
+				{ "b", speedChangeLaneColor1.b },
+				{ "a", speedChangeLaneColor1.a } } },
+			{ "speed_change_lane_color2",
+				{ { "r", speedChangeLaneColor2.r },
+				{ "g", speedChangeLaneColor2.g },
+				{ "b", speedChangeLaneColor2.b },
+				{ "a", speedChangeLaneColor2.a } } },
 			{ "measure_and_beat_color",
 				{ { "r", measureAndBeatColor.r },
 				{ "g", measureAndBeatColor.g },
@@ -333,6 +345,8 @@ namespace MikuMikuWorld
 		laneColor = Color(0x32 / 255.f, 0x32 / 255.f, 0x32 / 255.f);
 		subLaneColor = Color(0x2a / 255.f, 0x2a / 255.f, 0x2a / 255.f);
 		mainLaneColor = Color(0x3a / 255.f, 0x3a / 255.f, 0x3a / 255.f);
+		speedChangeLaneColor1 = Color(0x50 / 255.f, 0x32 / 255.f, 0x32 / 255.f);
+		speedChangeLaneColor2 = Color(0x46 / 255.f, 0x2a / 255.f, 0x2a / 255.f);
 		measureAndBeatColor = Color(0xCC / 255.f, 0xCC / 255.f, 0xCC / 255.f);
 		dividerColor = Color(0x77 / 255.f, 0x77 / 255.f, 0x77 / 255.f);
 		backgroundBrightness = .5f;
