@@ -898,7 +898,14 @@ namespace MikuMikuWorld
 
 			pasteData.minLaneOffset = (minOffset == -1e9f) ? 0 : (int)std::round(minOffset);
 			pasteData.maxLaneOffset = (maxOffset == 1e9f) ? 0 : (int)std::round(maxOffset);
-			pasteData.midLane = (left + right) / 2;
+			if (pasteData.speedChanges.size() == 1 && pasteData.notes.empty())
+			{
+				pasteData.midLane = pasteData.speedChanges.begin()->second.lane;
+			}
+			else
+			{
+				pasteData.midLane = (left + right) / 2;
+			}
 		}
 	}
 
