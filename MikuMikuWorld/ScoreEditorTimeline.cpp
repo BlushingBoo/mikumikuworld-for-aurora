@@ -552,13 +552,15 @@ namespace MikuMikuWorld
 	{
 		const bool mouseReleased = ImGui::IsMouseReleased(ImGuiMouseButton_Left);
 
+		bool modifierAllowed = dragBoxReleased || (hoveredNoteID != -1);
+
 		// Helper to check if a binding is triggered
 		// For hold keys: triggers when the mouse is released while the key is held down
-		auto isTriggered = [mouseReleased](const MultiInputBinding& binding, bool isHoldKey)
+		auto isTriggered = [mouseReleased, modifierAllowed](const MultiInputBinding& binding, bool isHoldKey)
 		{
 			if (isHoldKey)
 			{
-				if (mouseReleased)
+				if (mouseReleased && modifierAllowed)
 					return ImGui::IsAnyDown(binding);
 				return false;
 			}
