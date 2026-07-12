@@ -336,6 +336,7 @@ namespace MikuMikuWorld
 
 		if (context.selectedNotes.size())
 		{
+			ImGui::PushID("notes");
 			bool multipleHold = false;
 			int holdIndex = -1;
 			for (int id : context.selectedNotes)
@@ -482,7 +483,7 @@ namespace MikuMikuWorld
 				}
 			}
 
-			if (note.isHoldStart(context.score.holdNotes))
+			if (note.parentID != -1)
 			{
 				auto connSfxChanged = UI::addSelectProperty("Connector SFX",
 														 note.connectorSfx,
@@ -493,7 +494,7 @@ namespace MikuMikuWorld
 					for (const auto id : context.selectedNotes)
 					{
 						auto &n = context.score.notes.at(id);
-						if (n.isHoldStart(context.score.holdNotes))
+						if (n.parentID != -1)
 						{
 							n.connectorSfx = note.connectorSfx;
 						}
@@ -624,10 +625,12 @@ namespace MikuMikuWorld
 
 				UI::endPropertyColumns();
 			} // Hold selected
+			ImGui::PopID();
 		} // Notes selected
 
 		if (context.selectedSpeedChanges.size())
 		{
+			ImGui::PushID("speed_changes");
 			SpeedChange &speedChange = context.score.speedChanges.at(*context.selectedSpeedChanges.begin());
 			if (ImGui::CollapsingHeader(
 				IO::concat(ICON_FA_FAST_FORWARD, getString("note_properties_speed_change"), " ")
@@ -660,8 +663,42 @@ namespace MikuMikuWorld
 					edited = true;
 				}
 
+				const char* markerTypes[] = {"None", "Mistake", "Question", "Info"};
+				auto markerChanged = UI::addSelectProperty(getString("note_marker"),
+														   speedChange.marker,
+														   markerTypes,
+														   arrayLength(markerTypes));
+				if (markerChanged)
+				{
+					for (const auto id : context.selectedSpeedChanges)
+					{
+						context.score.speedChanges.at(id).marker = speedChange.marker;
+						if (speedChange.marker == 0)
+						{
+							context.score.speedChanges.at(id).comment = "";
+						}
+					}
+					edited = true;
+				}
+				if (speedChange.marker > 0)
+				{
+					UI::propertyLabel(getString("note_comment"));
+					char commentBuffer[2048];
+					strcpy_s(commentBuffer, sizeof(commentBuffer), speedChange.comment.c_str());
+					if (ImGui::InputTextMultiline(UI::labelID("note_comment"), commentBuffer, sizeof(commentBuffer), ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 4)))
+					{
+						for (const auto id : context.selectedSpeedChanges)
+						{
+							context.score.speedChanges.at(id).comment = commentBuffer;
+						}
+						edited = true;
+					}
+					ImGui::NextColumn();
+				}
+
 				UI::endPropertyColumns();
 			}
+			ImGui::PopID();
 		}
 
 		ImGui::EndDisabled();
