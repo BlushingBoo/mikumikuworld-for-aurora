@@ -139,7 +139,7 @@ endif()
 # Link other libraries
 target_link_libraries(MikuMikuWorld PRIVATE
     glfw
-    portable-file-dialogs
+    portable_file_dialogs
 )
 
 # Platform Specific Link Libraries
