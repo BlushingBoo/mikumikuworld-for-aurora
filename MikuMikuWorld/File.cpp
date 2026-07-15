@@ -4,7 +4,13 @@
 #include <filesystem>
 #include <chrono>
 
+#ifdef _WIN32
 #include <Windows.h>
+#else
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+#include "portable-file-dialogs.h"
 
 #include "File.h"
 #include "IO.h"
@@ -38,7 +44,18 @@ namespace IO
 		if (stream)
 			close();
 
+#ifdef _WIN32
 		stream = _wfopen(filename.c_str(), mode);
+#else
+		std::string mbFilename = wideStringToMb(filename);
+		std::string mbMode = "";
+		const wchar_t* m = mode;
+		while (m && *m)
+		{
+			mbMode += (char)*m++;
+		}
+		stream = fopen(mbFilename.c_str(), mbMode.c_str());
+#endif
 		if (!stream)
 			std::wcerr << L"Failed to open file: " << filename << std::endl;
 	}
@@ -68,7 +85,11 @@ namespace IO
 	std::chrono::time_point<std::chrono::system_clock> File::getLastWriteTime() const
 	{
 		struct stat fileStat;
+#ifdef _WIN32
 		fstat(_fileno(stream), &fileStat);
+#else
+		fstat(fileno(stream), &fileStat);
+#endif
 		auto time = fileStat.st_mtime;
 
 		return std::chrono::system_clock::from_time_t(time);
@@ -212,76 +233,43 @@ namespace IO
 
 	FileDialogResult FileDialog::showFileDialog(DialogType type, DialogSelectType selectType)
 	{
-		std::wstring wTitle = mbToWideStr(title);
-
-		OPENFILENAMEW ofn;
-		memset(&ofn, 0, sizeof(ofn));
-		ofn.lStructSize = sizeof(ofn);
-		ofn.hwndOwner = reinterpret_cast<HWND>(parentWindowHandle);
-		ofn.lpstrTitle = wTitle.c_str();
-		ofn.nFilterIndex = filterIndex + 1;
-		ofn.nFileOffset = 0;
-		ofn.nMaxFile = MAX_PATH;
-		ofn.Flags = OFN_LONGNAMES |
-					OFN_EXPLORER |
-					OFN_ENABLESIZING |
-					OFN_OVERWRITEPROMPT |
-					OFN_HIDEREADONLY |
-					OFN_PATHMUSTEXIST;
-
-		std::wstring wDefaultExtension = mbToWideStr(defaultExtension);
-		ofn.lpstrDefExt = wDefaultExtension.c_str();
-
-		std::vector<std::wstring> ofnFilters;
-		ofnFilters.reserve(filters.size());
-
-		/*
-		    since '\0' terminates the string,
-		    we'll do a C# by using ' | ' then replacing it with '\0' when constructing the final
-		   wide string
-		*/
-		std::string filtersCombined;
+		std::vector<std::string> pfdFilters;
 		for (const auto& filter : filters)
 		{
-			filtersCombined.append(filter.filterName)
-			    .append(" (")
-			    .append(filter.filterType)
-			    .append(")|")
-			    .append(filter.filterType)
-			    .append("|");
+			std::string name = filter.filterName;
+			std::string pattern = filter.filterType;
+			std::replace(pattern.begin(), pattern.end(), ';', ' ');
+			pfdFilters.push_back(name);
+			pfdFilters.push_back(pattern);
 		}
-
-		std::wstring wFiltersCombined = mbToWideStr(filtersCombined);
-		std::replace(wFiltersCombined.begin(), wFiltersCombined.end(), '|', '\0');
-		ofn.lpstrFilter = wFiltersCombined.c_str();
-
-		std::wstring wInputFilename = mbToWideStr(inputFilename);
-		wchar_t ofnFilename[1024]{ 0 };
-
-		// suppress return value not used warning
-#pragma warning(suppress : 6031)
-		lstrcpynW(ofnFilename, wInputFilename.c_str(), 1024);
-		ofn.lpstrFile = ofnFilename;
 
 		if (type == DialogType::Save)
 		{
-			if (GetSaveFileNameW(&ofn))
-			{
-				outputFilename = wideStringToMb(ofn.lpstrFile);
-			}
-			else
-			{
-				// user canceled
-				return FileDialogResult::Cancel;
-			}
-		}
-		else if (GetOpenFileNameW(&ofn))
-		{
-			outputFilename = wideStringToMb(ofn.lpstrFile);
+			auto saveDlg = pfd::save_file(
+				title,
+				inputFilename.empty() ? "." : inputFilename,
+				pfdFilters,
+				pfd::opt::none
+			);
+			outputFilename = saveDlg.result();
 		}
 		else
 		{
-			return FileDialogResult::Cancel;
+			auto openDlg = pfd::open_file(
+				title,
+				inputFilename.empty() ? "." : inputFilename,
+				pfdFilters,
+				pfd::opt::none
+			);
+			auto results = openDlg.result();
+			if (!results.empty())
+			{
+				outputFilename = results[0];
+			}
+			else
+			{
+				outputFilename = "";
+			}
 		}
 
 		return outputFilename.empty() ? FileDialogResult::Cancel : FileDialogResult::OK;

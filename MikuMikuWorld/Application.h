@@ -2,17 +2,24 @@
 
 #define IMGUI_DEFINE_MATH_OPERATORS
 
+#ifdef _WIN32
 #include <Windows.h>
+#endif
 
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
+
+#ifdef _WIN32
 #define GLFW_EXPOSE_NATIVE_WIN32
 #include <GLFW/glfw3native.h>
+#endif
 
 #include "ScoreEditor.h"
 #include "ImGuiManager.h"
 
+#ifdef _WIN32
 LRESULT CALLBACK wndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
+#endif
 
 namespace MikuMikuWorld
 {
@@ -29,10 +36,12 @@ namespace MikuMikuWorld
 		bool dragDropHandled = true;
 		bool windowDragging = false;
 		float lastDpiScale = 0.0f;
-		void *windowHandle;
+		void *windowHandle = nullptr;
 		Vector2 position{};
 		Vector2 size{};
+#ifdef _WIN32
 		UINT_PTR windowTimerId{};
+#endif
 	};
 
 	class Application

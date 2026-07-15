@@ -66,6 +66,9 @@ namespace MikuMikuWorld
 
 	std::string Application::getVersion()
 	{
+#ifdef MMW_VERSION
+		return MMW_VERSION;
+#else
 		wchar_t filename[1024];
 		lstrcpyW(filename, IO::mbToWideStr(std::string(appDir + "MikuMikuWorld.exe")).c_str());
 
@@ -100,6 +103,7 @@ namespace MikuMikuWorld
 		}
 
 		return IO::formatString("%d.%d.%d.%d", major, minor, rev, build);
+#endif
 	}
 
 	const std::string &Application::getAppVersion()
@@ -404,21 +408,11 @@ namespace MikuMikuWorld
 
 	void Application::run()
 	{
-		HWND hwnd = glfwGetWin32Window(window);
-
-		/*
-			Override the current GLFW/Imgui window procedure and store it in the GLFW window user pointer
-
-			NOTE: For this to be safe, it should be only called AFTER ImGui is initialized
-			so that the WndProc ImGui is expecting matches with our own WndProc
-		*/
-		glfwSetWindowUserPointer(window, (void *)::GetWindowLongPtrW(hwnd, GWLP_WNDPROC));
-		::SetWindowLongPtrW(hwnd, GWLP_WNDPROC, (LONG_PTR)wndProc);
-
-		windowState.windowHandle = hwnd;
-		windowState.windowTimerId = ::SetTimer(hwnd, reinterpret_cast<UINT_PTR>(&windowState.windowTimerId), USER_TIMER_MINIMUM, nullptr);
-
-		::DragAcceptFiles(hwnd, TRUE);
+#ifdef _WIN32
+		windowState.windowHandle = glfwGetWin32Window(window);
+#else
+		windowState.windowHandle = window;
+#endif
 
 		while (!glfwWindowShouldClose(window))
 		{

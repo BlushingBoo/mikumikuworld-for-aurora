@@ -42,6 +42,27 @@ namespace MikuMikuWorld
 		Application::windowState.maximized = _maximized;
 	}
 
+	void dropCallback(GLFWwindow* window, int count, const char** paths)
+	{
+		Application* app = static_cast<Application*>(glfwGetWindowUserPointer(window));
+		if (app)
+		{
+			for (int i = 0; i < count; ++i)
+			{
+				app->appendOpenFile(paths[i]);
+			}
+		}
+	}
+
+	void windowRefreshCallback(GLFWwindow* window)
+	{
+		Application* app = static_cast<Application*>(glfwGetWindowUserPointer(window));
+		if (app)
+		{
+			app->update();
+		}
+	}
+
 	Result Application::initOpenGL()
 	{
 		// GLFW initializion
@@ -79,6 +100,9 @@ namespace MikuMikuWorld
 		glfwSetFramebufferSizeCallback(window, frameBufferResizeCallback);
 		glfwSetWindowCloseCallback(window, windowCloseCallback);
 		glfwSetWindowMaximizeCallback(window, windowMaximizeCallback);
+		glfwSetWindowUserPointer(window, this);
+		glfwSetDropCallback(window, dropCallback);
+		glfwSetWindowRefreshCallback(window, windowRefreshCallback);
 
 		const auto iconFilename = appDir + R"(res\textures\mmw_icon.png)";
 		if (IO::File::exists(iconFilename))

@@ -2,7 +2,11 @@
 #include <ctime>
 #include <vector>
 
+#ifdef _WIN32
 #include <Windows.h>
+#else
+#include <cstdlib>
+#endif
 
 #include "IO.h"
 #include "Localization.h"
@@ -23,6 +27,7 @@ namespace MikuMikuWorld
 
 	std::string Utilities::getSystemLocale()
 	{
+#ifdef _WIN32
 		LPWSTR lpLocalName = new WCHAR[LOCALE_NAME_MAX_LENGTH];
 		int result = GetUserDefaultLocaleName(lpLocalName, LOCALE_NAME_MAX_LENGTH);
 
@@ -31,6 +36,25 @@ namespace MikuMikuWorld
 
 		delete[] lpLocalName;
 		return IO::wideStringToMb(wL);
+#else
+		const char* envLang = std::getenv("LANG");
+		if (envLang)
+		{
+			std::string loc(envLang);
+			size_t underscore = loc.find('_');
+			if (underscore != std::string::npos)
+			{
+				return loc.substr(0, underscore);
+			}
+			size_t dot = loc.find('.');
+			if (dot != std::string::npos)
+			{
+				return loc.substr(0, dot);
+			}
+			return loc;
+		}
+		return "en";
+#endif
 	}
 
 	std::vector<std::string> Utilities::splitString(const std::string& base, const char delimiter)

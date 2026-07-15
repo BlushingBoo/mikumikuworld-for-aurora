@@ -1,6 +1,12 @@
 #include <algorithm>
 
+#ifdef _WIN32
 #include <Windows.h>
+#else
+#include <codecvt>
+#include <locale>
+#endif
+#include "portable-file-dialogs.h"
 
 #include "IO.h"
 
@@ -12,62 +18,55 @@ namespace IO
 	                            MessageBoxIcon icon,
 								void* parentWindow)
 	{
-		UINT flags = 0;
+		pfd::icon pfdIcon = pfd::icon::info;
 		switch (icon)
 		{
 		case MessageBoxIcon::Information:
-			flags |= MB_ICONINFORMATION;
+			pfdIcon = pfd::icon::info;
 			break;
 		case MessageBoxIcon::Warning:
-			flags |= MB_ICONWARNING;
+			pfdIcon = pfd::icon::warning;
 			break;
 		case MessageBoxIcon::Error:
-			flags |= MB_ICONERROR;
+			pfdIcon = pfd::icon::error;
 			break;
 		case MessageBoxIcon::Question:
-			flags |= MB_ICONQUESTION;
+			pfdIcon = pfd::icon::question;
 			break;
 		default:
 			break;
 		}
 
+		pfd::choice pfdChoice = pfd::choice::ok;
 		switch (buttons)
 		{
 		case MessageBoxButtons::Ok:
-			flags |= MB_OK;
+			pfdChoice = pfd::choice::ok;
 			break;
 		case MessageBoxButtons::OkCancel:
-			flags |= MB_OKCANCEL;
+			pfdChoice = pfd::choice::ok_cancel;
 			break;
 		case MessageBoxButtons::YesNo:
-			flags |= MB_YESNO;
+			pfdChoice = pfd::choice::yes_no;
 			break;
 		case MessageBoxButtons::YesNoCancel:
-			flags |= MB_YESNOCANCEL;
+			pfdChoice = pfd::choice::yes_no_cancel;
 			break;
 		default:
 			break;
 		}
 
-		const int result = MessageBoxExW(reinterpret_cast<HWND>(parentWindow), 
-										 mbToWideStr(message).c_str(),
-										 mbToWideStr(title).c_str(), 
-										 flags,
-										 0);
+		auto result = pfd::message(title, message, pfdChoice, pfdIcon).result();
 		switch (result)
 		{
-		case IDABORT:
-			return MessageBoxResult::Abort;
-		case IDCANCEL:
-			return MessageBoxResult::Cancel;
-		case IDIGNORE:
-			return MessageBoxResult::Ignore;
-		case IDNO:
-			return MessageBoxResult::No;
-		case IDYES:
-			return MessageBoxResult::Yes;
-		case IDOK:
+		case pfd::button::ok:
 			return MessageBoxResult::Ok;
+		case pfd::button::cancel:
+			return MessageBoxResult::Cancel;
+		case pfd::button::yes:
+			return MessageBoxResult::Yes;
+		case pfd::button::no:
+			return MessageBoxResult::No;
 		default:
 			return MessageBoxResult::None;
 		}
@@ -173,8 +172,10 @@ namespace IO
 		return values;
 	}
 
+#ifdef _WIN32
 	std::string wideStringToMb(const std::wstring& str)
 	{
+		if (str.empty()) return "";
 		int size = WideCharToMultiByte(CP_UTF8, 0, &str[0], (int)str.size(), NULL, 0, NULL, NULL);
 		std::string result(size, 0);
 		WideCharToMultiByte(CP_UTF8, 0, &str[0], (int)str.size(), &result[0], size, NULL, NULL);
@@ -184,12 +185,36 @@ namespace IO
 
 	std::wstring mbToWideStr(const std::string& str)
 	{
+		if (str.empty()) return L"";
 		int size = MultiByteToWideChar(CP_UTF8, 0, &str[0], str.size(), NULL, 0);
 		std::wstring wResult(size, 0);
 		MultiByteToWideChar(CP_UTF8, 0, &str[0], str.size(), &wResult[0], size);
 
 		return wResult;
 	}
+#else
+	std::string wideStringToMb(const std::wstring& str)
+	{
+		if (str.empty()) return "";
+		try {
+			std::wstring_convert<std::codecvt_utf8<wchar_t>> converter;
+			return converter.to_bytes(str);
+		} catch (...) {
+			return "";
+		}
+	}
+
+	std::wstring mbToWideStr(const std::string& str)
+	{
+		if (str.empty()) return L"";
+		try {
+			std::wstring_convert<std::codecvt_utf8<wchar_t>> converter;
+			return converter.from_bytes(str);
+		} catch (...) {
+			return L"";
+		}
+	}
+#endif
 
 	std::string concat(const char* s1, const char* s2, const char* join)
 	{
