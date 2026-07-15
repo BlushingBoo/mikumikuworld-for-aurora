@@ -95,9 +95,6 @@ set_source_files_properties(Depends/stb_vorbis/stb_vorbis.c PROPERTIES LANGUAGE 
 
 # Target Include Directories
 target_include_directories(MikuMikuWorld PRIVATE
-    MikuMikuWorld
-    MikuMikuWorld/Audio
-    MikuMikuWorld/Rendering
     Depends/DirectXMath/Inc
     Depends/glad/include
     Depends/GLFW/include
