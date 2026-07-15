@@ -90,6 +90,9 @@ endif()
 # Executable creation
 add_executable(MikuMikuWorld ${MACOSX_BUNDLE} ${SOURCES})
 
+# Compile stb_vorbis as C++ (required on MSVC due to STL header inclusions)
+set_source_files_properties(Depends/stb_vorbis/stb_vorbis.c PROPERTIES LANGUAGE CXX)
+
 # Target Include Directories
 target_include_directories(MikuMikuWorld PRIVATE
     MikuMikuWorld
