@@ -351,8 +351,8 @@ namespace Audio
 			// If the start time is immediate, the source's time is effectively 0 and the sound
 			// isn't marked playing yet
 			const bool isCurrentInstancePlaying = ma_sound_is_playing(&currentInstance.source) ||
-			                                      (absoluteStart == currentInstance.absoluteStart &&
-			                                       currentInstance.lastStartTime != 0.0f);
+			                                      (currentInstance.lastStartTime != 0.0f &&
+			                                       getAudioEngineAbsoluteTime() < currentInstance.lastEndTime);
 
 			const bool isNewSoundWithinOldRange =
 			    mmw::isWithinRange(absoluteStart, 

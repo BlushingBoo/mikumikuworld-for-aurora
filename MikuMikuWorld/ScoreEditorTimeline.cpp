@@ -1439,12 +1439,12 @@ namespace MikuMikuWorld
 		// Update the song boundaries
 		if (playing)
 		{
-			float time = context.audio.getMusicPosition();
+			time = context.audio.getMusicPosition();
 			if (time > 0.0f)
 			{
+				time += context.workingData.musicOffset / 1000.0f;
 				context.cursorTick =
-				    accumulateTicks(time + context.workingData.musicOffset / 1000.0f,
-				                    TICKS_PER_BEAT, context.score.tempoChanges);
+				    accumulateTicks(time, TICKS_PER_BEAT, context.score.tempoChanges);
 			}
 			else if (context.workingData.musicOffset > 0.0f)
 			{
@@ -1454,6 +1454,7 @@ namespace MikuMikuWorld
 
 				if (expectedTime < context.workingData.musicOffset / 1000.0f)
 				{
+					time = expectedTime;
 					context.cursorTick =
 					    accumulateTicks(expectedTime, TICKS_PER_BEAT, context.score.tempoChanges);
 				}
@@ -1633,7 +1634,10 @@ namespace MikuMikuWorld
 		timeLastFrame = time;
 		if (playing)
 		{
-			time += ImGui::GetIO().DeltaTime * playbackSpeed;
+			if (!context.audio.isMusicInitialized())
+			{
+				time += ImGui::GetIO().DeltaTime * playbackSpeed;
+			}
 			context.cursorTick = accumulateTicks(time, TICKS_PER_BEAT, context.score.tempoChanges);
 			context.scoreStats.calculateStats(context.score, context.cursorTick);
 
@@ -2684,7 +2688,7 @@ namespace MikuMikuWorld
 				const float snappedLaneOffset = std::round(laneOffset);
 				const int tickDiff = snapTickFromPos(-mousePos.y) - snapTickFromPos(-dragStart.y);
 
-				const bool canMoveNotes =
+				const bool canMoveNotesLane =
 				    !std::any_of(scoreContext.selectedNotes.begin(),
 				                 scoreContext.selectedNotes.end(),
 				                 [this, snappedLaneOffset, minLane, maxLane](const auto id)
@@ -2692,12 +2696,14 @@ namespace MikuMikuWorld
 					                 const auto& n = prevUpdateScore.notes.at(id);
 					                 return n.lane + snappedLaneOffset < minLane ||
 					                        n.lane + n.width + snappedLaneOffset > maxLane + 1;
-				                 }) &&
+				                 });
+
+				const bool canMoveNotesTick =
 				    !std::any_of(scoreContext.selectedNotes.begin(),
 				                 scoreContext.selectedNotes.end(), [this, tickDiff](const auto id)
 				                 { return prevUpdateScore.notes.at(id).tick + tickDiff < 0; });
 
-				const bool canMoveSpeedChanges =
+				const bool canMoveSpeedChangesLane =
 				    !std::any_of(scoreContext.selectedSpeedChanges.begin(),
 				                 scoreContext.selectedSpeedChanges.end(),
 				                 [this, snappedLaneOffset](const auto id)
@@ -2705,7 +2711,9 @@ namespace MikuMikuWorld
 					                 const auto& sc = prevUpdateScore.speedChanges.at(id);
 					                 return sc.lane + snappedLaneOffset < -2.0f ||
 					                        sc.lane + sc.width + snappedLaneOffset > 19.0f;
-				                 }) &&
+				                 });
+
+				const bool canMoveSpeedChangesTick =
 				    !std::any_of(
 				        scoreContext.selectedSpeedChanges.begin(),
 				        scoreContext.selectedSpeedChanges.end(),
@@ -2715,9 +2723,10 @@ namespace MikuMikuWorld
 					               (prevUpdateScore.speedChanges.at(id).isLayerStart && tickDiff != 0);
 				        });
 
-				const bool canMove = canMoveNotes && canMoveSpeedChanges;
+				const float effectiveLaneOffset = (canMoveNotesLane && canMoveSpeedChangesLane) ? snappedLaneOffset : 0.0f;
+				const int effectiveTickDiff = (canMoveNotesTick && canMoveSpeedChangesTick) ? tickDiff : 0;
 
-				if (canMove)
+				if (effectiveLaneOffset != 0.0f || effectiveTickDiff != 0)
 				{
 					switch (snapMode)
 					{
@@ -2727,9 +2736,9 @@ namespace MikuMikuWorld
 						{
 							Note& n = scoreContext.score.notes.at(id);
 							const Note& prevN = prevUpdateScore.notes.at(id);
-							n.lane = std::clamp(prevN.lane + snappedLaneOffset, minLane,
+							n.lane = std::clamp(prevN.lane + effectiveLaneOffset, minLane,
 							                    maxLane - n.width + 1);
-							n.tick = std::max(prevN.tick + tickDiff, 0);
+							n.tick = std::max(prevN.tick + effectiveTickDiff, 0);
 						}
 						for (const auto id : scoreContext.selectedSpeedChanges)
 						{
@@ -2737,9 +2746,9 @@ namespace MikuMikuWorld
 							const SpeedChange& prevSC = prevUpdateScore.speedChanges.at(id);
 							if (sc.isLayerStart)
 								continue;
-							sc.lane = std::clamp(prevSC.lane + snappedLaneOffset, -2.0f,
+							sc.lane = std::clamp(prevSC.lane + effectiveLaneOffset, -2.0f,
 							                     18.0f - sc.width + 1.0f);
-							sc.tick = std::max(prevSC.tick + tickDiff, 0);
+							sc.tick = std::max(prevSC.tick + effectiveTickDiff, 0);
 						}
 						break;
 					}
@@ -2747,14 +2756,14 @@ namespace MikuMikuWorld
 					{
 						const auto grabbingNoteTick = prevUpdateScore.notes.at(note.ID).tick;
 						const auto grabbingNoteTickSnapped =
-						    roundTickDown(grabbingNoteTick + tickDiff, division);
-						const auto actualDiff = grabbingNoteTickSnapped - grabbingNoteTick;
+						    roundTickDown(grabbingNoteTick + effectiveTickDiff, division);
+						const auto actualDiff = effectiveTickDiff == 0 ? 0 : (grabbingNoteTickSnapped - grabbingNoteTick);
 
 						for (const auto id : scoreContext.selectedNotes)
 						{
 							Note& n = scoreContext.score.notes.at(id);
 							const Note& prevN = prevUpdateScore.notes.at(id);
-							n.lane = std::clamp(prevN.lane + snappedLaneOffset, minLane,
+							n.lane = std::clamp(prevN.lane + effectiveLaneOffset, minLane,
 							                    maxLane - n.width + 1);
 							n.tick = std::max(prevN.tick + actualDiff, 0);
 						}
@@ -2764,7 +2773,7 @@ namespace MikuMikuWorld
 							const SpeedChange& prevSC = prevUpdateScore.speedChanges.at(id);
 							if (sc.isLayerStart)
 								continue;
-							sc.lane = std::clamp(prevSC.lane + snappedLaneOffset, -2.0f,
+							sc.lane = std::clamp(prevSC.lane + effectiveLaneOffset, -2.0f,
 							                     18.0f - sc.width + 1.0f);
 							sc.tick = std::max(prevSC.tick + actualDiff, 0);
 						}
@@ -2786,8 +2795,8 @@ namespace MikuMikuWorld
 						{
 							Note& n = scoreContext.score.notes.at(id);
 							const Note& prevN = prevUpdateScore.notes.at(id);
-							const auto shiftedTick = prevN.tick + tickDiff;
-							n.lane = std::clamp(prevN.lane + snappedLaneOffset, minLane,
+							const auto shiftedTick = prevN.tick + effectiveTickDiff;
+							n.lane = std::clamp(prevN.lane + effectiveLaneOffset, minLane,
 							                    maxLane - n.width + 1);
 							n.tick = std::max(roundTickDown(shiftedTick, division), 0);
 						}
@@ -2811,8 +2820,8 @@ namespace MikuMikuWorld
 							const SpeedChange& prevSC = prevUpdateScore.speedChanges.at(id);
 							if (sc.isLayerStart)
 								continue;
-							const auto shiftedTick = prevSC.tick + tickDiff;
-							sc.lane = std::clamp(prevSC.lane + snappedLaneOffset, -2.0f,
+							const auto shiftedTick = prevSC.tick + effectiveTickDiff;
+							sc.lane = std::clamp(prevSC.lane + effectiveLaneOffset, -2.0f,
 							                     18.0f - sc.width + 1.0f);
 							sc.tick = std::max(roundTickDown(shiftedTick, division), 0);
 						}
@@ -3035,7 +3044,7 @@ namespace MikuMikuWorld
 				const float snappedLaneOffset = std::round(laneOffset);
 				const int tickDiff = snapTickFromPos(-mousePos.y) - snapTickFromPos(-dragStart.y);
 
-				const bool canMoveNotes =
+				const bool canMoveNotesLane =
 				    !std::any_of(scoreContext.selectedNotes.begin(),
 				                 scoreContext.selectedNotes.end(),
 				                 [this, snappedLaneOffset, minLane, maxLane](const auto id)
@@ -3043,12 +3052,14 @@ namespace MikuMikuWorld
 					                 const auto& n = prevUpdateScore.notes.at(id);
 					                 return n.lane + snappedLaneOffset < minLane ||
 					                        n.lane + n.width + snappedLaneOffset > maxLane + 1;
-				                 }) &&
+				                 });
+
+				const bool canMoveNotesTick =
 				    !std::any_of(scoreContext.selectedNotes.begin(),
 				                 scoreContext.selectedNotes.end(), [this, tickDiff](const auto id)
 				                 { return prevUpdateScore.notes.at(id).tick + tickDiff < 0; });
 
-				const bool canMoveSpeedChanges =
+				const bool canMoveSpeedChangesLane =
 				    !std::any_of(scoreContext.selectedSpeedChanges.begin(),
 				                 scoreContext.selectedSpeedChanges.end(),
 				                 [this, snappedLaneOffset](const auto id)
@@ -3056,7 +3067,9 @@ namespace MikuMikuWorld
 					                 const auto& sc = prevUpdateScore.speedChanges.at(id);
 					                 return sc.lane + snappedLaneOffset < -2.0f ||
 					                        sc.lane + sc.width + snappedLaneOffset > 19.0f;
-				                 }) &&
+				                 });
+
+				const bool canMoveSpeedChangesTick =
 				    !std::any_of(
 				        scoreContext.selectedSpeedChanges.begin(),
 				        scoreContext.selectedSpeedChanges.end(),
@@ -3066,9 +3079,10 @@ namespace MikuMikuWorld
 					               (prevUpdateScore.speedChanges.at(id).isLayerStart && tickDiff != 0);
 				        });
 
-				const bool canMove = canMoveNotes && canMoveSpeedChanges;
+				const float effectiveLaneOffset = (canMoveNotesLane && canMoveSpeedChangesLane) ? snappedLaneOffset : 0.0f;
+				const int effectiveTickDiff = (canMoveNotesTick && canMoveSpeedChangesTick) ? tickDiff : 0;
 
-				if (canMove)
+				if (effectiveLaneOffset != 0.0f || effectiveTickDiff != 0)
 				{
 					switch (snapMode)
 					{
@@ -3080,17 +3094,17 @@ namespace MikuMikuWorld
 							const SpeedChange& prevSC = prevUpdateScore.speedChanges.at(id);
 							if (sc.isLayerStart)
 								continue; // Base cannot be dragged
-							sc.lane = std::clamp(prevSC.lane + snappedLaneOffset, -2.0f,
+							sc.lane = std::clamp(prevSC.lane + effectiveLaneOffset, -2.0f,
 							                     18.0f - sc.width + 1.0f);
-							sc.tick = std::max(prevSC.tick + tickDiff, 0);
+							sc.tick = std::max(prevSC.tick + effectiveTickDiff, 0);
 						}
 						for (const auto id : scoreContext.selectedNotes)
 						{
 							Note& n = scoreContext.score.notes.at(id);
 							const Note& prevN = prevUpdateScore.notes.at(id);
-							n.lane = std::clamp(prevN.lane + snappedLaneOffset, minLane,
+							n.lane = std::clamp(prevN.lane + effectiveLaneOffset, minLane,
 							                    maxLane - n.width + 1);
-							n.tick = std::max(prevN.tick + tickDiff, 0);
+							n.tick = std::max(prevN.tick + effectiveTickDiff, 0);
 						}
 						break;
 					}
@@ -3099,8 +3113,8 @@ namespace MikuMikuWorld
 						const auto grabbingTick =
 						    prevUpdateScore.speedChanges.at(speedChange.ID).tick;
 						const auto grabbingTickSnapped =
-						    roundTickDown(grabbingTick + tickDiff, division);
-						const auto actualDiff = grabbingTickSnapped - grabbingTick;
+						    roundTickDown(grabbingTick + effectiveTickDiff, division);
+						const auto actualDiff = effectiveTickDiff == 0 ? 0 : (grabbingTickSnapped - grabbingTick);
 
 						for (const auto id : scoreContext.selectedSpeedChanges)
 						{
@@ -3108,7 +3122,7 @@ namespace MikuMikuWorld
 							const SpeedChange& prevSC = prevUpdateScore.speedChanges.at(id);
 							if (sc.isLayerStart)
 								continue; // Base cannot be dragged
-							sc.lane = std::clamp(prevSC.lane + snappedLaneOffset, -2.0f,
+							sc.lane = std::clamp(prevSC.lane + effectiveLaneOffset, -2.0f,
 							                     18.0f - sc.width + 1.0f);
 							sc.tick = std::max(prevSC.tick + actualDiff, 0);
 						}
@@ -3116,7 +3130,7 @@ namespace MikuMikuWorld
 						{
 							Note& n = scoreContext.score.notes.at(id);
 							const Note& prevN = prevUpdateScore.notes.at(id);
-							n.lane = std::clamp(prevN.lane + snappedLaneOffset, minLane,
+							n.lane = std::clamp(prevN.lane + effectiveLaneOffset, minLane,
 							                    maxLane - n.width + 1);
 							n.tick = std::max(prevN.tick + actualDiff, 0);
 						}
@@ -3143,8 +3157,8 @@ namespace MikuMikuWorld
 							const SpeedChange& prevSC = prevUpdateScore.speedChanges.at(id);
 							if (sc.isLayerStart)
 								continue; // Base cannot be dragged
-							const auto shiftedTick = prevSC.tick + tickDiff;
-							sc.lane = std::clamp(prevSC.lane + snappedLaneOffset, -2.0f,
+							const auto shiftedTick = prevSC.tick + effectiveTickDiff;
+							sc.lane = std::clamp(prevSC.lane + effectiveLaneOffset, -2.0f,
 							                     18.0f - sc.width + 1.0f);
 							sc.tick = std::max(roundTickDown(shiftedTick, division), 0);
 						}
@@ -3163,8 +3177,8 @@ namespace MikuMikuWorld
 						{
 							Note& n = scoreContext.score.notes.at(id);
 							const Note& prevN = prevUpdateScore.notes.at(id);
-							const auto shiftedTick = prevN.tick + tickDiff;
-							n.lane = std::clamp(prevN.lane + snappedLaneOffset, minLane,
+							const auto shiftedTick = prevN.tick + effectiveTickDiff;
+							n.lane = std::clamp(prevN.lane + effectiveLaneOffset, minLane,
 							                    maxLane - n.width + 1);
 							n.tick = std::max(roundTickDown(shiftedTick, division), 0);
 						}
