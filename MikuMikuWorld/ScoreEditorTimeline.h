@@ -96,6 +96,7 @@ namespace MikuMikuWorld
 		float songPosLastFrame{};
 		float playbackSpeed{1.f};
 		bool playing{false};
+		bool firstFrameOfPlayback{false};
 
 		Camera camera;
 		std::unique_ptr<Framebuffer> framebuffer;

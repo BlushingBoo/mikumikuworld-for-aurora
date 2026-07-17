@@ -216,6 +216,7 @@ namespace MikuMikuWorld
 					{
 						lastHoldStepNote.setType(NoteType::HoldEnd);
 					}
+					lastHoldStepNote.setStepType(HoldStepType::Normal);
 				}
 			}
 

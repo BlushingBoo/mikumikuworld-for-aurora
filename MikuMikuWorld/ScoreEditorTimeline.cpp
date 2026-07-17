@@ -1439,24 +1439,27 @@ namespace MikuMikuWorld
 		// Update the song boundaries
 		if (playing)
 		{
-			time = context.audio.getMusicPosition();
-			if (time > 0.0f)
+			if (context.audio.isMusicInitialized())
 			{
-				time += context.workingData.musicOffset / 1000.0f;
-				context.cursorTick =
-				    accumulateTicks(time, TICKS_PER_BEAT, context.score.tempoChanges);
-			}
-			else if (context.workingData.musicOffset > 0.0f)
-			{
-				float engineTime = context.audio.getAudioEngineAbsoluteTime();
-				float elapsed = (engineTime - engineStartTime) * playbackSpeed;
-				float expectedTime = playStartTime + elapsed;
-
-				if (expectedTime < context.workingData.musicOffset / 1000.0f)
+				time = context.audio.getMusicPosition();
+				if (time > 0.0f)
 				{
-					time = expectedTime;
+					time += context.workingData.musicOffset / 1000.0f;
 					context.cursorTick =
-					    accumulateTicks(expectedTime, TICKS_PER_BEAT, context.score.tempoChanges);
+					    accumulateTicks(time, TICKS_PER_BEAT, context.score.tempoChanges);
+				}
+				else if (context.workingData.musicOffset > 0.0f)
+				{
+					float engineTime = context.audio.getAudioEngineAbsoluteTime();
+					float elapsed = (engineTime - engineStartTime) * playbackSpeed;
+					float expectedTime = playStartTime + elapsed;
+
+					if (expectedTime < context.workingData.musicOffset / 1000.0f)
+					{
+						time = expectedTime;
+						context.cursorTick =
+						    accumulateTicks(expectedTime, TICKS_PER_BEAT, context.score.tempoChanges);
+					}
 				}
 			}
 		}
@@ -2688,43 +2691,42 @@ namespace MikuMikuWorld
 				const float snappedLaneOffset = std::round(laneOffset);
 				const int tickDiff = snapTickFromPos(-mousePos.y) - snapTickFromPos(-dragStart.y);
 
-				const bool canMoveNotesLane =
-				    !std::any_of(scoreContext.selectedNotes.begin(),
-				                 scoreContext.selectedNotes.end(),
-				                 [this, snappedLaneOffset, minLane, maxLane](const auto id)
-				                 {
-					                 const auto& n = prevUpdateScore.notes.at(id);
-					                 return n.lane + snappedLaneOffset < minLane ||
-					                        n.lane + n.width + snappedLaneOffset > maxLane + 1;
-				                 });
+				float minLaneOffset = -9999.0f;
+				float maxLaneOffset = 9999.0f;
+				for (const auto id : scoreContext.selectedNotes)
+				{
+					const auto& n = prevUpdateScore.notes.at(id);
+					float minL = minLane - n.lane;
+					float maxL = (maxLane - n.width + 1) - n.lane;
+					minLaneOffset = std::max(minLaneOffset, minL);
+					maxLaneOffset = std::min(maxLaneOffset, maxL);
+				}
+				for (const auto id : scoreContext.selectedSpeedChanges)
+				{
+					const auto& sc = prevUpdateScore.speedChanges.at(id);
+					float minL = -2.0f - sc.lane;
+					float maxL = (18.0f - sc.width + 1.0f) - sc.lane;
+					minLaneOffset = std::max(minLaneOffset, minL);
+					maxLaneOffset = std::min(maxLaneOffset, maxL);
+				}
 
-				const bool canMoveNotesTick =
-				    !std::any_of(scoreContext.selectedNotes.begin(),
-				                 scoreContext.selectedNotes.end(), [this, tickDiff](const auto id)
-				                 { return prevUpdateScore.notes.at(id).tick + tickDiff < 0; });
+				int minTickDiff = -999999;
+				bool hasLayerStart = false;
+				for (const auto id : scoreContext.selectedNotes)
+				{
+					const auto& n = prevUpdateScore.notes.at(id);
+					minTickDiff = std::max(minTickDiff, -n.tick);
+				}
+				for (const auto id : scoreContext.selectedSpeedChanges)
+				{
+					const auto& sc = prevUpdateScore.speedChanges.at(id);
+					minTickDiff = std::max(minTickDiff, -sc.tick);
+					if (sc.isLayerStart)
+						hasLayerStart = true;
+				}
 
-				const bool canMoveSpeedChangesLane =
-				    !std::any_of(scoreContext.selectedSpeedChanges.begin(),
-				                 scoreContext.selectedSpeedChanges.end(),
-				                 [this, snappedLaneOffset](const auto id)
-				                 {
-					                 const auto& sc = prevUpdateScore.speedChanges.at(id);
-					                 return sc.lane + snappedLaneOffset < -2.0f ||
-					                        sc.lane + sc.width + snappedLaneOffset > 19.0f;
-				                 });
-
-				const bool canMoveSpeedChangesTick =
-				    !std::any_of(
-				        scoreContext.selectedSpeedChanges.begin(),
-				        scoreContext.selectedSpeedChanges.end(),
-				        [this, tickDiff](const auto id)
-				        {
-					        return prevUpdateScore.speedChanges.at(id).tick + tickDiff < 0 ||
-					               (prevUpdateScore.speedChanges.at(id).isLayerStart && tickDiff != 0);
-				        });
-
-				const float effectiveLaneOffset = (canMoveNotesLane && canMoveSpeedChangesLane) ? snappedLaneOffset : 0.0f;
-				const int effectiveTickDiff = (canMoveNotesTick && canMoveSpeedChangesTick) ? tickDiff : 0;
+				const float effectiveLaneOffset = std::clamp(snappedLaneOffset, minLaneOffset, maxLaneOffset);
+				const int effectiveTickDiff = hasLayerStart ? 0 : std::max(tickDiff, minTickDiff);
 
 				if (effectiveLaneOffset != 0.0f || effectiveTickDiff != 0)
 				{
@@ -3044,43 +3046,42 @@ namespace MikuMikuWorld
 				const float snappedLaneOffset = std::round(laneOffset);
 				const int tickDiff = snapTickFromPos(-mousePos.y) - snapTickFromPos(-dragStart.y);
 
-				const bool canMoveNotesLane =
-				    !std::any_of(scoreContext.selectedNotes.begin(),
-				                 scoreContext.selectedNotes.end(),
-				                 [this, snappedLaneOffset, minLane, maxLane](const auto id)
-				                 {
-					                 const auto& n = prevUpdateScore.notes.at(id);
-					                 return n.lane + snappedLaneOffset < minLane ||
-					                        n.lane + n.width + snappedLaneOffset > maxLane + 1;
-				                 });
+				float minLaneOffset = -9999.0f;
+				float maxLaneOffset = 9999.0f;
+				for (const auto id : scoreContext.selectedNotes)
+				{
+					const auto& n = prevUpdateScore.notes.at(id);
+					float minL = minLane - n.lane;
+					float maxL = (maxLane - n.width + 1) - n.lane;
+					minLaneOffset = std::max(minLaneOffset, minL);
+					maxLaneOffset = std::min(maxLaneOffset, maxL);
+				}
+				for (const auto id : scoreContext.selectedSpeedChanges)
+				{
+					const auto& sc = prevUpdateScore.speedChanges.at(id);
+					float minL = -2.0f - sc.lane;
+					float maxL = (18.0f - sc.width + 1.0f) - sc.lane;
+					minLaneOffset = std::max(minLaneOffset, minL);
+					maxLaneOffset = std::min(maxLaneOffset, maxL);
+				}
 
-				const bool canMoveNotesTick =
-				    !std::any_of(scoreContext.selectedNotes.begin(),
-				                 scoreContext.selectedNotes.end(), [this, tickDiff](const auto id)
-				                 { return prevUpdateScore.notes.at(id).tick + tickDiff < 0; });
+				int minTickDiff = -999999;
+				bool hasLayerStart = false;
+				for (const auto id : scoreContext.selectedNotes)
+				{
+					const auto& n = prevUpdateScore.notes.at(id);
+					minTickDiff = std::max(minTickDiff, -n.tick);
+				}
+				for (const auto id : scoreContext.selectedSpeedChanges)
+				{
+					const auto& sc = prevUpdateScore.speedChanges.at(id);
+					minTickDiff = std::max(minTickDiff, -sc.tick);
+					if (sc.isLayerStart)
+						hasLayerStart = true;
+				}
 
-				const bool canMoveSpeedChangesLane =
-				    !std::any_of(scoreContext.selectedSpeedChanges.begin(),
-				                 scoreContext.selectedSpeedChanges.end(),
-				                 [this, snappedLaneOffset](const auto id)
-				                 {
-					                 const auto& sc = prevUpdateScore.speedChanges.at(id);
-					                 return sc.lane + snappedLaneOffset < -2.0f ||
-					                        sc.lane + sc.width + snappedLaneOffset > 19.0f;
-				                 });
-
-				const bool canMoveSpeedChangesTick =
-				    !std::any_of(
-				        scoreContext.selectedSpeedChanges.begin(),
-				        scoreContext.selectedSpeedChanges.end(),
-				        [this, tickDiff](const auto id)
-				        {
-					        return prevUpdateScore.speedChanges.at(id).tick + tickDiff < 0 ||
-					               (prevUpdateScore.speedChanges.at(id).isLayerStart && tickDiff != 0);
-				        });
-
-				const float effectiveLaneOffset = (canMoveNotesLane && canMoveSpeedChangesLane) ? snappedLaneOffset : 0.0f;
-				const int effectiveTickDiff = (canMoveNotesTick && canMoveSpeedChangesTick) ? tickDiff : 0;
+				const float effectiveLaneOffset = std::clamp(snappedLaneOffset, minLaneOffset, maxLaneOffset);
+				const int effectiveTickDiff = hasLayerStart ? 0 : std::max(tickDiff, minTickDiff);
 
 				if (effectiveLaneOffset != 0.0f || effectiveTickDiff != 0)
 				{
@@ -4374,12 +4375,28 @@ namespace MikuMikuWorld
 		holdStep.parentID = holdStart.ID;
 		holdStep.layer_id = scoreContext.selectedLayer;
 
-		scoreContext.score.notes[holdStep.ID] = holdStep;
+		Note& oldEnd = scoreContext.score.notes.at(hold.hold_end.ID);
+		if (holdStep.tick > oldEnd.tick)
+		{
+			oldEnd.setType(NoteType::HoldMid);
+			hold.steps.push_back({
+				oldEnd.ID,
+				oldEnd.getStepType()
+			});
 
-		hold.steps.push_back({
-		    holdStep.ID,
-		    holdStep.getStepType(),
-		});
+			holdStep.setType(NoteType::HoldEnd);
+			holdStep.setStepType(HoldStepType::Normal);
+			scoreContext.score.notes[holdStep.ID] = holdStep;
+			hold.hold_end.ID = holdStep.ID;
+		}
+		else
+		{
+			scoreContext.score.notes[holdStep.ID] = holdStep;
+			hold.steps.push_back({
+				holdStep.ID,
+				holdStep.getStepType(),
+			});
+		}
 
 		// sort steps in-case the step is inserted before/after existing steps
 		hold.sortHoldSteps(scoreContext.score);
@@ -4543,6 +4560,7 @@ namespace MikuMikuWorld
 			context.audio.setLastPlaybackTime(time);
 			context.audio.syncAudioEngineTimer();
 			engineStartTime = context.audio.getAudioEngineAbsoluteTime();
+			firstFrameOfPlayback = true;
 		}
 		else
 		{
@@ -4668,7 +4686,7 @@ namespace MikuMikuWorld
 					playHoldSegmentSE(note, *nextNote, notePlayTime);
 				}
 			}
-			else if (time == playStartTime)
+			else if (firstFrameOfPlayback)
 			{
 				if (noteTime >= time && offsetNoteTime < time)
 				{
@@ -4686,6 +4704,7 @@ namespace MikuMikuWorld
 				}
 			}
 		}
+		firstFrameOfPlayback = false;
 	}
 
 	void ScoreEditorTimeline::drawWaveform() const
