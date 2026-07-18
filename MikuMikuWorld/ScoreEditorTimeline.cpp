@@ -518,20 +518,13 @@ namespace MikuMikuWorld
 				Note& lastMid = scoreContext.score.notes.at(hold.steps[hold.steps.size() - 1].ID);
 				if (end.tick < lastMid.tick)
 				{
-					if (end.isFlick())
+					if (!end.isFlick())
 					{
-						// A flick stays a flick at the new end note
-						lastMid.setType(end.getType());
-						lastMid.flick = end.flick;
 						end.setType(NoteType::HoldMid);
 					}
-					else
+					if (!lastMid.isFlick())
 					{
-						end.setType(NoteType::HoldMid);
-						if (!lastMid.isFlick())
-						{
-							lastMid.setType(NoteType::HoldEnd);
-						}
+						lastMid.setType(NoteType::HoldEnd);
 					}
 
 					// Preserve step types with their respective notes
@@ -4421,17 +4414,11 @@ namespace MikuMikuWorld
 		Note& oldEnd = scoreContext.score.notes.at(hold.hold_end.ID);
 		if (holdStep.tick > oldEnd.tick)
 		{
-			if (oldEnd.isFlick())
-			{
-				holdStep.setType(oldEnd.getType());
-				holdStep.flick = oldEnd.flick;
-				oldEnd.setType(NoteType::HoldMid);
-			}
-			else
+			if (!oldEnd.isFlick())
 			{
 				oldEnd.setType(NoteType::HoldMid);
-				holdStep.setType(NoteType::HoldEnd);
 			}
+			holdStep.setType(NoteType::HoldEnd);
 
 			hold.steps.push_back({
 				oldEnd.ID,
