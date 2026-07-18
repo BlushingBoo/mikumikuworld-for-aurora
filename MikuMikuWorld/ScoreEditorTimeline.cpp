@@ -840,16 +840,40 @@ namespace MikuMikuWorld
 
 				if (resetNoteSfx)
 				{
-					if (concernedNote.connectorSfx != CustomSoundEffect::Default)
+					// Apply default customSoundEffect based on the note type
+					CustomSoundEffect targetSfx = CustomSoundEffect::Default;
+					if (concernedNote.isFlick())
 					{
-						concernedNote.connectorSfx = CustomSoundEffect::Default;
+						targetSfx = (CustomSoundEffect)config.defaultFlickSfx;
+					}
+					else if (concernedNote.getType() == NoteType::Tap)
+					{
+						targetSfx = (CustomSoundEffect)config.defaultTapSfx;
+					}
+					else if (concernedNote.getType() == NoteType::HoldStart)
+					{
+						targetSfx = (CustomSoundEffect)config.defaultHoldStartSfx;
+					}
+					else if (concernedNote.getType() == NoteType::HoldMid || concernedNote.getType() == NoteType::HoldEnd)
+					{
+						targetSfx = (CustomSoundEffect)config.defaultTickSfx;
+					}
+
+					if (concernedNote.customSoundEffect != targetSfx)
+					{
+						concernedNote.customSoundEffect = targetSfx;
 						edited = true;
 					}
 
-					if (concernedNote.customSoundEffect != CustomSoundEffect::Default)
+					// Apply default connectorSfx if it is a hold note
+					if (concernedNote.isHold(scoreContext.score.holdNotes))
 					{
-						concernedNote.customSoundEffect = CustomSoundEffect::Default;
-						edited = true;
+						CustomSoundEffect targetConnSfx = (CustomSoundEffect)config.defaultConnectorSfx;
+						if (concernedNote.connectorSfx != targetConnSfx)
+						{
+							concernedNote.connectorSfx = targetConnSfx;
+							edited = true;
+						}
 					}
 				}
 
@@ -3369,9 +3393,18 @@ namespace MikuMikuWorld
 
 				for (int i = 0; i < hold_note.steps.size(); ++i)
 				{
+					if (s1 == -2)
+					{
+						if (hold_note.steps[i].step_type != HoldStepType::Skip)
+						{
+							s1 = i;
+						}
+						continue;
+					}
+
 					s2 = i;
 					const Note& n1 = s1 == -1 ? holdStart : notes.at(hold_note.steps[s1].ID);
-					const Note& n2 = s2 == -1 ? holdEnd : notes.at(hold_note.steps[s2].ID);
+					const Note& n2 = notes.at(hold_note.steps[s2].ID);
 					
 					CustomSoundEffect segmentSfx = n2.connectorSfx;
 					Color segmentTint = getSegmentTint(segmentSfx, tint_);
@@ -3379,15 +3412,25 @@ namespace MikuMikuWorld
 					drawHoldCurve(n1, n2, segmentTint, offsetTicks, offsetLane, 1, 1,
 					              selectedLayer, segmentSfx);
 
-					s1 = s2;
+					if (hold_note.steps[i].step_type == HoldStepType::Skip)
+					{
+						s1 = -2;
+					}
+					else
+					{
+						s1 = s2;
+					}
 				}
 
-				const Note& n1 = s1 == -1 ? holdStart : notes.at(hold_note.steps[s1].ID);
-				CustomSoundEffect segmentSfx = holdEnd.connectorSfx;
-				Color segmentTint = getSegmentTint(segmentSfx, tint_);
+				if (s1 >= -1)
+				{
+					const Note& n1 = s1 == -1 ? holdStart : notes.at(hold_note.steps[s1].ID);
+					CustomSoundEffect segmentSfx = holdEnd.connectorSfx;
+					Color segmentTint = getSegmentTint(segmentSfx, tint_);
 
-				drawHoldCurve(n1, holdEnd, segmentTint, offsetTicks, offsetLane, 1, 1,
-				              selectedLayer, segmentSfx);
+					drawHoldCurve(n1, holdEnd, segmentTint, offsetTicks, offsetLane, 1, 1,
+					              selectedLayer, segmentSfx);
+				}
 			}
 
 			s1 = -1;
@@ -4377,13 +4420,23 @@ namespace MikuMikuWorld
 		Note& oldEnd = scoreContext.score.notes.at(hold.hold_end.ID);
 		if (holdStep.tick > oldEnd.tick)
 		{
-			oldEnd.setType(NoteType::HoldMid);
+			if (oldEnd.isFlick())
+			{
+				holdStep.setType(oldEnd.getType());
+				holdStep.flick = oldEnd.flick;
+				oldEnd.setType(NoteType::HoldMid);
+			}
+			else
+			{
+				oldEnd.setType(NoteType::HoldMid);
+				holdStep.setType(NoteType::HoldEnd);
+			}
+
 			hold.steps.push_back({
 				oldEnd.ID,
 				oldEnd.getStepType()
 			});
 
-			holdStep.setType(NoteType::HoldEnd);
 			holdStep.setStepType(HoldStepType::Normal);
 			scoreContext.score.notes[holdStep.ID] = holdStep;
 			hold.hold_end.ID = holdStep.ID;
