@@ -3385,20 +3385,36 @@ namespace MikuMikuWorld
 					return baseTint;
 				};
 
+				auto getEffectiveNote = [this, &notes](const Note& n) -> Note
+				{
+					if (n.getStepType() == HoldStepType::Skip)
+					{
+						Note copy = n;
+						const auto [holdNoteBelow, holdNoteAbove] =
+						    n.getNonSkippedHoldStepNeighbours(scoreContext.score);
+
+						if (holdNoteBelow.has_value() && holdNoteAbove.has_value())
+						{
+							const auto ratio =
+							    (float)(n.tick - holdNoteBelow.value().get().tick) /
+							    (float)(holdNoteAbove.value().get().tick - holdNoteBelow.value().get().tick);
+
+							copy.lane = std::lerp(holdNoteBelow.value().get().lane,
+							                      holdNoteAbove.value().get().lane, ratio);
+						}
+						return copy;
+					}
+					return n;
+				};
+
 				for (int i = 0; i < hold_note.steps.size(); ++i)
 				{
-					if (s1 == -2)
-					{
-						if (hold_note.steps[i].step_type != HoldStepType::Skip)
-						{
-							s1 = i;
-						}
-						continue;
-					}
-
 					s2 = i;
-					const Note& n1 = s1 == -1 ? holdStart : notes.at(hold_note.steps[s1].ID);
-					const Note& n2 = notes.at(hold_note.steps[s2].ID);
+					const Note& raw_n1 = s1 == -1 ? holdStart : notes.at(hold_note.steps[s1].ID);
+					const Note& raw_n2 = notes.at(hold_note.steps[s2].ID);
+
+					Note n1 = getEffectiveNote(raw_n1);
+					Note n2 = getEffectiveNote(raw_n2);
 					
 					CustomSoundEffect segmentSfx = n2.connectorSfx;
 					Color segmentTint = getSegmentTint(segmentSfx, tint_);
@@ -3406,25 +3422,18 @@ namespace MikuMikuWorld
 					drawHoldCurve(n1, n2, segmentTint, offsetTicks, offsetLane, 1, 1,
 					              selectedLayer, segmentSfx);
 
-					if (hold_note.steps[i].step_type == HoldStepType::Skip)
-					{
-						s1 = -2;
-					}
-					else
-					{
-						s1 = s2;
-					}
+					s1 = s2;
 				}
 
-				if (s1 >= -1)
-				{
-					const Note& n1 = s1 == -1 ? holdStart : notes.at(hold_note.steps[s1].ID);
-					CustomSoundEffect segmentSfx = holdEnd.connectorSfx;
-					Color segmentTint = getSegmentTint(segmentSfx, tint_);
+				const Note& raw_n1 = s1 == -1 ? holdStart : notes.at(hold_note.steps[s1].ID);
+				Note n1 = getEffectiveNote(raw_n1);
+				Note n2 = getEffectiveNote(holdEnd);
 
-					drawHoldCurve(n1, holdEnd, segmentTint, offsetTicks, offsetLane, 1, 1,
-					              selectedLayer, segmentSfx);
-				}
+				CustomSoundEffect segmentSfx = holdEnd.connectorSfx;
+				Color segmentTint = getSegmentTint(segmentSfx, tint_);
+
+				drawHoldCurve(n1, n2, segmentTint, offsetTicks, offsetLane, 1, 1,
+				              selectedLayer, segmentSfx);
 			}
 
 			s1 = -1;
