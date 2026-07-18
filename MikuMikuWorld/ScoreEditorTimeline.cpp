@@ -2947,10 +2947,10 @@ namespace MikuMikuWorld
 			isHoldingNote = true;
 
 			float speedDiff = 0.0f;
-			if (ImGui::IsKeyPressed(ImGuiKey_W, false)) speedDiff = 1.0f;
-			else if (ImGui::IsKeyPressed(ImGuiKey_S, false)) speedDiff = -1.0f;
-			else if (ImGui::IsKeyPressed(ImGuiKey_D, false)) speedDiff = 0.1f;
-			else if (ImGui::IsKeyPressed(ImGuiKey_A, false)) speedDiff = -0.1f;
+			if (ImGui::IsKeyPressed(ImGuiKey_W, true)) speedDiff = 1.0f;
+			else if (ImGui::IsKeyPressed(ImGuiKey_S, true)) speedDiff = -1.0f;
+			else if (ImGui::IsKeyPressed(ImGuiKey_D, true)) speedDiff = 0.1f;
+			else if (ImGui::IsKeyPressed(ImGuiKey_A, true)) speedDiff = -0.1f;
 
 			if (speedDiff != 0.0f)
 			{
