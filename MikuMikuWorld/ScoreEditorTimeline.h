@@ -234,7 +234,7 @@ namespace MikuMikuWorld
 					  const bool isOnSelectedLayer = true) const;
 
 		void updateSpeedChange(SpeedChange& speedChange, EditArgs& edit);
-		bool speedChangeNoteControl(SpeedChange& speedChange, const ImVec2& pos, const ImVec2& sz, const char* const id, const ImGuiMouseCursor cursor);
+		bool speedChangeNoteControl(SpeedChange& speedChange, const ImVec2& pos, const ImVec2& sz, const char* const id, const ImGuiMouseCursor cursor, EditArgs& edit);
 
 		/// @brief Status bar: playback controls, division, zoom, current time and rhythm
 		void drawStatusbar();

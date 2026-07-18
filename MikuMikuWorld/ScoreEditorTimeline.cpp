@@ -2892,7 +2892,7 @@ namespace MikuMikuWorld
 
 	bool ScoreEditorTimeline::speedChangeNoteControl(SpeedChange& speedChange, const ImVec2& pos,
 	                                                 const ImVec2& sz, const char* const id,
-	                                                 const ImGuiMouseCursor cursor)
+	                                                 const ImGuiMouseCursor cursor, EditArgs& edit)
 	{
 		if (!mouseInTimeline && !isHoldingNote)
 		{
@@ -2945,6 +2945,39 @@ namespace MikuMikuWorld
 		{
 			ImGui::SetMouseCursor(cursor);
 			isHoldingNote = true;
+
+			float speedDiff = 0.0f;
+			if (ImGui::IsKeyPressed(ImGuiKey_W, false)) speedDiff = 1.0f;
+			else if (ImGui::IsKeyPressed(ImGuiKey_S, false)) speedDiff = -1.0f;
+			else if (ImGui::IsKeyPressed(ImGuiKey_D, false)) speedDiff = 0.1f;
+			else if (ImGui::IsKeyPressed(ImGuiKey_A, false)) speedDiff = -0.1f;
+
+			if (speedDiff != 0.0f)
+			{
+				Score prev = scoreContext.score;
+				bool edited = false;
+
+				if (scoreContext.selectedSpeedChanges.find(speedChange.ID) != scoreContext.selectedSpeedChanges.end())
+				{
+					for (int id : scoreContext.selectedSpeedChanges)
+					{
+						scoreContext.score.speedChanges.at(id).speed += speedDiff;
+					}
+					edited = true;
+				}
+				else
+				{
+					scoreContext.score.speedChanges.at(speedChange.ID).speed += speedDiff;
+					edited = true;
+				}
+
+				if (edited)
+				{
+					scoreContext.pushHistory("Change speed changes", prev, scoreContext.score);
+					edit.speedChangeValue = scoreContext.score.speedChanges.at(speedChange.ID).speed;
+				}
+			}
+
 			if (ImGui::IsMouseDragging(ImGuiMouseButton_Left))
 			{
 				if (!isMovingNote)
@@ -2992,39 +3025,6 @@ namespace MikuMikuWorld
 		{
 			isHoveringNote = true;
 
-			float speedDiff = 0.0f;
-			if (ImGui::IsKeyDown(ImGuiKey_W)) speedDiff = 1.0f;
-			else if (ImGui::IsKeyDown(ImGuiKey_S)) speedDiff = -1.0f;
-			else if (ImGui::IsKeyDown(ImGuiKey_D)) speedDiff = 0.1f;
-			else if (ImGui::IsKeyDown(ImGuiKey_A)) speedDiff = -0.1f;
-
-			if (speedDiff != 0.0f && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !UI::isAnyPopupOpen())
-			{
-				Score prev = scoreContext.score;
-				bool edited = false;
-
-				if (scoreContext.selectedSpeedChanges.find(speedChange.ID) != scoreContext.selectedSpeedChanges.end())
-				{
-					for (int id : scoreContext.selectedSpeedChanges)
-					{
-						scoreContext.score.speedChanges.at(id).speed += speedDiff;
-					}
-					edited = true;
-				}
-				else
-				{
-					scoreContext.score.speedChanges.at(speedChange.ID).speed += speedDiff;
-					edited = true;
-				}
-
-				if (edited)
-				{
-					scoreContext.pushHistory("Change speed changes", prev, scoreContext.score);
-					edit.speedChangeValue = scoreContext.score.speedChanges.at(speedChange.ID).speed;
-				}
-				return;
-			}
-
 			const auto noteYDistance =
 			    std::abs((btnPosY + notesHeight / 2 - visualOffset - position.y) - mousePos.y);
 			if (noteYDistance < minNoteYDistance || io.KeyCtrl)
@@ -3068,7 +3068,7 @@ namespace MikuMikuWorld
 
 		ImGui::PushID(IO::formatString("sc_%d", speedChange.ID).c_str());
 		if (speedChangeNoteControl(speedChange, pos, noteSz, "speedChange_btn",
-		                           ImGuiMouseCursor_Hand))
+		                           ImGuiMouseCursor_Hand, edit))
 		{
 			if (isMovingNote)
 			{
