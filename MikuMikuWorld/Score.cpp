@@ -548,6 +548,8 @@ namespace MikuMikuWorld
 				continue;
 			}
 
+			hold.sortHoldSteps(score);
+
 			std::vector<int> noteIDs;
 			noteIDs.push_back(hold.hold_start.ID);
 			for (const auto& step : hold.steps)
