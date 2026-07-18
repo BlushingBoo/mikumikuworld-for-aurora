@@ -3365,11 +3365,6 @@ namespace MikuMikuWorld
 
 				for (int i = 0; i < hold_note.steps.size(); ++i)
 				{
-					if (hold_note.steps[i].step_type == HoldStepType::Skip)
-					{
-						continue;
-					}
-
 					s2 = i;
 					const Note& n1 = s1 == -1 ? holdStart : notes.at(hold_note.steps[s1].ID);
 					const Note& n2 = s2 == -1 ? holdEnd : notes.at(hold_note.steps[s2].ID);
