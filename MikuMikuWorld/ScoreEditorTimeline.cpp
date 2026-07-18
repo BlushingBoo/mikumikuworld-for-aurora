@@ -2991,6 +2991,40 @@ namespace MikuMikuWorld
 		if (ImGui::IsMouseHoveringRect(pos, pos + noteSz, false) && mouseInTimeline)
 		{
 			isHoveringNote = true;
+
+			float speedDiff = 0.0f;
+			if (ImGui::IsKeyDown(ImGuiKey_W)) speedDiff = 1.0f;
+			else if (ImGui::IsKeyDown(ImGuiKey_S)) speedDiff = -1.0f;
+			else if (ImGui::IsKeyDown(ImGuiKey_D)) speedDiff = 0.1f;
+			else if (ImGui::IsKeyDown(ImGuiKey_A)) speedDiff = -0.1f;
+
+			if (speedDiff != 0.0f && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !UI::isAnyPopupOpen())
+			{
+				Score prev = scoreContext.score;
+				bool edited = false;
+
+				if (scoreContext.selectedSpeedChanges.find(speedChange.ID) != scoreContext.selectedSpeedChanges.end())
+				{
+					for (int id : scoreContext.selectedSpeedChanges)
+					{
+						scoreContext.score.speedChanges.at(id).speed += speedDiff;
+					}
+					edited = true;
+				}
+				else
+				{
+					scoreContext.score.speedChanges.at(speedChange.ID).speed += speedDiff;
+					edited = true;
+				}
+
+				if (edited)
+				{
+					scoreContext.pushHistory("Change speed changes", prev, scoreContext.score);
+					edit.speedChangeValue = scoreContext.score.speedChanges.at(speedChange.ID).speed;
+				}
+				return;
+			}
+
 			const auto noteYDistance =
 			    std::abs((btnPosY + notesHeight / 2 - visualOffset - position.y) - mousePos.y);
 			if (noteYDistance < minNoteYDistance || io.KeyCtrl)
@@ -3000,67 +3034,33 @@ namespace MikuMikuWorld
 
 				if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !UI::isAnyPopupOpen())
 				{
-					float speedDiff = 0.0f;
-					if (ImGui::IsKeyDown(ImGuiKey_W)) speedDiff = 1.0f;
-					else if (ImGui::IsKeyDown(ImGuiKey_S)) speedDiff = -1.0f;
-					else if (ImGui::IsKeyDown(ImGuiKey_D)) speedDiff = 0.1f;
-					else if (ImGui::IsKeyDown(ImGuiKey_A)) speedDiff = -0.1f;
-
-					if (speedDiff != 0.0f)
+					if (!io.KeyCtrl && !io.KeyAlt &&
+						scoreContext.selectedSpeedChanges.find(speedChange.ID) ==
+							scoreContext.selectedSpeedChanges.end())
 					{
-						Score prev = scoreContext.score;
-						bool edited = false;
+						scoreContext.selectedNotes.clear();
+						scoreContext.selectedSpeedChanges.clear();
+					}
 
-						if (scoreContext.selectedSpeedChanges.find(speedChange.ID) != scoreContext.selectedSpeedChanges.end())
-						{
-							for (int id : scoreContext.selectedSpeedChanges)
-							{
-								scoreContext.score.speedChanges.at(id).speed += speedDiff;
-							}
-							edited = true;
-						}
-						else
-						{
-							scoreContext.score.speedChanges.at(speedChange.ID).speed += speedDiff;
-							edited = true;
-						}
-
-						if (edited)
-						{
-							scoreContext.pushHistory("Change speed changes", prev, scoreContext.score);
-							edit.speedChangeValue = scoreContext.score.speedChanges.at(speedChange.ID).speed;
-						}
+					if (io.KeyCtrl && scoreContext.selectedSpeedChanges.find(speedChange.ID) !=
+										  scoreContext.selectedSpeedChanges.end())
+					{
+						scoreContext.selectedSpeedChanges.erase(speedChange.ID);
 					}
 					else
 					{
-						if (!io.KeyCtrl && !io.KeyAlt &&
-							scoreContext.selectedSpeedChanges.find(speedChange.ID) ==
-								scoreContext.selectedSpeedChanges.end())
-						{
-							scoreContext.selectedNotes.clear();
-							scoreContext.selectedSpeedChanges.clear();
-						}
+						scoreContext.selectedSpeedChanges.insert(speedChange.ID);
+					}
 
-						if (io.KeyCtrl && scoreContext.selectedSpeedChanges.find(speedChange.ID) !=
-											  scoreContext.selectedSpeedChanges.end())
-						{
-							scoreContext.selectedSpeedChanges.erase(speedChange.ID);
-						}
-						else
-						{
-							scoreContext.selectedSpeedChanges.insert(speedChange.ID);
-						}
-
-						if (scoreContext.selectedSpeedChanges.find(speedChange.ID) !=
-							scoreContext.selectedSpeedChanges.end())
-						{
-							holdingNote = speedChange.ID;
-							Note TransformProxy;
-							TransformProxy.tick = speedChange.tick;
-							TransformProxy.lane = speedChange.lane;
-							TransformProxy.width = speedChange.width;
-							noteTransformOrigin = NoteTransform::fromNote(TransformProxy);
-						}
+					if (scoreContext.selectedSpeedChanges.find(speedChange.ID) !=
+						scoreContext.selectedSpeedChanges.end())
+					{
+						holdingNote = speedChange.ID;
+						Note TransformProxy;
+						TransformProxy.tick = speedChange.tick;
+						TransformProxy.lane = speedChange.lane;
+						TransformProxy.width = speedChange.width;
+						noteTransformOrigin = NoteTransform::fromNote(TransformProxy);
 					}
 				}
 			}
