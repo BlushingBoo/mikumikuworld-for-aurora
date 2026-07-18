@@ -5,6 +5,7 @@
 
 #define MINIAUDIO_IMPLEMENTATION
 #include "Sound.h"
+#include <opusfile.h>
 
 namespace Audio
 {
@@ -154,6 +155,60 @@ namespace Audio
 							 sampleRate, 
 							 channels, 
 							 frameCount, 
+							 samples);
+			return mmw::Result::Ok();
+		}
+		else if (fileExtension == ".opus")
+		{
+			int error;
+			OggOpusFile* of = op_open_memory(bytes.data(), bytes.size(), &error);
+			if (!of)
+			{
+				return mmw::Result(mmw::ResultStatus::Error, "Failed to open opus memory stream");
+			}
+
+			int channels = op_channel_count(of, -1);
+			int sampleRate = 48000;
+
+			ogg_int64_t totalSamples = op_pcm_total(of, -1);
+			if (totalSamples < 0)
+			{
+				op_free(of);
+				return mmw::Result(mmw::ResultStatus::Error, "Failed to query total opus samples");
+			}
+
+			int64_t frameCount = totalSamples;
+			int16_t* samples = (int16_t*)malloc(frameCount * channels * sizeof(int16_t));
+			if (!samples)
+			{
+				op_free(of);
+				return mmw::Result(mmw::ResultStatus::Error, "Failed to allocate memory for decoded opus samples");
+			}
+
+			int64_t totalFramesRead = 0;
+			int li = 0;
+			while (totalFramesRead < frameCount)
+			{
+				int read_samples = op_read(of, samples + totalFramesRead * channels, (frameCount - totalFramesRead) * channels, &li);
+				if (read_samples == 0)
+				{
+					break;
+				}
+				else if (read_samples < 0)
+				{
+					free(samples);
+					op_free(of);
+					return mmw::Result(mmw::ResultStatus::Error, "Error decoding opus stream");
+				}
+				totalFramesRead += read_samples;
+			}
+
+			op_free(of);
+
+			sound.initialize(nameWithoutExtension, 
+							 sampleRate, 
+							 channels, 
+							 totalFramesRead, 
 							 samples);
 			return mmw::Result::Ok();
 		}

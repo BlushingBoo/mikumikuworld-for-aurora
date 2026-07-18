@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
-project(MikuMikuWorld VERSION 4.6.0 LANGUAGES C CXX)
+project(MikuMikuWorld VERSION 4.6.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -30,6 +30,30 @@ FetchContent_Declare(
     GIT_TAG        main
 )
 FetchContent_MakeAvailable(portable-file-dialogs)
+
+# Ogg, Opus, Opusfile dependencies for Opus support
+set(OPUS_BUILD_PROGRAMS OFF CACHE BOOL "" FORCE)
+set(OPUS_BUILD_TESTING OFF CACHE BOOL "" FORCE)
+set(OP_DISABLE_HTTP ON CACHE BOOL "" FORCE)
+set(OP_DISABLE_EXAMPLES ON CACHE BOOL "" FORCE)
+set(OP_DISABLE_DOCS ON CACHE BOOL "" FORCE)
+
+FetchContent_Declare(
+    ogg
+    GIT_REPOSITORY https://github.com/xiph/ogg.git
+    GIT_TAG        v1.3.5
+)
+FetchContent_Declare(
+    opus
+    GIT_REPOSITORY https://github.com/xiph/opus.git
+    GIT_TAG        v1.5.2
+)
+FetchContent_Declare(
+    opusfile
+    GIT_REPOSITORY https://github.com/xiph/opusfile.git
+    GIT_TAG        master
+)
+FetchContent_MakeAvailable(ogg opus opusfile)
 
 # Source Files
 set(SOURCES
@@ -111,7 +135,7 @@ target_compile_definitions(MikuMikuWorld PRIVATE
     _CRT_SECURE_NO_WARNINGS
     _ENABLE_EXTENDED_ALIGNED_STORAGE
     NOMINMAX
-    MMW_VERSION="4.6.0.0"
+    MMW_VERSION="4.6.1.0"
 )
 
 # OpenGL Find & Link
@@ -140,6 +164,9 @@ endif()
 target_link_libraries(MikuMikuWorld PRIVATE
     glfw
     portable_file_dialogs
+    ogg
+    opus
+    opusfile
 )
 
 # Platform Specific Link Libraries

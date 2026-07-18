@@ -980,8 +980,20 @@ namespace MikuMikuWorld
 
 			if (toggleInterpolation && !sc.isLayerStart)
 			{
-				sc.interpolation = !sc.interpolation;
-				edited = true;
+				if (!sc.interpolation)
+				{
+					sc.interpolation = true;
+					edited = true;
+				}
+			}
+
+			if (resetProps && !sc.isLayerStart)
+			{
+				if (sc.interpolation)
+				{
+					sc.interpolation = false;
+					edited = true;
+				}
 			}
 		}
 
@@ -1095,6 +1107,40 @@ namespace MikuMikuWorld
 			if (io.KeyCtrl)
 			{
 				setZoom(zoom + (io.MouseWheel * 0.1f));
+			}
+			else if (ImGui::IsKeyDown(ImGuiKey_W) || ImGui::IsKeyDown(ImGuiKey_S))
+			{
+				if (io.MouseWheel != 0.0f)
+				{
+					float speedDiff = io.MouseWheel * 1.0f;
+					edit.speedChangeValue += speedDiff;
+					if (!scoreContext.selectedSpeedChanges.empty())
+					{
+						Score prev = scoreContext.score;
+						for (const auto id : scoreContext.selectedSpeedChanges)
+						{
+							scoreContext.score.speedChanges.at(id).speed += speedDiff;
+						}
+						scoreContext.pushHistory("Change speed changes", prev, scoreContext.score);
+					}
+				}
+			}
+			else if (ImGui::IsKeyDown(ImGuiKey_A) || ImGui::IsKeyDown(ImGuiKey_D))
+			{
+				if (io.MouseWheel != 0.0f)
+				{
+					float speedDiff = io.MouseWheel * 0.1f;
+					edit.speedChangeValue += speedDiff;
+					if (!scoreContext.selectedSpeedChanges.empty())
+					{
+						Score prev = scoreContext.score;
+						for (const auto id : scoreContext.selectedSpeedChanges)
+						{
+							scoreContext.score.speedChanges.at(id).speed += speedDiff;
+						}
+						scoreContext.pushHistory("Change speed changes", prev, scoreContext.score);
+					}
+				}
 			}
 			else
 			{
@@ -2242,8 +2288,49 @@ namespace MikuMikuWorld
 		const float xt = laneToPosition(lane);
 		const float yt = getNoteYPosFromTick(tick);
 
-		// Prioritize placing a hold mid between a hold start and a hold end
-		// Only if such a hold is not found look to extend another hold
+		int bestHoldID = -1;
+		float minDistanceX = 999999.0f;
+
+		auto getHoldPathDistanceX = [this](const Note& n1, const Note& n2, const float x, const float y) -> float
+		{
+			const auto y1 = getNoteYPosFromTick(n1.tick);
+			const auto y2 = getNoteYPosFromTick(n2.tick);
+
+			if (!isWithinRange(y, y1, y2))
+			{
+				return 999999.0f;
+			}
+
+			const auto xStart1 = laneToPosition(n1.lane);
+			const auto xStart2 = laneToPosition(n1.lane + n1.width);
+			const auto xEnd1 = laneToPosition(n2.lane);
+			const auto xEnd2 = laneToPosition(n2.lane + n2.width);
+
+			const auto xmid1 = std::midpoint(xStart1, xStart2);
+			const auto xmid2 = std::midpoint(xEnd1, xEnd2);
+
+			if (n1.lane == n2.lane)
+			{
+				if (isWithinRange(x, xmid1 - config.timelineWidth * 3, xmid1 + config.timelineWidth * 2))
+				{
+					return std::abs(x - xmid1);
+				}
+			}
+			else
+			{
+				const auto slope = (y1 - y2) / (xmid1 - xmid2);
+				const auto n = y1 - slope * xmid1;
+				const auto x_connector = (y - n) / slope;
+
+				if (isWithinRange(x, x_connector - config.timelineWidth * 3, x_connector + config.timelineWidth * 2))
+				{
+					return std::abs(x - x_connector);
+				}
+			}
+
+			return 999999.0f;
+		};
+
 		for (const auto& [id, hold] : scoreContext.score.holdNotes)
 		{
 			const Note& start = scoreContext.score.notes.at(hold.hold_start.ID);
@@ -2278,12 +2365,14 @@ namespace MikuMikuWorld
 				if ((scoreContext.showAllLayers || start.layer_id == scoreContext.selectedLayer ||
 				     scoreContext.score.notes.at(hold.steps[s2].ID).layer_id ==
 				         scoreContext.selectedLayer) &&
-				    scoreContext.score.notes.at(hold.steps[s2].ID).tick > tick &&
-				    isMouseInHoldPath(start, scoreContext.score.notes.at(hold.steps[s2].ID), xt,
-				                      yt))
+				    scoreContext.score.notes.at(hold.steps[s2].ID).tick > tick)
 				{
-					// Hold mid between the hold start and the first mid non-skipped
-					return id;
+					float dist = getHoldPathDistanceX(start, scoreContext.score.notes.at(hold.steps[s2].ID), xt, yt);
+					if (dist < minDistanceX)
+					{
+						minDistanceX = dist;
+						bestHoldID = id;
+					}
 				}
 
 				s1 = s2;
@@ -2296,10 +2385,14 @@ namespace MikuMikuWorld
 						if ((scoreContext.showAllLayers ||
 						     m1.layer_id == scoreContext.selectedLayer ||
 						     m2.layer_id == scoreContext.selectedLayer) &&
-						    m1.tick < tick && m2.tick > tick && isMouseInHoldPath(m1, m2, xt, yt))
+						    m1.tick < tick && m2.tick > tick)
 						{
-							// Hold mid between 2 non-skipped mids
-							return id;
+							float dist = getHoldPathDistanceX(m1, m2, xt, yt);
+							if (dist < minDistanceX)
+							{
+								minDistanceX = dist;
+								bestHoldID = id;
+							}
 						}
 
 						s1 = s2;
@@ -2309,23 +2402,35 @@ namespace MikuMikuWorld
 				const int nextId = hold.steps[s1].ID;
 				if ((scoreContext.showAllLayers || start.layer_id == scoreContext.selectedLayer ||
 				     scoreContext.score.notes.at(nextId).layer_id == scoreContext.selectedLayer) &&
-				    scoreContext.score.notes.at(nextId).tick < tick &&
-				    isMouseInHoldPath(scoreContext.score.notes.at(nextId), end, xt, yt))
+				    scoreContext.score.notes.at(nextId).tick < tick)
 				{
-					// Hold mid between the last non-skipped mid and the hold end
-					return id;
+					float dist = getHoldPathDistanceX(scoreContext.score.notes.at(nextId), end, xt, yt);
+					if (dist < minDistanceX)
+					{
+						minDistanceX = dist;
+						bestHoldID = id;
+					}
 				}
 			}
 			else
 			{
 				// Hold consists of only skip steps or no steps at all
 				if ((scoreContext.showAllLayers || start.layer_id == scoreContext.selectedLayer ||
-				     end.layer_id == scoreContext.selectedLayer) &&
-				    isMouseInHoldPath(start, end, xt, yt))
+				     end.layer_id == scoreContext.selectedLayer))
 				{
-					return id;
+					float dist = getHoldPathDistanceX(start, end, xt, yt);
+					if (dist < minDistanceX)
+					{
+						minDistanceX = dist;
+						bestHoldID = id;
+					}
 				}
 			}
+		}
+
+		if (bestHoldID != -1)
+		{
+			return bestHoldID;
 		}
 
 		// The mid is not placed between any start/stop, check if we can extend a hold note below
@@ -2584,23 +2689,7 @@ namespace MikuMikuWorld
 				scoreContext.selectedNotes.clear();
 				scoreContext.selectedSpeedChanges.clear();
 
-				if (note.sublayer_id != 0)
-				{
-					for (const auto& n : scoreContext.score.notes)
-					{
-						if (n.second.sublayer_id == note.sublayer_id)
-							scoreContext.selectedNotes.insert(n.first);
-					}
-					for (const auto& sc : scoreContext.score.speedChanges)
-					{
-						if (sc.second.sublayer_id == note.sublayer_id)
-							scoreContext.selectedSpeedChanges.insert(sc.first);
-					}
-				}
-				else
-				{
-					scoreContext.selectedNotes.insert(note.ID);
-				}
+				scoreContext.selectedNotes.insert(note.ID);
 			}
 
 			isHoldingNote = false;
@@ -2656,43 +2745,11 @@ namespace MikuMikuWorld
 
 					if (io.KeyCtrl && scoreContext.isNoteSelected(note))
 					{
-						if (note.sublayer_id != 0)
-						{
-							for (const auto& n : scoreContext.score.notes)
-							{
-								if (n.second.sublayer_id == note.sublayer_id)
-									scoreContext.selectedNotes.erase(n.first);
-							}
-							for (const auto& sc : scoreContext.score.speedChanges)
-							{
-								if (sc.second.sublayer_id == note.sublayer_id)
-									scoreContext.selectedSpeedChanges.erase(sc.first);
-							}
-						}
-						else
-						{
-							scoreContext.selectedNotes.erase(note.ID);
-						}
+						scoreContext.selectedNotes.erase(note.ID);
 					}
 					else
 					{
-						if (note.sublayer_id != 0)
-						{
-							for (const auto& n : scoreContext.score.notes)
-							{
-								if (n.second.sublayer_id == note.sublayer_id)
-									scoreContext.selectedNotes.insert(n.first);
-							}
-							for (const auto& sc : scoreContext.score.speedChanges)
-							{
-								if (sc.second.sublayer_id == note.sublayer_id)
-									scoreContext.selectedSpeedChanges.insert(sc.first);
-							}
-						}
-						else
-						{
-							scoreContext.selectedNotes.insert(note.ID);
-						}
+						scoreContext.selectedNotes.insert(note.ID);
 					}
 
 					if (scoreContext.isNoteSelected(note))
@@ -2906,23 +2963,7 @@ namespace MikuMikuWorld
 				scoreContext.selectedNotes.clear();
 				scoreContext.selectedSpeedChanges.clear();
 
-				if (speedChange.sublayer_id != 0)
-				{
-					for (const auto& n : scoreContext.score.notes)
-					{
-						if (n.second.sublayer_id == speedChange.sublayer_id)
-							scoreContext.selectedNotes.insert(n.first);
-					}
-					for (const auto& sc : scoreContext.score.speedChanges)
-					{
-						if (sc.second.sublayer_id == speedChange.sublayer_id)
-							scoreContext.selectedSpeedChanges.insert(sc.first);
-					}
-				}
-				else
-				{
-					scoreContext.selectedSpeedChanges.insert(speedChange.ID);
-				}
+				scoreContext.selectedSpeedChanges.insert(speedChange.ID);
 			}
 
 			isHoldingNote = false;
@@ -3005,43 +3046,11 @@ namespace MikuMikuWorld
 					if (io.KeyCtrl && scoreContext.selectedSpeedChanges.find(speedChange.ID) !=
 					                      scoreContext.selectedSpeedChanges.end())
 					{
-						if (speedChange.sublayer_id != 0)
-						{
-							for (const auto& n : scoreContext.score.notes)
-							{
-								if (n.second.sublayer_id == speedChange.sublayer_id)
-									scoreContext.selectedNotes.erase(n.first);
-							}
-							for (const auto& sc : scoreContext.score.speedChanges)
-							{
-								if (sc.second.sublayer_id == speedChange.sublayer_id)
-									scoreContext.selectedSpeedChanges.erase(sc.first);
-							}
-						}
-						else
-						{
-							scoreContext.selectedSpeedChanges.erase(speedChange.ID);
-						}
+						scoreContext.selectedSpeedChanges.erase(speedChange.ID);
 					}
 					else
 					{
-						if (speedChange.sublayer_id != 0)
-						{
-							for (const auto& n : scoreContext.score.notes)
-							{
-								if (n.second.sublayer_id == speedChange.sublayer_id)
-									scoreContext.selectedNotes.insert(n.first);
-							}
-							for (const auto& sc : scoreContext.score.speedChanges)
-							{
-								if (sc.second.sublayer_id == speedChange.sublayer_id)
-									scoreContext.selectedSpeedChanges.insert(sc.first);
-							}
-						}
-						else
-						{
-							scoreContext.selectedSpeedChanges.insert(speedChange.ID);
-						}
+						scoreContext.selectedSpeedChanges.insert(speedChange.ID);
 					}
 
 					if (scoreContext.selectedSpeedChanges.find(speedChange.ID) !=

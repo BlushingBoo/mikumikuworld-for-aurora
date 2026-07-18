@@ -80,7 +80,7 @@ namespace IO
 		inline static const std::unordered_map<std::string, std::vector<FileDialogFilter>> FILE_FILTERS{
 			{"Save Chart", {{"Aurora Score Files", "*"s + MikuMikuWorld::AURORA_EXTENSION}, {ALL_FILES_DISPLAY_NAME, ALL_FILES_FILTER_VALUE}}},
 			{"Open Chart", {{"Aurora Score Files", "*"s + MikuMikuWorld::AURORA_EXTENSION}, {ALL_FILES_DISPLAY_NAME, ALL_FILES_FILTER_VALUE}}},
-			{"Open Audio File", {{"Audio Files", "*.mp3;*.wav;*.flac;*.ogg"}, {ALL_FILES_DISPLAY_NAME, ALL_FILES_FILTER_VALUE}}},
+			{"Open Audio File", {{"Audio Files", "*.mp3;*.wav;*.flac;*.ogg;*.opus"}, {ALL_FILES_DISPLAY_NAME, ALL_FILES_FILTER_VALUE}}},
 			{"Open Image File", {{"Image Files", "*.jpg;*.jpeg;*.png"}, {ALL_FILES_DISPLAY_NAME, ALL_FILES_FILTER_VALUE}}},
 		};
 

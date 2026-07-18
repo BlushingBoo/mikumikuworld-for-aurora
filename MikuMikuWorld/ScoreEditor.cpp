@@ -224,31 +224,6 @@ namespace MikuMikuWorld
 
 			float speedDiff = 0.0f;
 			bool speedChanged = false;
-
-			if (ImGui::IsAnyPressed(config.input.speedChangeBigIncrease, true))
-			{
-				edit.speedChangeValue += 1.0f;
-				speedDiff = 1.0f;
-				speedChanged = true;
-			}
-			if (ImGui::IsAnyPressed(config.input.speedChangeBigDecrease, true))
-			{
-				edit.speedChangeValue -= 1.0f;
-				speedDiff = -1.0f;
-				speedChanged = true;
-			}
-			if (ImGui::IsAnyPressed(config.input.speedChangeSmallIncrease, true))
-			{
-				edit.speedChangeValue += 0.1f;
-				speedDiff = 0.1f;
-				speedChanged = true;
-			}
-			if (ImGui::IsAnyPressed(config.input.speedChangeSmallDecrease, true))
-			{
-				edit.speedChangeValue -= 0.1f;
-				speedDiff = -0.1f;
-				speedChanged = true;
-			}
 			edit.speedChangeInterpolation = ImGui::IsAnyDown(config.input.speedChangeEnableEasing);
 
 			if (speedChanged && !context.selectedSpeedChanges.empty())

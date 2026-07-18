@@ -68,6 +68,7 @@ namespace Audio
 		".wav"sv, 
 		".flac"sv,
 		".ogg"sv, 
+		".opus"sv, 
 	};
 
 	MikuMikuWorld::Result decodeAudioFile(const std::string filename, SoundBuffer& sound);
