@@ -216,7 +216,10 @@ namespace MikuMikuWorld
 					{
 						lastHoldStepNote.setType(NoteType::HoldEnd);
 					}
-					lastHoldStepNote.setStepType(HoldStepType::Normal);
+					if (lastHoldStepNote.getStepType() == HoldStepType::Skip)
+					{
+						lastHoldStepNote.setStepType(HoldStepType::Normal);
+					}
 				}
 			}
 

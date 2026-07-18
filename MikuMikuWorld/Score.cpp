@@ -539,6 +539,31 @@ namespace MikuMikuWorld
 			} // End of hold connector handling
 		} // End of loop over the entities
 
+		// Shift hold connector sound effects from head notes to tail notes
+		for (auto& [id, hold] : score.holdNotes)
+		{
+			if (score.notes.find(hold.hold_start.ID) == score.notes.end() ||
+				score.notes.find(hold.hold_end.ID) == score.notes.end())
+			{
+				continue;
+			}
+
+			std::vector<int> noteIDs;
+			noteIDs.push_back(hold.hold_start.ID);
+			for (const auto& step : hold.steps)
+			{
+				noteIDs.push_back(step.ID);
+			}
+			noteIDs.push_back(hold.hold_end.ID);
+
+			for (size_t i = noteIDs.size() - 1; i > 0; --i)
+			{
+				score.notes[noteIDs[i]].connectorSfx = score.notes[noteIDs[i - 1]].connectorSfx;
+			}
+
+			score.notes[hold.hold_start.ID].connectorSfx = CustomSoundEffect::Default;
+		}
+
 		// Ensure each layer has exactly one fixed layer-start speed change.
 		for (int layerId = 0; layerId < static_cast<int>(score.layers.size()); ++layerId)
 		{
@@ -1120,8 +1145,34 @@ namespace MikuMikuWorld
 				if (note.getType() == NoteType::HoldStart ||
 				    (note.parentID != -1 && score.notes.find(note.parentID) != score.notes.end()))
 				{
+					CustomSoundEffect holdSfx = CustomSoundEffect::Default;
+					if (note.isHoldStart(score.holdNotes))
+					{
+						const auto& hold = score.holdNotes.at(note.ID);
+						int nextID = hold.steps.empty() ? hold.hold_end.ID : hold.steps[0].ID;
+						if (score.notes.find(nextID) != score.notes.end())
+						{
+							holdSfx = score.notes.at(nextID).connectorSfx;
+						}
+					}
+					else if (note.parentID != -1 && score.notes.find(note.parentID) != score.notes.end() && score.holdNotes.find(note.parentID) != score.holdNotes.end())
+					{
+						const auto& hold = score.holdNotes.at(note.parentID);
+						auto it = std::find_if(hold.steps.begin(), hold.steps.end(), [&note](const HoldStep& step) {
+							return step.ID == note.ID;
+						});
+						if (it != hold.steps.end())
+						{
+							int nextID = (it + 1 == hold.steps.end()) ? hold.hold_end.ID : (it + 1)->ID;
+							if (score.notes.find(nextID) != score.notes.end())
+							{
+								holdSfx = score.notes.at(nextID).connectorSfx;
+							}
+						}
+					}
+
 					entityData.push_back({{"name", "holdSfx"},
-										  {"value", toSfxInt(note.connectorSfx)},
+										  {"value", toSfxInt(holdSfx)},
 										 });
 				}
 			}
