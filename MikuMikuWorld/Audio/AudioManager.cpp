@@ -125,14 +125,7 @@ namespace Audio
 		soundEffectsProfileNamesPtrs.clear();
 		for (const auto& pack : foundPacks)
 		{
-			if (pack.size() == 2 && std::isdigit(pack[0]) && std::isdigit(pack[1]))
-			{
-				soundEffectsProfileNames.push_back("SE " + pack);
-			}
-			else
-			{
-				soundEffectsProfileNames.push_back(pack);
-			}
+			soundEffectsProfileNames.push_back(pack);
 		}
 
 		for (const auto& name : soundEffectsProfileNames)
