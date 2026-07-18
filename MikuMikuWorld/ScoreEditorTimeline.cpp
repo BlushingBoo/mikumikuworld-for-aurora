@@ -1007,7 +1007,7 @@ namespace MikuMikuWorld
 	void ScoreEditorTimeline::handleGroupSelection()
 	{
 		if (!playing && !scoreContext.pasteData.pasting &&
-		    ImGui::IsMouseReleased(ImGuiMouseButton_Left) && currentMode == TimelineMode::Select)
+		    ImGui::IsMouseReleased(ImGuiMouseButton_Left))
 		{
 
 			for (const auto sublayer_id : scoreContext.score.sublayers)
