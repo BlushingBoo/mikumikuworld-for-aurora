@@ -1108,40 +1108,6 @@ namespace MikuMikuWorld
 			{
 				setZoom(zoom + (io.MouseWheel * 0.1f));
 			}
-			else if (ImGui::IsKeyDown(ImGuiKey_W) || ImGui::IsKeyDown(ImGuiKey_S))
-			{
-				if (io.MouseWheel != 0.0f)
-				{
-					float speedDiff = io.MouseWheel * 1.0f;
-					edit.speedChangeValue += speedDiff;
-					if (!scoreContext.selectedSpeedChanges.empty())
-					{
-						Score prev = scoreContext.score;
-						for (const auto id : scoreContext.selectedSpeedChanges)
-						{
-							scoreContext.score.speedChanges.at(id).speed += speedDiff;
-						}
-						scoreContext.pushHistory("Change speed changes", prev, scoreContext.score);
-					}
-				}
-			}
-			else if (ImGui::IsKeyDown(ImGuiKey_A) || ImGui::IsKeyDown(ImGuiKey_D))
-			{
-				if (io.MouseWheel != 0.0f)
-				{
-					float speedDiff = io.MouseWheel * 0.1f;
-					edit.speedChangeValue += speedDiff;
-					if (!scoreContext.selectedSpeedChanges.empty())
-					{
-						Score prev = scoreContext.score;
-						for (const auto id : scoreContext.selectedSpeedChanges)
-						{
-							scoreContext.score.speedChanges.at(id).speed += speedDiff;
-						}
-						scoreContext.pushHistory("Change speed changes", prev, scoreContext.score);
-					}
-				}
-			}
 			else
 			{
 				float scrollAmount = io.MouseWheel * SCROLL_UNIT;
@@ -1733,7 +1699,7 @@ namespace MikuMikuWorld
 		}
 	}
 
-	void ScoreEditorTimeline::updateNotes(const EditArgs& edit)
+	void ScoreEditorTimeline::updateNotes(EditArgs& edit)
 	{
 		// directxmath dies
 		if (size.y < 10 || size.x < 10)
@@ -1834,7 +1800,7 @@ namespace MikuMikuWorld
 			if (sc.lane < -2.0f || sc.lane > 18.0f)
 				continue;
 
-			updateSpeedChange(sc);
+			updateSpeedChange(sc, edit);
 
 			drawSpeedChangeNote(
 			    sc,
@@ -2994,7 +2960,7 @@ namespace MikuMikuWorld
 		return false;
 	}
 
-	void ScoreEditorTimeline::updateSpeedChange(SpeedChange& speedChange)
+	void ScoreEditorTimeline::updateSpeedChange(SpeedChange& speedChange, EditArgs& edit)
 	{
 		if (!(scoreContext.showAllLayers || scoreContext.selectedLayer == speedChange.layer_id))
 			return;
@@ -3034,34 +3000,67 @@ namespace MikuMikuWorld
 
 				if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !UI::isAnyPopupOpen())
 				{
+					float speedDiff = 0.0f;
+					if (ImGui::IsKeyDown(ImGuiKey_W)) speedDiff = 1.0f;
+					else if (ImGui::IsKeyDown(ImGuiKey_S)) speedDiff = -1.0f;
+					else if (ImGui::IsKeyDown(ImGuiKey_D)) speedDiff = 0.1f;
+					else if (ImGui::IsKeyDown(ImGuiKey_A)) speedDiff = -0.1f;
 
-					if (!io.KeyCtrl && !io.KeyAlt &&
-					    scoreContext.selectedSpeedChanges.find(speedChange.ID) ==
-					        scoreContext.selectedSpeedChanges.end())
+					if (speedDiff != 0.0f)
 					{
-						scoreContext.selectedNotes.clear();
-						scoreContext.selectedSpeedChanges.clear();
-					}
+						Score prev = scoreContext.score;
+						bool edited = false;
 
-					if (io.KeyCtrl && scoreContext.selectedSpeedChanges.find(speedChange.ID) !=
-					                      scoreContext.selectedSpeedChanges.end())
-					{
-						scoreContext.selectedSpeedChanges.erase(speedChange.ID);
+						if (scoreContext.selectedSpeedChanges.find(speedChange.ID) != scoreContext.selectedSpeedChanges.end())
+						{
+							for (int id : scoreContext.selectedSpeedChanges)
+							{
+								scoreContext.score.speedChanges.at(id).speed += speedDiff;
+							}
+							edited = true;
+						}
+						else
+						{
+							scoreContext.score.speedChanges.at(speedChange.ID).speed += speedDiff;
+							edited = true;
+						}
+
+						if (edited)
+						{
+							scoreContext.pushHistory("Change speed changes", prev, scoreContext.score);
+							edit.speedChangeValue = scoreContext.score.speedChanges.at(speedChange.ID).speed;
+						}
 					}
 					else
 					{
-						scoreContext.selectedSpeedChanges.insert(speedChange.ID);
-					}
+						if (!io.KeyCtrl && !io.KeyAlt &&
+							scoreContext.selectedSpeedChanges.find(speedChange.ID) ==
+								scoreContext.selectedSpeedChanges.end())
+						{
+							scoreContext.selectedNotes.clear();
+							scoreContext.selectedSpeedChanges.clear();
+						}
 
-					if (scoreContext.selectedSpeedChanges.find(speedChange.ID) !=
-					    scoreContext.selectedSpeedChanges.end())
-					{
-						holdingNote = speedChange.ID;
-						Note TransformProxy;
-						TransformProxy.tick = speedChange.tick;
-						TransformProxy.lane = speedChange.lane;
-						TransformProxy.width = speedChange.width;
-						noteTransformOrigin = NoteTransform::fromNote(TransformProxy);
+						if (io.KeyCtrl && scoreContext.selectedSpeedChanges.find(speedChange.ID) !=
+											  scoreContext.selectedSpeedChanges.end())
+						{
+							scoreContext.selectedSpeedChanges.erase(speedChange.ID);
+						}
+						else
+						{
+							scoreContext.selectedSpeedChanges.insert(speedChange.ID);
+						}
+
+						if (scoreContext.selectedSpeedChanges.find(speedChange.ID) !=
+							scoreContext.selectedSpeedChanges.end())
+						{
+							holdingNote = speedChange.ID;
+							Note TransformProxy;
+							TransformProxy.tick = speedChange.tick;
+							TransformProxy.lane = speedChange.lane;
+							TransformProxy.width = speedChange.width;
+							noteTransformOrigin = NoteTransform::fromNote(TransformProxy);
+						}
 					}
 				}
 			}

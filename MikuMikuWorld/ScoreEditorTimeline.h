@@ -233,7 +233,7 @@ namespace MikuMikuWorld
 					  const int offsetLane = 0,
 					  const bool isOnSelectedLayer = true) const;
 
-		void updateSpeedChange(SpeedChange& speedChange);
+		void updateSpeedChange(SpeedChange& speedChange, EditArgs& edit);
 		bool speedChangeNoteControl(SpeedChange& speedChange, const ImVec2& pos, const ImVec2& sz, const char* const id, const ImGuiMouseCursor cursor);
 
 		/// @brief Status bar: playback controls, division, zoom, current time and rhythm
@@ -334,7 +334,7 @@ namespace MikuMikuWorld
 		/// @brief For reference, a hold is composed of a hold start note, a hold end note and any number of hold mid notes, including none
 		void updateHolds();
 
-		void updateNotes(const EditArgs &edit);
+		void updateNotes(EditArgs &edit);
 		void updateNote(Note &note);
 		void updateInputNotes(const Score &score, const EditArgs &edit);
 
