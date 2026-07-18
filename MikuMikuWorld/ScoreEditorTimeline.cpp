@@ -518,24 +518,25 @@ namespace MikuMikuWorld
 				Note& lastMid = scoreContext.score.notes.at(hold.steps[hold.steps.size() - 1].ID);
 				if (end.tick < lastMid.tick)
 				{
-					// Hold note extension handling
-					if (!end.isFlick())
+					if (end.isFlick())
 					{
-						// A flick stays a flick no matter if it's a mid or an end
-						// Otherwise switch its type
+						// A flick stays a flick at the new end note
+						lastMid.setType(end.getType());
+						lastMid.flick = end.flick;
 						end.setType(NoteType::HoldMid);
 					}
-					if (!lastMid.isFlick())
+					else
 					{
-						// A flick stays a flick no matter if it's a mid or an end
-						// Otherwise switch its type
-						lastMid.setType(NoteType::HoldEnd);
+						end.setType(NoteType::HoldMid);
+						if (!lastMid.isFlick())
+						{
+							lastMid.setType(NoteType::HoldEnd);
+						}
 					}
 
-					// Swap hold type
-					const auto lastMidStepType = lastMid.getStepType();
-					lastMid.setStepType(end.getStepType());
-					end.setStepType(lastMidStepType);
+					// Preserve step types with their respective notes
+					hold.hold_end.step_type = lastMid.getStepType();
+					hold.steps.back().step_type = end.getStepType();
 
 					// Swap the hold mid with the hold end
 					hold.hold_end.ID = lastMid.ID;
