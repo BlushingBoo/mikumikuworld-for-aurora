@@ -14,7 +14,7 @@ namespace Audio
 		ma_sound music;
 		ma_sound_group musicGroup;
 		ma_sound_group soundEffectsGroup;
-		std::array<SoundEffectProfile, soundEffectsProfileCount> sounds;
+		std::vector<SoundEffectProfile> sounds;
 
 		// Offset from chart time in seconds
 		float musicOffset{ 0.0f };

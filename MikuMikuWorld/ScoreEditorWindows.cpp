@@ -1506,8 +1506,8 @@ namespace MikuMikuWorld
 						UI::beginPropertyColumns("audio");
 						UI::addSelectProperty(getString("notes_se"),
 											  config.seProfileIndex,
-											  Audio::soundEffectsProfileNames,
-											  Audio::soundEffectsProfileCount);
+											  Audio::soundEffectsProfileNamesPtrs.data(),
+											  (int)Audio::soundEffectsProfileCount);
 						UI::endPropertyColumns();
 					}
 

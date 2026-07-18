@@ -5,6 +5,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 #define STB_VORBIS_HEADER_ONLY
 #include <stb_vorbis.c>
@@ -16,9 +17,9 @@ using namespace std::string_view_literals;
 
 namespace Audio
 {
-	constexpr size_t soundEffectsProfileCount = 2;
-
-	constexpr const char* soundEffectsProfileNames[]{ "SE 01", "SE 02" };
+	extern size_t soundEffectsProfileCount;
+	extern std::vector<std::string> soundEffectsProfileNames;
+	extern std::vector<const char*> soundEffectsProfileNamesPtrs;
 
 	enum SoundFlags : uint8_t
 	{
@@ -153,5 +154,12 @@ namespace Audio
 	{
 		std::string name;
 		std::unordered_map<std::string_view, std::unique_ptr<SoundPool>> pool;
+
+		SoundEffectProfile() = default;
+		SoundEffectProfile(SoundEffectProfile&&) noexcept = default;
+		SoundEffectProfile& operator=(SoundEffectProfile&&) noexcept = default;
+
+		SoundEffectProfile(const SoundEffectProfile&) = delete;
+		SoundEffectProfile& operator=(const SoundEffectProfile&) = delete;
 	};
 }

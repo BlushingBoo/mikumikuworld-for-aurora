@@ -270,6 +270,7 @@ shorten_to_window_perfect,Timeline - Shorten To Perfect Early Window
 shorten_to_window_great,Timeline - Shorten To Great Early Window
 shorten_to_window_good,Timeline - Shorten To Good Early Window
 reset_note,Timeline - Reset note properties
+reset_note_sfx,Timeline - Reset note SFX
 speed_change_enable_easing,Enable speed change easing
 speed_change_bi,Increase speed change by 1
 speed_change_bd,Decrease speed change by 1

@@ -1,4 +1,7 @@
 #include <execution>
+#include <filesystem>
+#include <cctype>
+#include <algorithm>
 
 #include "../Application.h"
 #include "AudioManager.h"
@@ -10,6 +13,10 @@
 namespace Audio
 {
 	namespace mmw = MikuMikuWorld;
+
+	size_t soundEffectsProfileCount = 2;
+	std::vector<std::string> soundEffectsProfileNames = { "SE 01", "SE 02" };
+	std::vector<const char*> soundEffectsProfileNamesPtrs = { "SE 01", "SE 02" };
 
 	void AudioManager::initializeAudioEngine()
 	{
@@ -91,14 +98,55 @@ namespace Audio
 			0.75f, 0.75f, 0.90f, 0.70f,
 		};
 
+		std::string soundEffectsDir = mmw::Application::getAppDir() + "res\\sound";
+		std::vector<std::string> foundPacks;
+		if (std::filesystem::exists(soundEffectsDir))
+		{
+			for (const auto& entry : std::filesystem::directory_iterator(soundEffectsDir))
+			{
+				if (entry.is_directory())
+				{
+					std::string folderName = entry.path().filename().string();
+					foundPacks.push_back(folderName);
+				}
+			}
+		}
+
+		std::sort(foundPacks.begin(), foundPacks.end());
+
+		if (foundPacks.empty())
+		{
+			foundPacks.push_back("01");
+			foundPacks.push_back("02");
+		}
+
+		soundEffectsProfileCount = foundPacks.size();
+		soundEffectsProfileNames.clear();
+		soundEffectsProfileNamesPtrs.clear();
+		for (const auto& pack : foundPacks)
+		{
+			if (pack.size() == 2 && std::isdigit(pack[0]) && std::isdigit(pack[1]))
+			{
+				soundEffectsProfileNames.push_back("SE " + pack);
+			}
+			else
+			{
+				soundEffectsProfileNames.push_back(pack);
+			}
+		}
+
+		for (const auto& name : soundEffectsProfileNames)
+		{
+			soundEffectsProfileNamesPtrs.push_back(name.c_str());
+		}
+
+		sounds.resize(soundEffectsProfileCount);
 		debugSounds.resize(soundEffectsCount * soundEffectsProfileCount);
 
 		for (size_t index = 0; index < soundEffectsProfileCount; index++)
 		{
-			std::string path = IO::formatString(R"(%s%s%02d\)", 
-												mmw::Application::getAppDir().c_str(),
-			                                    R"(res\sound\)", 
-												index + 1);
+			std::string folderName = foundPacks[index];
+			std::string path = mmw::Application::getAppDir() + "res\\sound\\" + folderName + "\\";
 			sounds[index].pool.reserve(soundEffectsCount);
 			for (size_t i = 0; i < soundEffectsCount; ++i)
 				sounds[index].pool.emplace(std::move(SoundPoolPair(mmw::SE_NAMES[i], std::make_unique<SoundPool>())));
@@ -110,9 +158,9 @@ namespace Audio
 
 				std::string name{};
 				if (mmw::isArrayIndexInBounds(soundNameIndex, mmw::SE_NAMES))
-					name = IO::formatString("%s_%02d", 
+					name = IO::formatString("%s_%s", 
 											mmw::SE_NAMES[soundNameIndex],
-					                        index + 1);
+					                        folderName.c_str());
 
 				s.second->initialize(name, 
 									filename, 
@@ -154,6 +202,7 @@ namespace Audio
 
 			sounds[index].pool.clear();
 		}
+		sounds.clear();
 
 		ma_engine_uninit(&engine);
 	}

@@ -610,6 +610,7 @@ namespace MikuMikuWorld
 		auto edited = false;
 
 		bool resetProps = isTriggered(config.input.resetNoteProps, true);
+		bool resetNoteSfx = isTriggered(config.input.resetNoteSfx, true);
 		bool makeFlickLeft = isTriggered(config.input.makeFlickLeft, true);
 		bool makeFlickRight = isTriggered(config.input.makeFlickRight, true);
 		bool makeFlickUp = isTriggered(config.input.makeFlickUp, true);
@@ -789,21 +790,9 @@ namespace MikuMikuWorld
 				// Note reset
 				if (resetProps)
 				{
-					if (concernedNote.connectorSfx != CustomSoundEffect::Default)
-					{
-						concernedNote.connectorSfx = CustomSoundEffect::Default;
-						edited = true;
-					}
-
 					if (concernedNote.earlyWindowShortenType != ShortenToWindowType::None)
 					{
 						concernedNote.earlyWindowShortenType = ShortenToWindowType::None;
-						edited = true;
-					}
-
-					if (concernedNote.customSoundEffect != CustomSoundEffect::Default)
-					{
-						concernedNote.customSoundEffect = CustomSoundEffect::Default;
 						edited = true;
 					}
 
@@ -845,6 +834,21 @@ namespace MikuMikuWorld
 							// Standalone flick
 							concernedNote.setType(NoteType::Tap);
 						}
+						edited = true;
+					}
+				}
+
+				if (resetNoteSfx)
+				{
+					if (concernedNote.connectorSfx != CustomSoundEffect::Default)
+					{
+						concernedNote.connectorSfx = CustomSoundEffect::Default;
+						edited = true;
+					}
+
+					if (concernedNote.customSoundEffect != CustomSoundEffect::Default)
+					{
+						concernedNote.customSoundEffect = CustomSoundEffect::Default;
 						edited = true;
 					}
 				}

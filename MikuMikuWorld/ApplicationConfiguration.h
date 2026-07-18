@@ -69,6 +69,7 @@ namespace MikuMikuWorld
 		MultiInputBinding shortenToGreatWindow = {"shorten_to_window_great", { ImGuiKey_R }};
 		MultiInputBinding shortenToGoodWindow = {"shorten_to_window_good", { ImGuiKey_G }};
 		MultiInputBinding resetNoteProps = {"reset_note", { ImGuiKey_Q }};
+		MultiInputBinding resetNoteSfx = {"reset_note_sfx", { ImGuiKey_F5 }};
 
 		MultiInputBinding makeSfxMute = {"make_sfx_mute_fkeys", { ImGuiKey_F1 }};
 		MultiInputBinding makeSfxAlt2 = {"make_sfx_alt2_fkeys", { ImGuiKey_F2 }};
@@ -255,6 +256,7 @@ namespace MikuMikuWorld
 		&config.input.shortenToGreatWindow,
 		&config.input.shortenToGoodWindow,
 		&config.input.resetNoteProps,
+		&config.input.resetNoteSfx,
 
 		&config.input.makeSfxAlt2,
 		&config.input.makeSfxAlt3,
