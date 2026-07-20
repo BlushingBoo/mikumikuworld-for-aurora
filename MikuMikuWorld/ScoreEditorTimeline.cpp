@@ -1962,17 +1962,31 @@ namespace MikuMikuWorld
 
 		if (currentMode == TimelineMode::InsertSpeedChange && mouseInTimeline && !playing && !pasting && !isHoldingNote && !UI::isAnyPopupOpen())
 		{
-			SpeedChange scPreview{};
-			scPreview.ID = -1;
-			scPreview.tick = hoverTick;
 			int snappedHoverLane = std::floor(positionToLane(mousePos.x));
-			scPreview.lane = (float)speedChangeLaneFromCenterPosition(scoreContext.score, snappedHoverLane, edit.noteWidth);
-			scPreview.width = edit.noteWidth;
-			scPreview.speed = 1.0f;
-			scPreview.layer_id = scoreContext.selectedLayer;
-			scPreview.interpolation = edit.speedChangeInterpolation;
+			float previewLane = (float)speedChangeLaneFromCenterPosition(scoreContext.score, snappedHoverLane, edit.noteWidth);
+			bool exists = false;
+			for (const auto& [_, sc] : scoreContext.score.speedChanges)
+			{
+				if (!sc.isLayerStart && sc.tick == hoverTick && sc.lane == previewLane && sc.layer_id == scoreContext.selectedLayer)
+				{
+					exists = true;
+					break;
+				}
+			}
 
-			drawSpeedChangeText(scPreview);
+			if (!exists)
+			{
+				SpeedChange scPreview{};
+				scPreview.ID = -1;
+				scPreview.tick = hoverTick;
+				scPreview.lane = previewLane;
+				scPreview.width = edit.noteWidth;
+				scPreview.speed = 1.0f;
+				scPreview.layer_id = scoreContext.selectedLayer;
+				scPreview.interpolation = edit.speedChangeInterpolation;
+
+				drawSpeedChangeText(scPreview);
+			}
 		}
 
 		handleKeyboardShortcuts();
@@ -2228,16 +2242,29 @@ namespace MikuMikuWorld
 
 		case TimelineMode::InsertSpeedChange:
 		{
-			SpeedChange scPreview{};
-			scPreview.ID = -1;
-			scPreview.tick = hoverTick;
-			scPreview.lane =
-			    (float)speedChangeLaneFromCenterPosition(scoreContext.score, hoverLane, edit.noteWidth);
-			scPreview.width = edit.noteWidth;
-			scPreview.speed = 1.0f;
-			scPreview.layer_id = scoreContext.selectedLayer;
-			scPreview.interpolation = edit.speedChangeInterpolation;
-			drawSpeedChangeNote(scPreview, hoverTint, 0, 0, true, true);
+			float previewLane = (float)speedChangeLaneFromCenterPosition(scoreContext.score, hoverLane, edit.noteWidth);
+			bool exists = false;
+			for (const auto& [_, sc] : scoreContext.score.speedChanges)
+			{
+				if (!sc.isLayerStart && sc.tick == hoverTick && sc.lane == previewLane && sc.layer_id == scoreContext.selectedLayer)
+				{
+					exists = true;
+					break;
+				}
+			}
+
+			if (!exists)
+			{
+				SpeedChange scPreview{};
+				scPreview.ID = -1;
+				scPreview.tick = hoverTick;
+				scPreview.lane = previewLane;
+				scPreview.width = edit.noteWidth;
+				scPreview.speed = 1.0f;
+				scPreview.layer_id = scoreContext.selectedLayer;
+				scPreview.interpolation = edit.speedChangeInterpolation;
+				drawSpeedChangeNote(scPreview, hoverTint, 0, 0, true, true);
+			}
 			break;
 		}
 
