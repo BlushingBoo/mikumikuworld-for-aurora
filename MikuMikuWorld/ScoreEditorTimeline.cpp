@@ -1715,8 +1715,7 @@ namespace MikuMikuWorld
 		glEnable(GL_FRAMEBUFFER_SRGB);
 		framebuffer->bind();
 		framebuffer->clear();
-		scoreRenderer->beginBatch();
-
+		// 1. UPDATE PASS: Update note positions, dimensions, clicks, and hovering states
 		minNoteYDistance = INT_MAX;
 		for (auto& [id, note] : scoreContext.score.notes)
 		{
@@ -1731,12 +1730,6 @@ namespace MikuMikuWorld
 			     !note.isHoldStart(scoreContext.score.holdNotes)))
 			{
 				updateNote(note);
-				drawNote(note,
-				         (scoreContext.showAllLayers || note.layer_id == scoreContext.selectedLayer)
-				             ? currentLayerTint
-				             : otherLayerTint,
-				         0, 0,
-				         scoreContext.showAllLayers || note.layer_id == scoreContext.selectedLayer);
 			}
 		}
 
@@ -1776,9 +1769,6 @@ namespace MikuMikuWorld
 					break;
 				}
 			}
-
-			drawHoldNote(scoreContext.score.notes, hold, currentLayerTint,
-			             scoreContext.showAllLayers ? -1 : scoreContext.selectedLayer);
 		}
 
 		for (auto& [id, sc] : scoreContext.score.speedChanges)
@@ -1801,18 +1791,28 @@ namespace MikuMikuWorld
 				continue;
 
 			updateSpeedChange(sc, edit);
-
-			drawSpeedChangeNote(
-			    sc,
-			    (scoreContext.showAllLayers || sc.layer_id == scoreContext.selectedLayer)
-			        ? currentLayerTint
-			        : otherLayerTint,
-			    0, 0, scoreContext.showAllLayers || sc.layer_id == scoreContext.selectedLayer);
 		}
-		skipUpdateAfterSortingSteps = false;
 
-		scoreRenderer->endBatch();
+
+		// 2. RENDER PASS - Unified Batch: Hold connectors (bottom), Previews (middle), Existing notes (top)
 		scoreRenderer->beginBatch();
+
+		for (auto& [id, hold] : scoreContext.score.holdNotes)
+		{
+			Note& start = scoreContext.score.notes.at(hold.hold_start.ID);
+			Note& end = scoreContext.score.notes.at(hold.hold_end.ID);
+
+			const auto startLayerHidden = scoreContext.score.layers.at(start.layer_id).hidden;
+			const auto endLayerHidden = scoreContext.score.layers.at(end.layer_id).hidden;
+			if ((startLayerHidden || endLayerHidden) && !scoreContext.showAllLayers)
+			{
+				continue;
+			}
+
+			drawHoldNote(scoreContext.score.notes, hold, currentLayerTint,
+			             scoreContext.showAllLayers ? -1 : scoreContext.selectedLayer,
+			             0, 0, false, true, false); // drawNotes = false, drawConnectors = true, isPreview = false
+		}
 
 		const auto pasting = scoreContext.pasteData.pasting;
 		if (pasting && mouseInTimeline && !playing)
@@ -1856,6 +1856,74 @@ namespace MikuMikuWorld
 		{
 			insertingHold = false;
 		}
+
+		for (auto& [id, note] : scoreContext.score.notes)
+		{
+			const bool layerHidden = scoreContext.score.layers.at(note.layer_id).hidden;
+			if (!isNoteVisible(note) || (layerHidden && !scoreContext.showAllLayers))
+			{
+				continue;
+			}
+
+			if (note.getType() == NoteType::Tap ||
+			    (note.isFlick() && note.parentID == -1 &&
+			     !note.isHoldStart(scoreContext.score.holdNotes)))
+			{
+				drawNote(note,
+				         (scoreContext.showAllLayers || note.layer_id == scoreContext.selectedLayer)
+				             ? currentLayerTint
+				             : otherLayerTint,
+				         0, 0,
+				         scoreContext.showAllLayers || note.layer_id == scoreContext.selectedLayer,
+				         false); // isPreview = false
+			}
+		}
+
+		for (auto& [id, hold] : scoreContext.score.holdNotes)
+		{
+			Note& start = scoreContext.score.notes.at(hold.hold_start.ID);
+			Note& end = scoreContext.score.notes.at(hold.hold_end.ID);
+
+			const auto startLayerHidden = scoreContext.score.layers.at(start.layer_id).hidden;
+			const auto endLayerHidden = scoreContext.score.layers.at(end.layer_id).hidden;
+			if ((startLayerHidden || endLayerHidden) && !scoreContext.showAllLayers)
+			{
+				continue;
+			}
+
+			drawHoldNote(scoreContext.score.notes, hold, currentLayerTint,
+			             scoreContext.showAllLayers ? -1 : scoreContext.selectedLayer,
+			             0, 0, true, false, false); // drawNotes = true, drawConnectors = false, isPreview = false
+		}
+
+		for (auto& [id, sc] : scoreContext.score.speedChanges)
+		{
+			if (sc.isLayerStart)
+				continue; // Base speed change is not drawn on timeline
+
+			const bool layerHidden = scoreContext.score.layers.at(sc.layer_id).hidden;
+			if (layerHidden && !scoreContext.showAllLayers)
+			{
+				continue;
+			}
+
+			// We shouldn't use isNoteVisible directly, but a simple check
+			float yPos = getNoteYPosFromTick(sc.tick);
+			if (yPos < 0.f || yPos > size.y + position.y + 100.f)
+				continue;
+
+			if (sc.lane < -2.0f || sc.lane > 18.0f)
+				continue;
+
+			drawSpeedChangeNote(
+			    sc,
+			    (scoreContext.showAllLayers || sc.layer_id == scoreContext.selectedLayer)
+			        ? currentLayerTint
+			        : otherLayerTint,
+			    0, 0, scoreContext.showAllLayers || sc.layer_id == scoreContext.selectedLayer,
+			    false); // isPreview = false
+		}
+		skipUpdateAfterSortingSteps = false;
 
 		scoreRenderer->endBatch();
 
@@ -1921,19 +1989,19 @@ namespace MikuMikuWorld
 			if (isNoteVisible(note, hoverTick) && !note.isHold(scoreContext.pasteData.holds))
 			{
 				drawNote(note, hoverTint, hoverTick, scoreContext.pasteData.offsetLane,
-				         scoreContext.showAllLayers || note.layer_id == scoreContext.selectedLayer);
+				         scoreContext.showAllLayers || note.layer_id == scoreContext.selectedLayer, true);
 			}
 		}
 
 		for (const auto& [_, hold] : scoreContext.pasteData.holds)
 		{
 			drawHoldNote(scoreContext.pasteData.notes, hold, hoverTint, -1, hoverTick,
-			             scoreContext.pasteData.offsetLane);
+			             scoreContext.pasteData.offsetLane, true, true, true);
 		}
 
 		for (const auto& [_, sc] : scoreContext.pasteData.speedChanges)
 		{
-			drawSpeedChangeNote(sc, hoverTint, hoverTick, scoreContext.pasteData.offsetLane, true);
+			drawSpeedChangeNote(sc, hoverTint, hoverTick, scoreContext.pasteData.offsetLane, true, true);
 		}
 	}
 
@@ -2135,18 +2203,18 @@ namespace MikuMikuWorld
 					connTint = Color(1.0f, 0.0f, 0.0f, hoverTint.a);
 
 				drawHoldCurve(inputNotes.holdStart, inputNotes.holdEnd, connTint, 0, 0, 1.f, 1.f,
-				              -1, inputNotes.holdStart.connectorSfx);
-				drawNote(inputNotes.holdStart, hoverTint);
-				drawNote(inputNotes.holdEnd, hoverTint);
+				              -1, inputNotes.holdStart.connectorSfx, true);
+				drawNote(inputNotes.holdStart, hoverTint, 0, 0, true, true);
+				drawNote(inputNotes.holdEnd, hoverTint, 0, 0, true, true);
 			}
 			else
 			{
-				drawNote(inputNotes.holdStart, hoverTint);
+				drawNote(inputNotes.holdStart, hoverTint, 0, 0, true, true);
 			}
 			break;
 
 		case TimelineMode::InsertHoldMid:
-			drawNote(inputNotes.holdStep, hoverTint);
+			drawNote(inputNotes.holdStep, hoverTint, 0, 0, true, true);
 			break;
 
 		case TimelineMode::InsertBPM:
@@ -2169,28 +2237,28 @@ namespace MikuMikuWorld
 			scPreview.speed = 1.0f;
 			scPreview.layer_id = scoreContext.selectedLayer;
 			scPreview.interpolation = edit.speedChangeInterpolation;
-			drawSpeedChangeNote(scPreview, hoverTint);
+			drawSpeedChangeNote(scPreview, hoverTint, 0, 0, true, true);
 			break;
 		}
 
 		case TimelineMode::InsertFlickLeft:
-			drawNote(inputNotes.flickLeft, hoverTint);
+			drawNote(inputNotes.flickLeft, hoverTint, 0, 0, true, true);
 			break;
 
 		case TimelineMode::InsertFlickRight:
-			drawNote(inputNotes.flickRight, hoverTint);
+			drawNote(inputNotes.flickRight, hoverTint, 0, 0, true, true);
 			break;
 
 		case TimelineMode::InsertFlickUp:
-			drawNote(inputNotes.flickUp, hoverTint);
+			drawNote(inputNotes.flickUp, hoverTint, 0, 0, true, true);
 			break;
 
 		case TimelineMode::InsertFlickDown:
-			drawNote(inputNotes.flickDown, hoverTint);
+			drawNote(inputNotes.flickDown, hoverTint, 0, 0, true, true);
 			break;
 
 		default:
-			drawNote(inputNotes.tap, hoverTint);
+			drawNote(inputNotes.tap, hoverTint, 0, 0, true, true);
 			break;
 		}
 	}
@@ -3231,7 +3299,8 @@ namespace MikuMikuWorld
 	void ScoreEditorTimeline::drawHoldCurve(const Note& n1, const Note& n2, const Color& tint_,
 	                                        const int offsetTick, const int offsetLane,
 	                                        const float startAlpha, const float endAlpha,
-	                                        const int selectedLayer, CustomSoundEffect connectorSfx)
+	                                        const int selectedLayer, CustomSoundEffect connectorSfx,
+	                                        bool isPreview)
 	{
 		auto tint = tint_;
 
@@ -3285,10 +3354,11 @@ namespace MikuMikuWorld
 			const auto xl2 = std::lerp(startX1, endX1, percent2) - 2;
 			const auto xr2 = std::lerp(startX2, endX2, percent2) + 2;
 
+			const int baseZ = isPreview ? 20 : 0;
 			const auto z =
-			    (selectedLayer == -1 || ((y < steps / 2) ? n1 : n2).layer_id == selectedLayer)
-			        ? (int)ZIndex::zCount
-			        : 0;
+			    baseZ + ((selectedLayer == -1 || ((y < steps / 2) ? n1 : n2).layer_id == selectedLayer)
+			        ? 10
+			        : 0);
 
 			if (y2 <= 0)
 			{
@@ -3316,7 +3386,7 @@ namespace MikuMikuWorld
 			Vector2 p4{ xl2 + HOLD_SLICE_SIZE, y2 };
 
 			scoreRenderer->drawQuad(p1, p2, p3, p4, *pathTex, left, left + HOLD_SLICE_WIDTH,
-			                        spr.getY(), spr.getY() + spr.getHeight(), localTint);
+			                        spr.getY(), spr.getY() + spr.getHeight(), localTint, z);
 
 			p1.x = xl1 + HOLD_SLICE_SIZE;
 			p2.x = xr1 - HOLD_SLICE_SIZE;
@@ -3325,7 +3395,7 @@ namespace MikuMikuWorld
 
 			scoreRenderer->drawQuad(p1, p2, p3, p4, *pathTex, left + HOLD_SLICE_WIDTH,
 			                        right - HOLD_SLICE_WIDTH, spr.getY(),
-			                        spr.getY() + spr.getHeight(), localTint);
+			                        spr.getY() + spr.getHeight(), localTint, z);
 
 			p1.x = xr1 - HOLD_SLICE_SIZE;
 			p2.x = xr1;
@@ -3333,14 +3403,15 @@ namespace MikuMikuWorld
 			p4.x = xr2;
 
 			scoreRenderer->drawQuad(p1, p2, p3, p4, *pathTex, right - HOLD_SLICE_WIDTH, right,
-			                        spr.getY(), spr.getY() + spr.getHeight(), localTint);
+			                        spr.getY(), spr.getY() + spr.getHeight(), localTint, z);
 		}
 	}
 
 	void ScoreEditorTimeline::drawHoldNote(std::unordered_map<int, Note>& notes,
 	                                       const HoldNote& hold_note, const Color& tint_,
 	                                       const int selectedLayer, const int offsetTicks,
-	                                       const int offsetLane)
+	                                       const int offsetLane, bool drawNotes, bool drawConnectors,
+	                                       bool isPreview)
 	{
 		auto& holdStart = notes.at(hold_note.hold_start.ID);
 		auto& holdEnd = notes.at(hold_note.hold_end.ID);
@@ -3367,151 +3438,164 @@ namespace MikuMikuWorld
 			connectorTint = Color(1.0f, 0.0f, 0.0f, tint_.a);
 		}
 
-		if (hold_note.steps.size())
+		if (drawConnectors)
 		{
-			// Draw the hold mids and the necessary hold connectors of hold notes with at least 1
-			// hold mid
-			static constexpr auto isSkipStep = [](const HoldStep& step)
-			{ return step.step_type == HoldStepType::Skip; };
-
-			int s1 = -1;
-			int s2 = -1;
-
-			// Draw the hold connectors
-			if (holdHeight)
+			if (hold_note.steps.size())
 			{
-				auto getSegmentTint = [](CustomSoundEffect connSfx, Color baseTint) -> Color
-				{
-					if (connSfx == CustomSoundEffect::Alt2)
-						return Color(1.0f, 0.5f, 0.0f, baseTint.a);
-					else if (connSfx == CustomSoundEffect::Alt3)
-						return Color(0.0f, 0.75f, 0.75f, baseTint.a);
-					else if (connSfx == CustomSoundEffect::Alt4)
-						return Color(0.5f, 0.0f, 0.5f, baseTint.a);
-					else if (connSfx == CustomSoundEffect::Mute)
-						return Color(1.0f, 0.0f, 0.0f, baseTint.a);
-					return baseTint;
-				};
+				// Draw the hold mids and the necessary hold connectors of hold notes with at least 1
+				// hold mid
+				static constexpr auto isSkipStep = [](const HoldStep& step)
+				{ return step.step_type == HoldStepType::Skip; };
 
-				auto getEffectiveNote = [this, &notes](const Note& n) -> Note
+				int s1 = -1;
+				int s2 = -1;
+
+				// Draw the hold connectors
+				if (holdHeight)
 				{
-					if (n.getStepType() == HoldStepType::Skip)
+					auto getSegmentTint = [](CustomSoundEffect connSfx, Color baseTint) -> Color
 					{
-						Note copy = n;
-						const auto [holdNoteBelow, holdNoteAbove] =
-						    n.getNonSkippedHoldStepNeighbours(scoreContext.score);
+						if (connSfx == CustomSoundEffect::Alt2)
+							return Color(1.0f, 0.5f, 0.0f, baseTint.a);
+						else if (connSfx == CustomSoundEffect::Alt3)
+							return Color(0.0f, 0.75f, 0.75f, baseTint.a);
+						else if (connSfx == CustomSoundEffect::Alt4)
+							return Color(0.5f, 0.0f, 0.5f, baseTint.a);
+						else if (connSfx == CustomSoundEffect::Mute)
+							return Color(1.0f, 0.0f, 0.0f, baseTint.a);
+						return baseTint;
+					};
 
-						if (holdNoteBelow.has_value() && holdNoteAbove.has_value())
+					auto getEffectiveNote = [this, &notes](const Note& n) -> Note
+					{
+						if (n.getStepType() == HoldStepType::Skip)
 						{
-							const auto ratio =
-							    (float)(n.tick - holdNoteBelow.value().get().tick) /
-							    (float)(holdNoteAbove.value().get().tick - holdNoteBelow.value().get().tick);
+							Note copy = n;
+							const auto [holdNoteBelow, holdNoteAbove] =
+							    n.getNonSkippedHoldStepNeighbours(scoreContext.score);
 
-							copy.lane = std::lerp(holdNoteBelow.value().get().lane,
-							                      holdNoteAbove.value().get().lane, ratio);
+							if (holdNoteBelow.has_value() && holdNoteAbove.has_value())
+							{
+								const auto ratio =
+								    (float)(n.tick - holdNoteBelow.value().get().tick) /
+								    (float)(holdNoteAbove.value().get().tick - holdNoteBelow.value().get().tick);
+
+								copy.lane = std::lerp(holdNoteBelow.value().get().lane,
+								                      holdNoteAbove.value().get().lane, ratio);
+							}
+							return copy;
 						}
-						return copy;
+						return n;
+					};
+
+					for (int i = 0; i < hold_note.steps.size(); ++i)
+					{
+						s2 = i;
+						const Note& raw_n1 = s1 == -1 ? holdStart : notes.at(hold_note.steps[s1].ID);
+						const Note& raw_n2 = notes.at(hold_note.steps[s2].ID);
+
+						Note n1 = getEffectiveNote(raw_n1);
+						Note n2 = getEffectiveNote(raw_n2);
+						
+						CustomSoundEffect segmentSfx = n2.connectorSfx;
+						Color segmentTint = getSegmentTint(segmentSfx, tint_);
+
+						drawHoldCurve(n1, n2, segmentTint, offsetTicks, offsetLane, 1, 1,
+						              selectedLayer, segmentSfx, isPreview);
+
+						s1 = s2;
 					}
-					return n;
-				};
 
-				for (int i = 0; i < hold_note.steps.size(); ++i)
-				{
-					s2 = i;
 					const Note& raw_n1 = s1 == -1 ? holdStart : notes.at(hold_note.steps[s1].ID);
-					const Note& raw_n2 = notes.at(hold_note.steps[s2].ID);
-
 					Note n1 = getEffectiveNote(raw_n1);
-					Note n2 = getEffectiveNote(raw_n2);
-					
-					CustomSoundEffect segmentSfx = n2.connectorSfx;
+					Note n2 = getEffectiveNote(holdEnd);
+
+					CustomSoundEffect segmentSfx = holdEnd.connectorSfx;
 					Color segmentTint = getSegmentTint(segmentSfx, tint_);
 
 					drawHoldCurve(n1, n2, segmentTint, offsetTicks, offsetLane, 1, 1,
-					              selectedLayer, segmentSfx);
-
-					s1 = s2;
+					              selectedLayer, segmentSfx, isPreview);
 				}
-
-				const Note& raw_n1 = s1 == -1 ? holdStart : notes.at(hold_note.steps[s1].ID);
-				Note n1 = getEffectiveNote(raw_n1);
-				Note n2 = getEffectiveNote(holdEnd);
-
-				CustomSoundEffect segmentSfx = holdEnd.connectorSfx;
-				Color segmentTint = getSegmentTint(segmentSfx, tint_);
-
-				drawHoldCurve(n1, n2, segmentTint, offsetTicks, offsetLane, 1, 1,
-				              selectedLayer, segmentSfx);
 			}
-
-			s1 = -1;
-			s2 = 1;
-
-			// Draw the (visible) hold mids
-			for (int i = 0; i < hold_note.steps.size(); ++i)
+			else
 			{
-				auto& holdMid = notes.at(hold_note.steps[i].ID);
+				// Draw hold connectors of hold notes with no mids (i.e. hold notes composed of only
+				// start and end notes)
+				CustomSoundEffect segmentSfx = holdEnd.connectorSfx;
+				Color segmentTint = tint_;
+				if (segmentSfx == CustomSoundEffect::Alt2)
+					segmentTint = Color(1.0f, 0.5f, 0.0f, tint_.a);
+				else if (segmentSfx == CustomSoundEffect::Alt3)
+					segmentTint = Color(0.0f, 0.75f, 0.75f, tint_.a);
+				else if (segmentSfx == CustomSoundEffect::Alt4)
+					segmentTint = Color(0.5f, 0.0f, 0.5f, tint_.a);
+				else if (segmentSfx == CustomSoundEffect::Mute)
+					segmentTint = Color(1.0f, 0.0f, 0.0f, tint_.a);
 
-				// Find first non-skipped step
-				s2 = std::distance(hold_note.steps.cbegin(),
-				                   std::find_if(hold_note.steps.cbegin() + std::max(s2, i),
-				                                hold_note.steps.cend(), std::not_fn(isSkipStep)));
-
-				if (isNoteVisible(holdMid, offsetTicks))
-				{
-					// Notes on a hold can be on different layers
-					if (selectedLayer != -1)
-					{
-						tint = holdMid.layer_id != selectedLayer ? otherLayerTint : tint_;
-					}
-
-					drawNote(holdMid, tint, offsetTicks, offsetLane,
-					         selectedLayer == -1 || holdMid.layer_id == selectedLayer);
-				} // End of management of visible notes
-
-				// Update first interpolation point
-				if (hold_note.steps[i].step_type != HoldStepType::Skip)
-				{
-					s1 = i;
-				}
-			} // End of loop over the hold steps
-		} // End of management of holds with mids
-		else
-		{
-			// Draw hold connectors of hold notes with no mids (i.e. hold notes composed of only
-			// start and end notes)
-			CustomSoundEffect segmentSfx = holdEnd.connectorSfx;
-			Color segmentTint = tint_;
-			if (segmentSfx == CustomSoundEffect::Alt2)
-				segmentTint = Color(1.0f, 0.5f, 0.0f, tint_.a);
-			else if (segmentSfx == CustomSoundEffect::Alt3)
-				segmentTint = Color(0.0f, 0.75f, 0.75f, tint_.a);
-			else if (segmentSfx == CustomSoundEffect::Alt4)
-				segmentTint = Color(0.5f, 0.0f, 0.5f, tint_.a);
-			else if (segmentSfx == CustomSoundEffect::Mute)
-				segmentTint = Color(1.0f, 0.0f, 0.0f, tint_.a);
-
-			drawHoldCurve(holdStart, holdEnd, segmentTint, offsetTicks, offsetLane, 1, 1,
-			              selectedLayer, segmentSfx);
+				drawHoldCurve(holdStart, holdEnd, segmentTint, offsetTicks, offsetLane, 1, 1,
+				              selectedLayer, segmentSfx, isPreview);
+			}
 		}
 
-		// Draw the hold start and end
-		const std::array<std::reference_wrapper<Note>, 2> holdEdges = { holdStart, holdEnd };
-		for (auto& holdEdge : holdEdges)
+		if (drawNotes)
 		{
-			// Notes on a hold can be on different layers
-			if (selectedLayer != -1)
+			if (hold_note.steps.size())
 			{
-				tint = holdEdge.get().layer_id != selectedLayer ? otherLayerTint : tint_;
+				static constexpr auto isSkipStep = [](const HoldStep& step)
+				{ return step.step_type == HoldStepType::Skip; };
+
+				int s1 = -1;
+				int s2 = 1;
+
+				// Draw the (visible) hold mids
+				for (int i = 0; i < hold_note.steps.size(); ++i)
+				{
+					auto& holdMid = notes.at(hold_note.steps[i].ID);
+
+					// Find first non-skipped step
+					s2 = std::distance(hold_note.steps.cbegin(),
+					                   std::find_if(hold_note.steps.cbegin() + std::max(s2, i),
+					                                hold_note.steps.cend(), std::not_fn(isSkipStep)));
+
+					if (isNoteVisible(holdMid, offsetTicks))
+					{
+						// Notes on a hold can be on different layers
+						if (selectedLayer != -1)
+						{
+							tint = holdMid.layer_id != selectedLayer ? otherLayerTint : tint_;
+						}
+
+						drawNote(holdMid, tint, offsetTicks, offsetLane,
+						         selectedLayer == -1 || holdMid.layer_id == selectedLayer, isPreview);
+					} // End of management of visible notes
+
+					// Update first interpolation point
+					if (hold_note.steps[i].step_type != HoldStepType::Skip)
+					{
+						s1 = i;
+					}
+				} // End of loop over the hold steps
 			}
 
-			drawNote(holdEdge, tint, offsetTicks, offsetLane,
-			         selectedLayer == -1 || holdEdge.get().layer_id == selectedLayer);
+			// Draw the hold start and end
+			const std::array<std::reference_wrapper<Note>, 2> holdEdges = { holdStart, holdEnd };
+			for (auto& holdEdge : holdEdges)
+			{
+				// Notes on a hold can be on different layers
+				if (selectedLayer != -1)
+				{
+					tint = holdEdge.get().layer_id != selectedLayer ? otherLayerTint : tint_;
+				}
+
+				drawNote(holdEdge, tint, offsetTicks, offsetLane,
+				         selectedLayer == -1 || holdEdge.get().layer_id == selectedLayer, isPreview);
+			}
 		}
 	}
 
 	void ScoreEditorTimeline::drawNote(Note& note, const Color& tint, const int offsetTick,
-	                                   const int offsetLane, const bool isOnSelectedLayer) const
+	                                   const int offsetLane, const bool isOnSelectedLayer,
+	                                   bool isPreview) const
 	{
 		if (!isNoteVisible(note, offsetTick))
 		{
@@ -3521,7 +3605,8 @@ namespace MikuMikuWorld
 		Vector2 notePosition{ laneToPosition(note.lane + offsetLane),
 			                  getNoteYPosFromTick(note.tick + offsetTick) };
 
-		const auto z = (isOnSelectedLayer ? (int)ZIndex::zCount : 0) + (int)ZIndex::Note;
+		const int baseZ = isPreview ? 20 : (isOnSelectedLayer ? 40 : 30);
+		const auto z = baseZ + (int)ZIndex::Note;
 
 		if (note.getStepType() == HoldStepType::Skip)
 		{
@@ -3725,14 +3810,15 @@ namespace MikuMikuWorld
 
 	void ScoreEditorTimeline::drawSpeedChangeNote(const SpeedChange& speedChange, const Color& tint,
 	                                              const int offsetTick, const int offsetLane,
-	                                              const bool isOnSelectedLayer) const
+	                                              const bool isOnSelectedLayer, bool isPreview) const
 	{
 		Vector2 notePosition{ laneToPosition(speedChange.lane + offsetLane),
 			                  getNoteYPosFromTick(speedChange.tick + offsetTick) };
 		if (notePosition.y < 0.f || notePosition.y > size.y + position.y + 100.f)
 			return; // Visibility check
 
-		const auto z = (isOnSelectedLayer ? (int)ZIndex::zCount : 0) + (int)ZIndex::Note;
+		const int baseZ = isPreview ? 20 : (isOnSelectedLayer ? 40 : 30);
+		const auto z = baseZ + (int)ZIndex::Note;
 
 		bool pos = speedChange.speed >= 0;
 		const char* texName = "speed_change_positive";

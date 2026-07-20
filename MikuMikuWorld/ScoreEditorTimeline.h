@@ -183,7 +183,7 @@ namespace MikuMikuWorld
 
 		void drawSpeedChangeNote(const SpeedChange& speedChange, const Color& tint,
 		                         const int offsetTick = 0, const int offsetLane = 0,
-		                         const bool isOnSelectedLayer = true) const;
+		                         const bool isOnSelectedLayer = true, bool isPreview = false) const;
 
 		void drawSpeedChangeText(const SpeedChange& speedChange, const int offsetTick = 0,
 		                         const int offsetLane = 0) const;
@@ -205,7 +205,8 @@ namespace MikuMikuWorld
 						   const float startAlpha = 1.f,
 						   const float endAlpha = 1.f,
 						   const int selectedLayer = -1,
-						   CustomSoundEffect connectorSfx = CustomSoundEffect::Default);
+						   CustomSoundEffect connectorSfx = CustomSoundEffect::Default,
+						   bool isPreview = false);
 
 		/// @brief Draw hold notes (start, end and mids) on the timeline and the lines/curves connecting them
 		/// @param notes - A list of notes; this is where we search for details that are not stored in a hold note
@@ -219,7 +220,10 @@ namespace MikuMikuWorld
 						  const Color &tint,
 						  const int selectedLayer = -1,
 						  const int offsetTicks = 0,
-						  const int offsetLane = 0);
+						  const int offsetLane = 0,
+						  bool drawNotes = true,
+						  bool drawConnectors = true,
+						  bool isPreview = false);
 
 		/// @brief Draw notes that are not hold mids
 		/// @param note 
@@ -231,7 +235,8 @@ namespace MikuMikuWorld
 					  const Color &tint,
 					  const int offsetTick = 0,
 					  const int offsetLane = 0,
-					  const bool isOnSelectedLayer = true) const;
+					  const bool isOnSelectedLayer = true,
+					  bool isPreview = false) const;
 
 		void updateSpeedChange(SpeedChange& speedChange, EditArgs& edit);
 		bool speedChangeNoteControl(SpeedChange& speedChange, const ImVec2& pos, const ImVec2& sz, const char* const id, const ImGuiMouseCursor cursor, EditArgs& edit);
