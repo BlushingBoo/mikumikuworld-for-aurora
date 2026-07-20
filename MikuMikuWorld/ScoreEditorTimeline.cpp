@@ -2804,9 +2804,43 @@ namespace MikuMikuWorld
 						scoreContext.selectedSpeedChanges.clear();
 					}
 
-					if (io.KeyCtrl && scoreContext.isNoteSelected(note))
+					if (io.KeyCtrl)
 					{
-						scoreContext.selectedNotes.erase(note.ID);
+						if (note.sublayer_id != 0)
+						{
+							bool isSelected = scoreContext.isNoteSelected(note);
+							for (const auto& n : scoreContext.score.notes)
+							{
+								if (n.second.sublayer_id == note.sublayer_id)
+								{
+									if (isSelected)
+										scoreContext.selectedNotes.erase(n.first);
+									else
+										scoreContext.selectedNotes.insert(n.first);
+								}
+							}
+							for (const auto& sc : scoreContext.score.speedChanges)
+							{
+								if (sc.second.sublayer_id == note.sublayer_id)
+								{
+									if (isSelected)
+										scoreContext.selectedSpeedChanges.erase(sc.first);
+									else
+										scoreContext.selectedSpeedChanges.insert(sc.first);
+								}
+							}
+						}
+						else
+						{
+							if (scoreContext.isNoteSelected(note))
+							{
+								scoreContext.selectedNotes.erase(note.ID);
+							}
+							else
+							{
+								scoreContext.selectedNotes.insert(note.ID);
+							}
+						}
 					}
 					else
 					{
@@ -3137,10 +3171,44 @@ namespace MikuMikuWorld
 						scoreContext.selectedSpeedChanges.clear();
 					}
 
-					if (io.KeyCtrl && scoreContext.selectedSpeedChanges.find(speedChange.ID) !=
-										  scoreContext.selectedSpeedChanges.end())
+					if (io.KeyCtrl)
 					{
-						scoreContext.selectedSpeedChanges.erase(speedChange.ID);
+						if (speedChange.sublayer_id != 0)
+						{
+							bool isSelected = scoreContext.selectedSpeedChanges.find(speedChange.ID) != scoreContext.selectedSpeedChanges.end();
+							for (const auto& n : scoreContext.score.notes)
+							{
+								if (n.second.sublayer_id == speedChange.sublayer_id)
+								{
+									if (isSelected)
+										scoreContext.selectedNotes.erase(n.first);
+									else
+										scoreContext.selectedNotes.insert(n.first);
+								}
+							}
+							for (const auto& sc : scoreContext.score.speedChanges)
+							{
+								if (sc.second.sublayer_id == speedChange.sublayer_id)
+								{
+									if (isSelected)
+										scoreContext.selectedSpeedChanges.erase(sc.first);
+									else
+										scoreContext.selectedSpeedChanges.insert(sc.first);
+								}
+							}
+						}
+						else
+						{
+							if (scoreContext.selectedSpeedChanges.find(speedChange.ID) !=
+								scoreContext.selectedSpeedChanges.end())
+							{
+								scoreContext.selectedSpeedChanges.erase(speedChange.ID);
+							}
+							else
+							{
+								scoreContext.selectedSpeedChanges.insert(speedChange.ID);
+							}
+						}
 					}
 					else
 					{
@@ -3381,7 +3449,7 @@ namespace MikuMikuWorld
 			const auto xl2 = std::lerp(startX1, endX1, percent2) - 2;
 			const auto xr2 = std::lerp(startX2, endX2, percent2) + 2;
 
-			const int baseZ = isPreview ? 20 : 0;
+			const int baseZ = isPreview ? 50 : 0;
 			const auto z =
 			    baseZ + ((selectedLayer == -1 || ((y < steps / 2) ? n1 : n2).layer_id == selectedLayer)
 			        ? 10
@@ -3632,7 +3700,7 @@ namespace MikuMikuWorld
 		Vector2 notePosition{ laneToPosition(note.lane + offsetLane),
 			                  getNoteYPosFromTick(note.tick + offsetTick) };
 
-		const int baseZ = isPreview ? 20 : (isOnSelectedLayer ? 40 : 30);
+		const int baseZ = isPreview ? 50 : (isOnSelectedLayer ? 70 : 30);
 		const auto z = baseZ + (int)ZIndex::Note;
 
 		if (note.getStepType() == HoldStepType::Skip)
@@ -3844,7 +3912,7 @@ namespace MikuMikuWorld
 		if (notePosition.y < 0.f || notePosition.y > size.y + position.y + 100.f)
 			return; // Visibility check
 
-		const int baseZ = isPreview ? 20 : (isOnSelectedLayer ? 40 : 30);
+		const int baseZ = isPreview ? 50 : (isOnSelectedLayer ? 70 : 30);
 		const auto z = baseZ + (int)ZIndex::Note;
 
 		bool pos = speedChange.speed >= 0;
