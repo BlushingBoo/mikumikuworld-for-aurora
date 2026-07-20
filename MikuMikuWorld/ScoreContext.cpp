@@ -485,6 +485,11 @@ namespace MikuMikuWorld
 
 	void ScoreContext::groupSelection()
 	{
+		if (!selectionCanGroup())
+		{
+			return;
+		}
+
 		Score prev = score;
 
 		for (const auto selectedNoteID : selectedNotes)
@@ -1594,25 +1599,34 @@ namespace MikuMikuWorld
 
 	bool ScoreContext::selectionCanGroup() const
 	{
-		if (!selectedNotes.size() || !selectedSpeedChanges.size())
+		if (showAllLayers)
 		{
 			return false;
 		}
 
-		return std::ranges::all_of(selectedNotes,
-								   [](const auto &note)
+		if (selectedNotes.size() + selectedSpeedChanges.size() < 2)
 		{
-			return !note.sublayer_id;
-		},
-								   noteIDToNoteProjection)
-			&&
-			std::ranges::all_of(selectedSpeedChanges,
-								[](const auto &speed_change)
+			return false;
+		}
+
+		int firstLayer = -1;
+		for (const auto id : selectedNotes)
 		{
-			return !speed_change.sublayer_id;
-		},
-								speedChangeIDToSpeedChangeProjection)
-			;
+			const auto& note = score.notes.at(id);
+			if (note.sublayer_id != 0) return false;
+			if (firstLayer == -1) firstLayer = note.layer_id;
+			else if (firstLayer != note.layer_id) return false;
+		}
+
+		for (const auto id : selectedSpeedChanges)
+		{
+			const auto& sc = score.speedChanges.at(id);
+			if (sc.sublayer_id != 0) return false;
+			if (firstLayer == -1) firstLayer = sc.layer_id;
+			else if (firstLayer != sc.layer_id) return false;
+		}
+
+		return true;
 	}
 
 	bool ScoreContext::selectionCanUngroup() const
