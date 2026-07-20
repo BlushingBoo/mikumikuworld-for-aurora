@@ -1874,7 +1874,7 @@ namespace MikuMikuWorld
 				             ? currentLayerTint
 				             : otherLayerTint,
 				         0, 0,
-				         scoreContext.showAllLayers || note.layer_id == scoreContext.selectedLayer,
+				         note.layer_id == scoreContext.selectedLayer,
 				         false); // isPreview = false
 			}
 		}
@@ -1892,7 +1892,7 @@ namespace MikuMikuWorld
 			}
 
 			drawHoldNote(scoreContext.score.notes, hold, currentLayerTint,
-			             scoreContext.showAllLayers ? -1 : scoreContext.selectedLayer,
+			             scoreContext.selectedLayer,
 			             0, 0, true, false, false); // drawNotes = true, drawConnectors = false, isPreview = false
 		}
 
@@ -1920,7 +1920,7 @@ namespace MikuMikuWorld
 			    (scoreContext.showAllLayers || sc.layer_id == scoreContext.selectedLayer)
 			        ? currentLayerTint
 			        : otherLayerTint,
-			    0, 0, scoreContext.showAllLayers || sc.layer_id == scoreContext.selectedLayer,
+			    0, 0, sc.layer_id == scoreContext.selectedLayer,
 			    false); // isPreview = false
 		}
 		skipUpdateAfterSortingSteps = false;
