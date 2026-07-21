@@ -412,8 +412,6 @@ namespace MikuMikuWorld
 									 note.ID == hold.hold_end.ID ? NoteType::HoldEnd :
 									 NoteType::HoldMid);
 
-						note.setHoldType(context.score.holdNotes, note.getStepType());
-
 						// Update the early window shorten type when necessary
 						if (note.flick == FlickType::None &&
 							(note.isHoldMid(context.score.holdNotes) ||

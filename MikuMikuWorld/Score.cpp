@@ -119,6 +119,7 @@ namespace MikuMikuWorld
 		std::string sEntityName;
 		nlohmann::json jEntityData = nlohmann::json::array();
 		HoldNote *currentHoldNote = nullptr;
+		std::unordered_map<int, nlohmann::json> headToConnector;
 		// The native type of a deserialized note
 		NoteType noteType = NoteType::None;
 		// This is the lane of the skip mid which is stored alongside the lane of its outline for Sonolus purposes
@@ -385,9 +386,6 @@ namespace MikuMikuWorld
 						else if (nEntityOrigin == 2)
 						{
 							noteType = NoteType::HoldEnd;
-
-							// Pre-initialization to support deserialization of hidden hold ends
-							currentHoldNote->hold_end.ID = currentNoteIndex;
 						}
 						holdStepTypes[currentNoteIndex] = HoldStepType::Hidden;
 					}
@@ -452,14 +450,12 @@ namespace MikuMikuWorld
 					}
 					if (nEntityOrigin)
 					{
-						if (nEntityOrigin == 2)
-						{
-							score.notes[currentNoteIndex].parentID = currentHoldNote->hold_start.ID;
-
-						}
 						const auto hst = (sEntityArchetype == "IgnoredNote") ? HoldStepType::Hidden : HoldStepType::Normal;
-						score.notes[currentNoteIndex].setHoldType(score.holdNotes, hst); // We can only have normal or hidden starts/ends
-						score.notes[currentNoteIndex].setStepType(hst); // We can only have normal or hidden starts/ends
+						if (nEntityOrigin == 1)
+						{
+							score.notes[currentNoteIndex].setHoldType(score.holdNotes, hst);
+						}
+						score.notes[currentNoteIndex].setStepType(hst);
 						nEntityOrigin = (uint8_t)0;
 					}
 					else if (holdStepTypes.contains(currentNoteIndex))
@@ -468,76 +464,58 @@ namespace MikuMikuWorld
 					}
 			} // End of note entity handling
 
-			// Complete the deserialization of the notes by using the information from the hold connectors
+			// Collect hold connectors for linking after all entities are parsed
 			if (sEntityArchetype == "HoldConnector")
 			{
-				const auto tailNoteID = std::stoi(jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "tail"));
+				int headNoteID = std::stoi(jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "head"));
+				headToConnector[headNoteID] = jEntityData;
+			}
+		}
 
-				if (!jsonIO::getIndexOfElemFromSonolusDataArray(jEntityData, "head"))
+		// Reconstruct hold notes from collected connectors
+		for (auto& [id, hold] : score.holdNotes)
+		{
+			int currID = hold.hold_start.ID;
+			while (headToConnector.contains(currID))
+			{
+				const auto& conn = headToConnector.at(currID);
+				int tailNoteID = std::stoi(jsonIO::tryGetValueFromSonolusDataArray<std::string>(conn, "tail"));
+
+				if (score.notes.contains(tailNoteID))
 				{
-					//Assumption: if the name of the first element of the data is "head", then it's the first connector of a hold
-
-					// Hold connectors are serialized in order, taking advantage of this to speed up their processing
-					currentHoldNote = &score.holdNotes.at(std::stoi(jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "head")));
-
-					if (jEntityData.size() == 2)
+					bool hasNext = jsonIO::getIndexOfElemFromSonolusDataArray(conn, "next") != -1;
+					if (hasNext)
 					{
-						// Hold with no mids
-						currentHoldNote->hold_end.ID = tailNoteID;
-						score.notes[tailNoteID].parentID = currentHoldNote->hold_start.ID;
-						if (!score.notes[tailNoteID].isFlick())
-						{
-							score.notes[tailNoteID].setType(NoteType::HoldEnd);
-						}
-					}
-					else if (jEntityData.size() == 3)
-					{
-						// Hold with at least 1 mid
-						currentHoldNote->steps.emplace_back(HoldStep
-															{
-																tailNoteID,
-																holdStepTypes[tailNoteID],
-															}
-															);
-						score.notes[tailNoteID].parentID = currentHoldNote->hold_start.ID;
+						HoldStepType stepType = holdStepTypes.contains(tailNoteID) ? holdStepTypes.at(tailNoteID) : HoldStepType::Normal;
+						hold.steps.emplace_back(HoldStep{ tailNoteID, stepType });
+						score.notes[tailNoteID].parentID = hold.hold_start.ID;
 						if (!score.notes[tailNoteID].isFlick())
 						{
 							score.notes[tailNoteID].setType(NoteType::HoldMid);
 						}
+						currID = tailNoteID;
+					}
+					else
+					{
+						hold.hold_end.ID = tailNoteID;
+						score.notes[tailNoteID].parentID = hold.hold_start.ID;
+						if (!score.notes[tailNoteID].isFlick())
+						{
+							score.notes[tailNoteID].setType(NoteType::HoldEnd);
+						}
+
+						HoldStepType endStepType = holdStepTypes.contains(tailNoteID) ? holdStepTypes.at(tailNoteID) : HoldStepType::Normal;
+						hold.hold_end.step_type = endStepType;
+						score.notes[tailNoteID].setStepType(endStepType);
+						break;
 					}
 				}
 				else
 				{
-					// Assumption: if the name of the first element of the data is not "head", then it's a middle or an ending connector of a hold
-
-					if (jEntityData.size() == 3)
-					{
-						// End of the hold
-						currentHoldNote->hold_end.ID = tailNoteID;
-						score.notes[tailNoteID].parentID = currentHoldNote->hold_start.ID;
-						if (!score.notes[tailNoteID].isFlick())
-						{
-							score.notes[tailNoteID].setType(NoteType::HoldEnd);
-						}
-					}
-					else if (jEntityData.size() == 4)
-					{
-						// Hold with subsequent mids
-						currentHoldNote->steps.emplace_back(HoldStep
-															{
-																tailNoteID,
-																holdStepTypes[tailNoteID],
-															}
-															);
-						score.notes[tailNoteID].parentID = currentHoldNote->hold_start.ID;
-						if (!score.notes[tailNoteID].isFlick())
-						{
-							score.notes[tailNoteID].setType(NoteType::HoldMid);
-						}
-					}
+					break;
 				}
-			} // End of hold connector handling
-		} // End of loop over the entities
+			}
+		}
 
 		// Shift hold connector sound effects from head notes to tail notes
 		for (auto& [id, hold] : score.holdNotes)
