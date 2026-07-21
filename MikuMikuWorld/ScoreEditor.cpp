@@ -390,7 +390,7 @@ namespace MikuMikuWorld
 		if (it != config.recentFiles.end())
 		{
 			context.workingData.musicFilename = it->second;
-			std::rotate(config.recentFiles.begin(), it, config.recentFiles.end());
+			std::rotate(config.recentFiles.begin(), it, it + 1);
 		}
 		else
 		{
