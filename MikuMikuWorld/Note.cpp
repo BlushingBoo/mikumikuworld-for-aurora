@@ -95,9 +95,17 @@ namespace MikuMikuWorld
 			note_type == NoteType::FlickLeft ? FlickType::Left :
 			FlickType::None;
 
-		if (note_type == NoteType::HoldStart || note_type == NoteType::HoldEnd || isFlick())
+		if (note_type == NoteType::HoldStart || note_type == NoteType::HoldEnd)
 		{
 			if (step_type == HoldStepType::Skip)
+			{
+				step_type = HoldStepType::Normal;
+			}
+		}
+
+		if (isFlick())
+		{
+			if (step_type == HoldStepType::Hidden)
 			{
 				step_type = HoldStepType::Normal;
 			}
