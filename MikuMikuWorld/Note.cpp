@@ -94,6 +94,14 @@ namespace MikuMikuWorld
 			note_type == NoteType::FlickRight ? FlickType::Right :
 			note_type == NoteType::FlickLeft ? FlickType::Left :
 			FlickType::None;
+
+		if (note_type == NoteType::HoldStart || note_type == NoteType::HoldEnd || isFlick())
+		{
+			if (step_type == HoldStepType::Skip)
+			{
+				step_type = HoldStepType::Normal;
+			}
+		}
 	}
 
 	HoldStepType Note::getStepType() const
@@ -201,13 +209,17 @@ namespace MikuMikuWorld
 
 		if (ID == holdNote->second.hold_start.ID)
 		{
-			holdNote->second.hold_start.step_type = holdType;
+			HoldStepType actualType = (holdType == HoldStepType::Skip) ? HoldStepType::Normal : holdType;
+			holdNote->second.hold_start.step_type = actualType;
+			setStepType(actualType);
 			return;
 		}
 
 		if (ID == holdNote->second.hold_end.ID)
 		{
-			holdNote->second.hold_end.step_type = holdType;
+			HoldStepType actualType = (holdType == HoldStepType::Skip) ? HoldStepType::Normal : holdType;
+			holdNote->second.hold_end.step_type = actualType;
+			setStepType(actualType);
 			return;
 		}
 

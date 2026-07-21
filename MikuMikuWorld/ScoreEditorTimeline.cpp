@@ -527,13 +527,19 @@ namespace MikuMikuWorld
 						lastMid.setType(NoteType::HoldEnd);
 					}
 
-					// Preserve step types with their respective notes
-					hold.hold_end.step_type = lastMid.getStepType();
-					hold.steps.back().step_type = end.getStepType();
-
 					// Swap the hold mid with the hold end
 					hold.hold_end.ID = lastMid.ID;
 					hold.steps.back().ID = end.ID;
+
+					if (lastMid.getStepType() == HoldStepType::Skip)
+					{
+						lastMid.setHoldType(scoreContext.score.holdNotes, HoldStepType::Normal);
+					}
+					else
+					{
+						lastMid.setHoldType(scoreContext.score.holdNotes, lastMid.getStepType());
+					}
+					end.setHoldType(scoreContext.score.holdNotes, end.getStepType());
 				}
 			}
 

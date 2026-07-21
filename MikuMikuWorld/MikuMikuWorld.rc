@@ -78,12 +78,12 @@ BEGIN
         BLOCK "200004b0"
         BEGIN
             VALUE "FileDescription", "MikuMikuWorld for Aurora"
-            VALUE "FileVersion", "4.6.1.0"
+            VALUE "FileVersion", "4.6.2.0"
             VALUE "InternalName", "MikuMikuWorld.exe"
             VALUE "LegalCopyright", "Copyright (C) 2025"
             VALUE "OriginalFilename", "MikuMikuWorld.exe"
             VALUE "ProductName", "MikuMikuWorld for Aurora"
-            VALUE "ProductVersion", "4.6.1.0"
+            VALUE "ProductVersion", "4.6.2.0"
         END
     END
     BLOCK "VarFileInfo"

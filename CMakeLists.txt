@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
-project(MikuMikuWorld VERSION 4.6.1 LANGUAGES C CXX)
+project(MikuMikuWorld VERSION 4.6.2 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -135,7 +135,7 @@ target_compile_definitions(MikuMikuWorld PRIVATE
     _CRT_SECURE_NO_WARNINGS
     _ENABLE_EXTENDED_ALIGNED_STORAGE
     NOMINMAX
-    MMW_VERSION="4.6.1.0"
+    MMW_VERSION="4.6.2.0"
 )
 
 # OpenGL Find & Link
