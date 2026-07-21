@@ -673,7 +673,8 @@ namespace MikuMikuWorld
 
 				if (makeFlickLeft)
 				{
-					if (concernedNote.getStepType() == HoldStepType::Hidden)
+					if (concernedNote.getStepType() == HoldStepType::Hidden ||
+					    concernedNote.getStepType() == HoldStepType::Skip)
 					{
 						concernedNote.setHoldType(scoreContext.score.holdNotes,
 						                          HoldStepType::Normal);
@@ -685,7 +686,8 @@ namespace MikuMikuWorld
 
 				if (makeFlickRight)
 				{
-					if (concernedNote.getStepType() == HoldStepType::Hidden)
+					if (concernedNote.getStepType() == HoldStepType::Hidden ||
+					    concernedNote.getStepType() == HoldStepType::Skip)
 					{
 						concernedNote.setHoldType(scoreContext.score.holdNotes,
 						                          HoldStepType::Normal);
@@ -697,7 +699,8 @@ namespace MikuMikuWorld
 
 				if (makeFlickUp)
 				{
-					if (concernedNote.getStepType() == HoldStepType::Hidden)
+					if (concernedNote.getStepType() == HoldStepType::Hidden ||
+					    concernedNote.getStepType() == HoldStepType::Skip)
 					{
 						concernedNote.setHoldType(scoreContext.score.holdNotes,
 						                          HoldStepType::Normal);
@@ -709,7 +712,8 @@ namespace MikuMikuWorld
 
 				if (makeFlickDown)
 				{
-					if (concernedNote.getStepType() == HoldStepType::Hidden)
+					if (concernedNote.getStepType() == HoldStepType::Hidden ||
+					    concernedNote.getStepType() == HoldStepType::Skip)
 					{
 						concernedNote.setHoldType(scoreContext.score.holdNotes,
 						                          HoldStepType::Normal);
@@ -2711,7 +2715,8 @@ namespace MikuMikuWorld
 
 				if (flickChanged)
 				{
-					if (note.getStepType() == HoldStepType::Hidden)
+					if (note.getStepType() == HoldStepType::Hidden ||
+					    note.getStepType() == HoldStepType::Skip)
 					{
 						note.setHoldType(scoreContext.score.holdNotes, HoldStepType::Normal);
 						note.setStepType(HoldStepType::Normal);
