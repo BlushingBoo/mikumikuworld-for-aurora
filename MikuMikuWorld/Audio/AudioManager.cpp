@@ -222,6 +222,7 @@ namespace Audio
 
 	void AudioManager::playMusic(const float currentTime)
 	{
+		if (!musicBuffer.isValid()) return;
 		ma_uint64 length{};
 		ma_sound_get_length_in_pcm_frames(&music, &length);
 
@@ -238,11 +239,13 @@ namespace Audio
 
 	void AudioManager::stopMusic() 
 	{
+		if (!musicBuffer.isValid()) return;
 		ma_sound_stop(&music);
 	}
 
 	void AudioManager::setMusicOffset(const float currentTime, const float offset)
 	{
+		if (!musicBuffer.isValid()) return;
 		musicOffset = offset / 1000.0f;
 		float seekTime = currentTime - musicOffset;
 		ma_sound_seek_to_pcm_frame(&music, seekTime * musicBuffer.sampleRate);
@@ -253,6 +256,7 @@ namespace Audio
 
 	float AudioManager::getMusicPosition()
 	{
+		if (!musicBuffer.isValid()) return 0.0f;
 		float cursor{};
 		ma_sound_get_cursor_in_seconds(&music, &cursor);
 
@@ -261,6 +265,7 @@ namespace Audio
 
 	float AudioManager::getMusicLength()
 	{
+		if (!musicBuffer.isValid()) return 0.0f;
 		float length{};
 		ma_sound_get_length_in_seconds(&music, &length);
 
@@ -279,6 +284,7 @@ namespace Audio
 
 	void AudioManager::seekMusic(const float time)
 	{
+		if (!musicBuffer.isValid()) return;
 		ma_uint64 seekFrame = (time - musicOffset) * musicBuffer.sampleRate;
 		ma_sound_seek_to_pcm_frame(&music, seekFrame);
 
@@ -339,6 +345,9 @@ namespace Audio
 
 	void AudioManager::setPlaybackSpeed(const float speed, const float currentTime)
 	{
+		playbackSpeed = speed;
+		if (!musicBuffer.isValid()) return;
+
 		const auto speedAdjustedSampleRate = static_cast<ma_uint32>(speed * musicBuffer.sampleRate);
 		musicBuffer.effectiveSampleRate = speedAdjustedSampleRate;
 		music.engineNode.sampleRate = speedAdjustedSampleRate;
@@ -368,8 +377,6 @@ namespace Audio
 				}
 			}
 		}
-
-		playbackSpeed = speed;
 	}
 
 	void AudioManager::playSoundEffect(const std::string_view name, 
@@ -496,6 +503,7 @@ namespace Audio
 
 	bool AudioManager::isMusicAtEnd() const
 	{ 
+		if (!musicBuffer.isValid()) return false;
 		return ma_sound_at_end(&music); 
 	}
 

@@ -603,7 +603,7 @@ namespace MikuMikuWorld
 
 		score.nextSublayerID = maxSublayerID + 1;
 
-		score.metadata.musicOffset = - saveFileRoot["bgmOffset"].template get<float>() * 1'000;
+		score.metadata.musicOffset = saveFileRoot.contains("bgmOffset") ? - saveFileRoot["bgmOffset"].template get<float>() * 1'000 : 0.0f;
 
 		// The code simply assumes that the list of time signatures is never empty,
 		// which is true for scores created with this application, but not for scores

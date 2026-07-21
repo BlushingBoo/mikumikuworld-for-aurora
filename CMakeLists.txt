@@ -175,8 +175,8 @@ if(WIN32)
     if(MSVC)
         # GUI App without console window in Release
         set_target_properties(MikuMikuWorld PROPERTIES
-            LINK_FLAGS_RELEASE "/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup"
-            LINK_FLAGS_MINSIZEREL "/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup"
+            LINK_FLAGS_RELEASE "/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup /MAP"
+            LINK_FLAGS_MINSIZEREL "/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup /MAP"
         )
     endif()
 endif()
