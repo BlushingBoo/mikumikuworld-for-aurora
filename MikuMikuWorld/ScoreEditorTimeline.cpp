@@ -1479,7 +1479,7 @@ namespace MikuMikuWorld
 		// Update the song boundaries
 		if (playing)
 		{
-			if (context.audio.isMusicInitialized())
+			if (context.audio.isMusicInitialized() && !context.audio.isMusicAtEnd())
 			{
 				time = context.audio.getMusicPosition();
 				if (time > 0.0f)
@@ -1677,7 +1677,7 @@ namespace MikuMikuWorld
 		timeLastFrame = time;
 		if (playing)
 		{
-			if (!context.audio.isMusicInitialized())
+			if (!context.audio.isMusicInitialized() || context.audio.isMusicAtEnd())
 			{
 				time += ImGui::GetIO().DeltaTime * playbackSpeed;
 			}
