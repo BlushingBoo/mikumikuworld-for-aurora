@@ -35,12 +35,14 @@ namespace MikuMikuWorld
 
 	int ScoreEditorTimeline::positionToTick(const double pos) const
 	{
-		return roundf(pos / (UNIT_HEIGHT * zoom));
+		float time = pos / (960.0f * UNIT_HEIGHT * zoom);
+		return accumulateTicks(time, TICKS_PER_BEAT, scoreContext.score.tempoChanges);
 	}
 
 	float ScoreEditorTimeline::tickToPosition(const int tick) const
 	{
-		return tick * UNIT_HEIGHT * zoom;
+		float time = accumulateDuration(tick, TICKS_PER_BEAT, scoreContext.score.tempoChanges);
+		return time * 960.0f * UNIT_HEIGHT * zoom;
 	}
 
 	float ScoreEditorTimeline::positionToLane(const float pos) const
@@ -252,7 +254,7 @@ namespace MikuMikuWorld
 		}
 
 		// Current offset may be greater than calculated offset from score
-		maxOffset = std::max(offset / zoom, (maxTick * UNIT_HEIGHT) + 1000);
+		maxOffset = std::max(offset / zoom, (tickToPosition(maxTick) / zoom) + 1000);
 	}
 
 	void ScoreEditorTimeline::updateScrollingPosition()
@@ -2908,7 +2910,7 @@ namespace MikuMikuWorld
 				const float effectiveLaneOffset = std::clamp(snappedLaneOffset, minLaneOffset, maxLaneOffset);
 				const int effectiveTickDiff = hasLayerStart ? 0 : std::max(tickDiff, minTickDiff);
 
-				if (effectiveLaneOffset != 0.0f || effectiveTickDiff != 0)
+				if (true) // ALWAYS update during dragging, so dragging back to 0,0 resets the position
 				{
 					switch (snapMode)
 					{
@@ -3282,7 +3284,7 @@ namespace MikuMikuWorld
 				const float effectiveLaneOffset = std::clamp(snappedLaneOffset, minLaneOffset, maxLaneOffset);
 				const int effectiveTickDiff = hasLayerStart ? 0 : std::max(tickDiff, minTickDiff);
 
-				if (effectiveLaneOffset != 0.0f || effectiveTickDiff != 0)
+				if (true) // ALWAYS update during dragging, so dragging back to 0,0 resets the position
 				{
 					switch (snapMode)
 					{
@@ -3577,12 +3579,15 @@ namespace MikuMikuWorld
 
 							if (holdNoteBelow.has_value() && holdNoteAbove.has_value())
 							{
-								const auto ratio =
-								    (float)(n.tick - holdNoteBelow.value().get().tick) /
-								    (float)(holdNoteAbove.value().get().tick - holdNoteBelow.value().get().tick);
+								const float ySelf = tickToPosition(n.tick);
+								const float yBelow = tickToPosition(holdNoteBelow.value().get().tick);
+								const float yAbove = tickToPosition(holdNoteAbove.value().get().tick);
+								const float ratio = (ySelf - yBelow) / (yAbove - yBelow);
 
 								copy.lane = std::lerp(holdNoteBelow.value().get().lane,
 								                      holdNoteAbove.value().get().lane, ratio);
+								copy.width = std::lerp(holdNoteBelow.value().get().width,
+								                       holdNoteAbove.value().get().width, ratio);
 							}
 							return copy;
 						}
@@ -3722,11 +3727,10 @@ namespace MikuMikuWorld
 
 			if (holdNoteBelow.has_value() && holdNoteAbove.has_value())
 			{
-				// Calculate the interpolation ratio based on the positions of the non-skipped hold
-				// note below and the non-skipped hold note above
-				const auto ratio =
-				    (float)(note.tick - holdNoteBelow.value().get().tick) /
-				    (float)(holdNoteAbove.value().get().tick - holdNoteBelow.value().get().tick);
+				const float ySelf = tickToPosition(note.tick);
+				const float yBelow = tickToPosition(holdNoteBelow.value().get().tick);
+				const float yAbove = tickToPosition(holdNoteAbove.value().get().tick);
+				const float ratio = (ySelf - yBelow) / (yAbove - yBelow);
 
 				// The note itself is drawn at the interpolation point not at the placement point
 				// Hence, all subsequent note decorations will be positioned relative to the
@@ -3795,8 +3799,7 @@ namespace MikuMikuWorld
 			scoreRenderer->drawSprite(
 			    { notePosition.x - 1.3f * laneWidth, notePosition.y },
 			    { 3.6f * laneWidth,
-			      HITBOX_BASE_HEIGHT * activeTempo.bpm / 60 *
-			          zoom }, // The hitbox covers the note + 90% of the lane width on each side
+			      48.0f * zoom }, // The hitbox covers the note + 90% of the lane width on each side
 			    textureName, tint, z - 1);
 		}
 

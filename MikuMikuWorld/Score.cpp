@@ -1201,14 +1201,28 @@ namespace MikuMikuWorld
 					// Replace the lane proper with the calculated lane of the outline, because this is what Sonolus expects
 					const auto [holdNoteBelow, holdNoteAbove] = note.getNonSkippedHoldStepNeighbours(score);
 
-					const auto outlineLane = ((note.tick - holdNoteBelow.value().get().tick) / (float)(holdNoteAbove.value().get().tick - holdNoteBelow.value().get().tick)) * (holdNoteAbove.value().get().lane - NUM_LANES / 2) / 2
-											 +
-											 ((holdNoteAbove.value().get().tick - note.tick) / (float)(holdNoteAbove.value().get().tick - holdNoteBelow.value().get().tick)) * (holdNoteBelow.value().get().lane - NUM_LANES / 2) / 2;
+					const float ySelf = accumulateDuration(note.tick, TICKS_PER_BEAT, score.tempoChanges);
+					const float yBelow = accumulateDuration(holdNoteBelow.value().get().tick, TICKS_PER_BEAT, score.tempoChanges);
+					const float yAbove = accumulateDuration(holdNoteAbove.value().get().tick, TICKS_PER_BEAT, score.tempoChanges);
+					const float ratio = (ySelf - yBelow) / (yAbove - yBelow);
+
+					const float laneBelow = (holdNoteBelow.value().get().lane - NUM_LANES / 2) / 2.0f;
+					const float laneAbove = (holdNoteAbove.value().get().lane - NUM_LANES / 2) / 2.0f;
+					
+					const auto outlineLane = std::lerp(laneBelow, laneAbove, ratio);
+					const auto outlineWidth = std::lerp(holdNoteBelow.value().get().width, holdNoteAbove.value().get().width, ratio);
+
 					// The lane is always the 2nd element in the data array
 					entityData[1] =
 					{
 						{"name", "lane"},
 						{"value", outlineLane},
+					};
+					// The width is always the 3rd element in the data array
+					entityData[2] =
+					{
+						{"name", "width"},
+						{"value", outlineWidth},
 					};
 
 					// This stores the lane of the note, not the lane of the outline (which don't coincide for tilted holds)
