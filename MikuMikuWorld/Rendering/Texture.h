@@ -40,6 +40,12 @@ namespace MikuMikuWorld
 	  public:
 		std::vector<Sprite> sprites;
 
+		Texture() = default;
+		Texture(const Texture&) = default;
+		Texture& operator=(const Texture&) = default;
+		Texture(Texture&&) noexcept = default;
+		Texture& operator=(Texture&&) noexcept = default;
+
 		Texture(const std::string& filename, TextureFilterMode min, TextureFilterMode mag);
 		Texture(const std::string& filename, TextureFilterMode filter);
 		Texture(const std::string& filename);

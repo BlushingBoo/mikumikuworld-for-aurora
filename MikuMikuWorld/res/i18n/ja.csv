@@ -87,6 +87,7 @@ waveform_opacity,Waveform Opacity
 video, 画面
 vsync_enable, VSync（垂直同期）
 notes_se, ノーツのSE
+noteskin, ノーツスキン
 show_tick_in_properties, プロパティにTickを表示
 hold_extension_max_measure_count,How Many Measures Below Should Look For Hold Extension
 hold_extension_beat_weight,Beat Weight When Choosing Which Hold to Extend

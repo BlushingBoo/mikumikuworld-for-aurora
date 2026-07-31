@@ -348,6 +348,8 @@ namespace MikuMikuWorld
 	{
 		ResourceManager::loadShader(appDir + R"(res\shaders\basic2d)");
 
+		ResourceManager::discoverNoteskins(appDir);
+
 		const auto toolbarTexturesDir = appDir + R"(res\textures\toolbar\)";
 		const auto timelineTexturesDir = appDir + R"(res\textures\timeline\)";
 
@@ -371,20 +373,12 @@ namespace MikuMikuWorld
 		ResourceManager::loadTexture(toolbarTexturesDir + "toolbar_bpm.png");
 		ResourceManager::loadTexture(toolbarTexturesDir + "toolbar_time_signature.png");
 		ResourceManager::loadTexture(toolbarTexturesDir + "toolbar_speed_change.png");
-		ResourceManager::loadTexture(timelineTexturesDir + "timeline_tap.png");
-		ResourceManager::loadTexture(timelineTexturesDir + "timeline_hold_start.png");
-		ResourceManager::loadTexture(timelineTexturesDir + "timeline_hold_step_normal.png");
-		ResourceManager::loadTexture(timelineTexturesDir + "timeline_hold_step_skipped.png");
-		ResourceManager::loadTexture(timelineTexturesDir + "timeline_hold_step_hidden.png");
+
 		ResourceManager::loadTexture(timelineTexturesDir + "timeline_hold_connector.png");
 		ResourceManager::loadTexture(timelineTexturesDir + "timeline_hold_connector_alt2.png");
 		ResourceManager::loadTexture(timelineTexturesDir + "timeline_hold_connector_alt3.png");
 		ResourceManager::loadTexture(timelineTexturesDir + "timeline_hold_connector_alt4.png");
 		ResourceManager::loadTexture(timelineTexturesDir + "timeline_hold_connector_mute.png");
-		ResourceManager::loadTexture(timelineTexturesDir + "timeline_flick_left.png");
-		ResourceManager::loadTexture(timelineTexturesDir + "timeline_flick_right.png");
-		ResourceManager::loadTexture(timelineTexturesDir + "timeline_flick_up.png");
-		ResourceManager::loadTexture(timelineTexturesDir + "timeline_flick_down.png");
 		ResourceManager::loadTexture(timelineTexturesDir + "early_perfect.png");
 		ResourceManager::loadTexture(timelineTexturesDir + "early_great.png");
 		ResourceManager::loadTexture(timelineTexturesDir + "early_good.png");
@@ -394,14 +388,9 @@ namespace MikuMikuWorld
 		ResourceManager::loadTexture(timelineTexturesDir + "hitbox_early_bad.png");
 		ResourceManager::loadTexture(timelineTexturesDir + "note_overlap_warn.png");
 		ResourceManager::loadTexture(timelineTexturesDir + "note_grouped_marker.png");
-		ResourceManager::loadTexture(timelineTexturesDir + "speed_change_negative.png");
-		ResourceManager::loadTexture(timelineTexturesDir + "speed_change_negative_ease_end.png");
-		ResourceManager::loadTexture(timelineTexturesDir + "speed_change_negative_ease_mid.png");
-		ResourceManager::loadTexture(timelineTexturesDir + "speed_change_negative_ease_start.png");
-		ResourceManager::loadTexture(timelineTexturesDir + "speed_change_positive.png");
-		ResourceManager::loadTexture(timelineTexturesDir + "speed_change_positive_ease_end.png");
-		ResourceManager::loadTexture(timelineTexturesDir + "speed_change_positive_ease_mid.png");
-		ResourceManager::loadTexture(timelineTexturesDir + "speed_change_positive_ease_start.png");
+
+		config.noteskinIndex = std::clamp(config.noteskinIndex, 0, (int)ResourceManager::noteskinCount - 1);
+		ResourceManager::loadNoteskin(appDir, ResourceManager::noteskinNames[config.noteskinIndex]);
 
 		Localization::loadLanguages(appDir + R"(res\i18n)");
 	}

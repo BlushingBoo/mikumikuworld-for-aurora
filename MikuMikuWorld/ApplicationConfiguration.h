@@ -126,6 +126,7 @@ namespace MikuMikuWorld
 		// settings
 		int timelineWidth;
 		int notesHeight;
+		int noteskinIndex;
 		bool matchNoteHeightToLaneWidth;
 		float laneOpacity;
 		float waveformOpacity;

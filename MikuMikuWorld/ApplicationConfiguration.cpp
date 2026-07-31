@@ -65,6 +65,7 @@ namespace MikuMikuWorld
 		{
 			timelineWidth = jsonIO::tryGetValue<int>(config["timeline"], "lane_width", DEFAULT_LANE_WIDTH);
 			notesHeight = jsonIO::tryGetValue<int>(config["timeline"], "notes_height", 26);
+			noteskinIndex = jsonIO::tryGetValue<int>(config["timeline"], "noteskin", 0);
 			matchNoteHeightToLaneWidth = jsonIO::tryGetValue<bool>(config["timeline"], "match_notes_size_to_timeline", true);
 			division = jsonIO::tryGetValue<int>(config["timeline"], "division", 8);
 			zoom = jsonIO::tryGetValue<float>(config["timeline"], "zoom", 2.f);
@@ -202,6 +203,7 @@ namespace MikuMikuWorld
 		{
 			{ "lane_width", timelineWidth },
 			{ "notes_height", notesHeight },
+			{ "noteskin", noteskinIndex },
 			{ "match_notes_size_to_timeline", matchNoteHeightToLaneWidth },
 			{ "division", division },
 			{ "zoom", zoom },
@@ -328,6 +330,7 @@ namespace MikuMikuWorld
 
 		timelineWidth = DEFAULT_LANE_WIDTH;
 		notesHeight = 26;
+		noteskinIndex = 0;
 		matchNoteHeightToLaneWidth = true;
 		division = 8;
 		zoom = 2.f;
