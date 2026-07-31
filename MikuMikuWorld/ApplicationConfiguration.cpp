@@ -69,7 +69,7 @@ namespace MikuMikuWorld
 			matchNoteHeightToLaneWidth = jsonIO::tryGetValue<bool>(config["timeline"], "match_notes_size_to_timeline", true);
 			division = jsonIO::tryGetValue<int>(config["timeline"], "division", 8);
 			zoom = jsonIO::tryGetValue<float>(config["timeline"], "zoom", 2.f);
-			snapMode = jsonIO::tryGetValue<SnapMode>(config["timeline"], "snapMode", SnapMode::Relative);
+			snapMode = jsonIO::tryGetValue<SnapMode>(config["timeline"], "snapMode", SnapMode::Absolute);
 			laneOpacity = jsonIO::tryGetValue<float>(config["timeline"], "lane_opacity", 1.f);
 			laneColor = jsonIO::tryGetValue(config["timeline"], "lane_color", Color{0x32 / 255.f, 0x32 / 255.f, 0x32 / 255.f});
 			subLaneColor = jsonIO::tryGetValue(config["timeline"], "sub_lane_color", Color{0x2a / 255.f, 0x2a / 255.f, 0x2a / 255.f});
@@ -334,7 +334,7 @@ namespace MikuMikuWorld
 		matchNoteHeightToLaneWidth = true;
 		division = 8;
 		zoom = 2.f;
-		snapMode = SnapMode::Relative;
+		snapMode = SnapMode::Absolute;
 		laneOpacity = 1.f;
 		laneColor = Color(0x32 / 255.f, 0x32 / 255.f, 0x32 / 255.f);
 		subLaneColor = Color(0x2a / 255.f, 0x2a / 255.f, 0x2a / 255.f);

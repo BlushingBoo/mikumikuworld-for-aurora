@@ -77,7 +77,7 @@ namespace MikuMikuWorld
 		int holdTick{};
 		int lastSelectedTick{};
 		int division = 8;
-		SnapMode snapMode = SnapMode::Relative;
+		SnapMode snapMode = SnapMode::Absolute;
 
 		bool mouseInTimeline{false};
 		bool isHoveringNote{false};

@@ -28,13 +28,13 @@ namespace MikuMikuWorld
 
 	enum class SnapMode : uint8_t
 	{
-		Relative,
 		Absolute,
+		Relative,
 		IndividualAbsolute,
 		SnapModeMax
 	};
 
-	constexpr const char *const snapModes[]{"snap_mode_relative", "snap_mode_absolute", "snap_mode_individual_absolute"};
+	constexpr const char *const snapModes[]{"snap_mode_absolute", "snap_mode_relative", "snap_mode_individual_absolute"};
 
 	constexpr int timeSignatureDenominators[]{2, 4, 8, 16, 32, 64};
 
