@@ -1511,6 +1511,20 @@ namespace MikuMikuWorld
 						UI::endPropertyColumns();
 					}
 
+					if (ImGui::CollapsingHeader(getString("noteskin"), ImGuiTreeNodeFlags_DefaultOpen))
+					{
+						UI::beginPropertyColumns("noteskin");
+						if (UI::addSelectProperty(getString("noteskin"),
+												  config.noteskinIndex,
+												  ResourceManager::noteskinNamesPtrs.data(),
+												  (int)ResourceManager::noteskinCount))
+						{
+							config.noteskinIndex = std::clamp(config.noteskinIndex, 0, (int)ResourceManager::noteskinCount - 1);
+							ResourceManager::loadNoteskin(Application::getAppDir(), ResourceManager::noteskinNames[config.noteskinIndex]);
+						}
+						UI::endPropertyColumns();
+					}
+
 					ImGui::EndTabItem();
 				}
 
@@ -1520,14 +1534,6 @@ namespace MikuMikuWorld
 												ImGuiTreeNodeFlags_DefaultOpen))
 					{
 						UI::beginPropertyColumns("timeline");
-						if (UI::addSelectProperty(getString("noteskin"),
-												  config.noteskinIndex,
-												  ResourceManager::noteskinNamesPtrs.data(),
-												  (int)ResourceManager::noteskinCount))
-						{
-							config.noteskinIndex = std::clamp(config.noteskinIndex, 0, (int)ResourceManager::noteskinCount - 1);
-							ResourceManager::loadNoteskin(Application::getAppDir(), ResourceManager::noteskinNames[config.noteskinIndex]);
-						}
 						UI::addCheckboxProperty(getString("match_notes_size_to_timeline"),
 												config.matchNoteHeightToLaneWidth);
 						UI::addIntProperty(getString("lane_width"),
