@@ -18,9 +18,9 @@ namespace MikuMikuWorld
 	static MultiInputBinding *timelineModeBindings[] = {
 		&config.input.timelineSelect,        &config.input.timelineTap,
 		&config.input.timelineHold,          &config.input.timelineHoldMid,
-		&config.input.timelineFlickLeft, &config.input.timelineFlickRight,
-		&config.input.timelineFlickUp,         &config.input.timelineFlickDown,
-		&config.input.timelineBpm,		&config.input.timelineTimeSignature,
+		nullptr,                             nullptr,
+		nullptr,                             nullptr,
+		&config.input.timelineBpm,           &config.input.timelineTimeSignature,
 		&config.input.timelineSpeedChange,
 	};
 
@@ -78,7 +78,7 @@ namespace MikuMikuWorld
 
 		drawToolbar();
 
-		if (!ImGui::GetIO().WantCaptureKeyboard)
+		if (!ImGui::GetIO().WantTextInput)
 		{
 			if (ImGui::IsAnyPressed(config.input.create))
 			{
@@ -241,7 +241,7 @@ namespace MikuMikuWorld
 
 			for (int i = 0; i < (int)TimelineMode::TimelineModeMax; ++i)
 			{
-				if (ImGui::IsAnyPressed(*timelineModeBindings[i]))
+				if (timelineModeBindings[i] && ImGui::IsAnyPressed(*timelineModeBindings[i]))
 				{
 					timeline.changeMode((TimelineMode)i);
 				}
@@ -858,9 +858,12 @@ namespace MikuMikuWorld
 				img.append("_").append(TOOLBAR_HOLD_STEP_NAMES[(int)edit.stepType]);
 			}
 
+			const MultiInputBinding *binding = (i < arrayLength(timelineModeBindings)) ? timelineModeBindings[i] : nullptr;
+			const char *shortcut = binding ? ToShortcutString(*binding) : "";
+
 			if (UI::toolbarImageButton(img.c_str(),
 									   getString(timelineModes[i]),
-									   ToShortcutString(*timelineModeBindings[i]),
+									   shortcut,
 									   true,
 									   (int)timeline.getMode() == i))
 			{
