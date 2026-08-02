@@ -1060,7 +1060,7 @@ namespace MikuMikuWorld
 		       ImVec2{ ImGui::GetStyle().ScrollbarSize, UI::toolbarBtnSize.y };
 		position = ImGui::GetCursorScreenPos();
 		boundaries = ImRect(position, position + size);
-		mouseInTimeline = ImGui::IsWindowHovered();
+		mouseInTimeline = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
 
 		laneOffset = (size.x * .5f) - (NUM_LANES * laneWidth * .5f);
 		minOffset = size.y - 50;
@@ -1098,11 +1098,7 @@ namespace MikuMikuWorld
 		static bool clickedOnTimeline = false;
 		if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
 		{
-			clickedOnTimeline = ImGui::IsWindowHovered() &&
-			                    currentMousePos.x >= 0 &&
-			                    currentMousePos.x <= size.x &&
-			                    currentMousePos.y >= 0 &&
-			                    currentMousePos.y <= size.y;
+			clickedOnTimeline = mouseInTimeline;
 		}
 
 		const bool pasting = context.pasteData.pasting;
@@ -1110,7 +1106,7 @@ namespace MikuMikuWorld
 		// Get mouse position relative to timeline
 		mousePos = io.MousePos - position;
 		mousePos.y -= offset;
-		if (mouseInTimeline && !UI::isAnyPopupOpen())
+		if ((mouseInTimeline || isHoldingNote) && !UI::isAnyPopupOpen())
 		{
 			if (io.KeyCtrl)
 			{
@@ -1579,14 +1575,19 @@ namespace MikuMikuWorld
 
 		handleGroupSelection();
 
+		if (ImGui::IsMouseClicked(ImGuiMouseButton_Middle) && mouseInTimeline)
+		{
+			ImGui::SetWindowFocus();
+		}
+
 		// Update cursor tick after determining whether a note is hovered
 		// The cursor tick should not change if a note is hovered
 		if (((ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
 		      currentMode == TimelineMode::Select) ||
 		     ImGui::IsMouseClicked(ImGuiMouseButton_Middle)) &&
-		    !isHoveringNote && mouseInTimeline && !playing && !pasting && !UI::isAnyPopupOpen() &&
-		    ImGui::IsWindowFocused())
+		    !isHoveringNote && mouseInTimeline && !playing && !pasting && !UI::isAnyPopupOpen())
 		{
+			ImGui::SetWindowFocus();
 			context.cursorTick = hoverTick;
 			lastSelectedTick = context.cursorTick;
 			context.scoreStats.calculateStats(context.score, context.cursorTick);
