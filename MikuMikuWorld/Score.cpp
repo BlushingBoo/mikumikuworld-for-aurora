@@ -1122,39 +1122,40 @@ namespace MikuMikuWorld
 				entityData.push_back({{"name", "sfx"},
 									  {"value", toSfxInt(note.customSoundEffect)},
 									 });
-				if (note.getType() == NoteType::HoldStart ||
-				    (note.parentID != -1 && score.notes.find(note.parentID) != score.notes.end()))
+			}
+
+			if (note.getType() == NoteType::HoldStart ||
+				(note.parentID != -1 && score.notes.find(note.parentID) != score.notes.end()))
+			{
+				CustomSoundEffect holdSfx = CustomSoundEffect::Default;
+				if (note.isHoldStart(score.holdNotes))
 				{
-					CustomSoundEffect holdSfx = CustomSoundEffect::Default;
-					if (note.isHoldStart(score.holdNotes))
+					const auto& hold = score.holdNotes.at(note.ID);
+					int nextID = hold.steps.empty() ? hold.hold_end.ID : hold.steps[0].ID;
+					if (score.notes.find(nextID) != score.notes.end())
 					{
-						const auto& hold = score.holdNotes.at(note.ID);
-						int nextID = hold.steps.empty() ? hold.hold_end.ID : hold.steps[0].ID;
+						holdSfx = score.notes.at(nextID).connectorSfx;
+					}
+				}
+				else if (note.parentID != -1 && score.notes.find(note.parentID) != score.notes.end() && score.holdNotes.find(note.parentID) != score.holdNotes.end())
+				{
+					const auto& hold = score.holdNotes.at(note.parentID);
+					auto it = std::find_if(hold.steps.begin(), hold.steps.end(), [&note](const HoldStep& step) {
+						return step.ID == note.ID;
+					});
+					if (it != hold.steps.end())
+					{
+						int nextID = (it + 1 == hold.steps.end()) ? hold.hold_end.ID : (it + 1)->ID;
 						if (score.notes.find(nextID) != score.notes.end())
 						{
 							holdSfx = score.notes.at(nextID).connectorSfx;
 						}
 					}
-					else if (note.parentID != -1 && score.notes.find(note.parentID) != score.notes.end() && score.holdNotes.find(note.parentID) != score.holdNotes.end())
-					{
-						const auto& hold = score.holdNotes.at(note.parentID);
-						auto it = std::find_if(hold.steps.begin(), hold.steps.end(), [&note](const HoldStep& step) {
-							return step.ID == note.ID;
-						});
-						if (it != hold.steps.end())
-						{
-							int nextID = (it + 1 == hold.steps.end()) ? hold.hold_end.ID : (it + 1)->ID;
-							if (score.notes.find(nextID) != score.notes.end())
-							{
-								holdSfx = score.notes.at(nextID).connectorSfx;
-							}
-						}
-					}
-
-					entityData.push_back({{"name", "holdSfx"},
-										  {"value", toSfxInt(holdSfx)},
-										 });
 				}
+
+				entityData.push_back({{"name", "holdSfx"},
+									  {"value", toSfxInt(holdSfx)},
+									 });
 			}
 			if (note.isFlick())
 			{
