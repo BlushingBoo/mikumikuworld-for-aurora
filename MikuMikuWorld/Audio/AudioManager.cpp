@@ -348,22 +348,8 @@ namespace Audio
 		playbackSpeed = speed;
 		if (!musicBuffer.isValid()) return;
 
-		const auto speedAdjustedSampleRate = static_cast<ma_uint32>(speed * musicBuffer.sampleRate);
-		musicBuffer.effectiveSampleRate = speedAdjustedSampleRate;
-		music.engineNode.sampleRate = speedAdjustedSampleRate;
-
-		ma_uint32 sampleRateIn = speedAdjustedSampleRate;
-		ma_uint32 sampleRateOut = engine.sampleRate;
-		ma_uint32 gcf = std::gcd(sampleRateIn, sampleRateOut);
-		sampleRateIn /= gcf;
-		sampleRateOut /= gcf;
-
-		auto& resampler = music.engineNode.resampler;
-		resampler.lpf.sampleRate = std::max(sampleRateIn, sampleRateOut);
-		resampler.inAdvanceInt = sampleRateIn / sampleRateOut;
-		resampler.inAdvanceFrac = sampleRateIn % sampleRateOut;
-		resampler.config.sampleRateIn = sampleRateIn;
-		resampler.config.sampleRateOut = sampleRateOut;
+		musicBuffer.effectiveSampleRate = static_cast<ma_uint32>(speed * musicBuffer.sampleRate);
+		ma_sound_set_pitch(&music, speed);
 
 		// Adjust timing of extendable sounds
 		for (auto& [name, sound] : sounds[soundEffectsProfileIndex].pool)
