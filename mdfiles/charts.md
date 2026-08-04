@@ -99,6 +99,41 @@ MMW4A exports and imports Sonolus-compatible JSON level files as well as native 
 
 ---
 
+### 3.3 Speed Change & Interpolation Engine
+
+Speed changes (`SpeedChange` entities / HI-SPEED multipliers) control the visual timeline scroll velocity and note approach speeds in both the MMW4A editor and the Sonolus runtime engine.
+
+#### 1. SpeedChange Attributes
+- **`#BEAT` / `tick`**: The starting beat / tick position of the speed event.
+- **`speed`**: The target HI-SPEED multiplier value at that position (e.g. `1.0` = 100% normal speed, `2.0` = 200% speed, `0.5` = 50% speed, negative values for reverse scroll).
+- **`interpolation` / `ease`**: Boolean flag specifying the transition mode to the next speed change.
+
+#### 2. Transition Modes
+
+##### A. Constant / Step Mode (`interpolation = false`)
+- The scroll speed remains constant at `active.speed` starting from `active.tick` up until the next speed change node.
+- At `next.tick`, the speed instantly jumps to `next.speed`.
+- **Speed Function**:
+  $$\text{speed}(t) = v_{\text{active}}$$
+
+##### B. Linear Interpolation / Lerp Mode (`interpolation = true`)
+- The scroll speed continuously ramps from `active.speed` at `active.tick` to `next.speed` at `next.tick`.
+- **Interpolation Ratio**:
+  $$r = \frac{t - t_{\text{start}}}{t_{\text{end}} - t_{\text{start}}}, \quad r \in [0, 1]$$
+- **Speed Function**:
+  $$\text{speed}(t) = \text{lerp}(v_{\text{start}}, v_{\text{end}}, r) = v_{\text{start}} + r \times (v_{\text{end}} - v_{\text{start}})$$
+
+#### 3. Timeline Distance & Scroll Position Calculation
+The visual distance / position $Y(T)$ of a note or timeline tick $T$ is computed by integrating the speed function over time/ticks from the chart origin:
+
+- **For Step Segments**:
+  $$\Delta Y = v_{\text{step}} \times (t_{\text{end}} - t_{\text{start}})$$
+- **For Linear Interpolated (Lerp) Segments**:
+  $$\Delta Y = \left(\frac{v_{\text{start}} + v_{\text{end}}}{2}\right) \times (t_{\text{end}} - t_{\text{start}})$$
+*(Trapezoidal integration representing the exact area under the linear speed curve).*
+
+---
+
 ## 4. Building & Running MMW4A
 
 ### Prerequisites
@@ -112,3 +147,4 @@ cmake --build build --config Release
 
 ### Output Executable Path
 `x64\Release\MikuMikuWorld.exe`
+
