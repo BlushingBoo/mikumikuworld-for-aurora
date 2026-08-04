@@ -93,6 +93,15 @@ namespace jsonIO
 							const std::unordered_set<int> &speedChangeSelection,
 							const int baseTick)
 	{
+		return serializeSelection(score, noteSelection, speedChangeSelection, {}, baseTick);
+	}
+
+	json serializeSelection(const mmw::Score &score,
+							const std::unordered_set<int> &noteSelection,
+							const std::unordered_set<int> &speedChangeSelection,
+							const std::unordered_set<int> &timeSkipSelection,
+							const int baseTick)
+	{
 		json data, notes, holds, speedChanges;
 		std::unordered_set<int> selectedNotes;
 		std::unordered_set<int> selectedHolds;
@@ -167,6 +176,7 @@ namespace jsonIO
 			scData["lane"] = sc.lane;
 			scData["width"] = sc.width;
 			scData["interpolation"] = sc.interpolation;
+			scData["speed_product"] = sc.speedProduct;
 			if (sc.marker > 0)
 			{
 				scData["marker"] = sc.marker;
@@ -209,10 +219,79 @@ namespace jsonIO
 			holds.push_back(holdData);
 		}
 
+		json timeSkips;
+		for (const int id : timeSkipSelection)
+		{
+			const mmw::TimeSkip &ts = score.timeSkips.at(id);
+			json tsData;
+			tsData["tick"] = ts.tick - baseTick;
+			tsData["skip"] = ts.skip;
+			tsData["sublayer_id"] = ts.sublayer_id;
+			tsData["lane"] = ts.lane;
+			tsData["width"] = ts.width;
+			tsData["speed_product"] = ts.speedProduct;
+			if (ts.marker > 0)
+			{
+				tsData["marker"] = ts.marker;
+			}
+			if (!ts.comment.empty())
+			{
+				tsData["comment"] = ts.comment;
+			}
+			timeSkips.push_back(tsData);
+		}
+
 		data["notes"] = notes;
 		data["holds"] = holds;
 		data["speedChanges"] = speedChanges;
+		data["timeSkips"] = timeSkips;
 
+		return data;
+	}
+
+	json timeSkipToJson(const mmw::TimeSkip &timeSkip)
+	{
+		json data;
+		data["tick"] = timeSkip.tick;
+		data["skip"] = timeSkip.skip;
+		data["layer_id"] = timeSkip.layer_id;
+		data["sublayer_id"] = timeSkip.sublayer_id;
+		data["lane"] = timeSkip.lane;
+		data["width"] = timeSkip.width;
+		data["speed_product"] = timeSkip.speedProduct;
+		if (timeSkip.marker > 0)
+		{
+			data["marker"] = timeSkip.marker;
+		}
+		if (!timeSkip.comment.empty())
+		{
+			data["comment"] = timeSkip.comment;
+		}
+		return data;
+	}
+
+	mmw::TimeSkip jsonToTimeSkip(const json &data)
+	{
+		mmw::TimeSkip ts;
+		ts.tick = tryGetValue<int>(data, "tick", 0);
+		ts.skip = tryGetValue<float>(data, "skip", 1.0f);
+		ts.layer_id = tryGetValue<int>(data, "layer_id", 0);
+		ts.sublayer_id = tryGetValue<uint8_t>(data, "sublayer_id", 0);
+		ts.lane = tryGetValue<float>(data, "lane", 0.0f);
+		ts.width = tryGetValue<float>(data, "width", 1.0f);
+		ts.speedProduct = tryGetValue<bool>(data, "speed_product", false);
+		ts.marker = tryGetValue<int>(data, "marker", 0);
+		ts.comment = tryGetValue<std::string>(data, "comment", "");
+		return ts;
+	}
+
+	json serializeTimeSkips(const std::unordered_map<int, mmw::TimeSkip> &timeSkips)
+	{
+		json data = json::array();
+		for (const auto &[id, ts] : timeSkips)
+		{
+			data.push_back(timeSkipToJson(ts));
+		}
 		return data;
 	}
 }

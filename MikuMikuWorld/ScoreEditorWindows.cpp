@@ -240,7 +240,7 @@ namespace MikuMikuWorld
 
 	void ScoreNotePropertiesWindow::update(ScoreContext &context)
 	{
-		if (!context.selectedNotes.size() && !context.selectedSpeedChanges.size())
+		if (!context.selectedNotes.size() && !context.selectedSpeedChanges.size() && !context.selectedTimeSkips.size())
 		{
 			ImGui::Text("%s", getString("note_properties_not_selected"));
 			return;
@@ -249,18 +249,42 @@ namespace MikuMikuWorld
 		Score prev = context.score;
 		bool edited = false;
 
-		int selectedTick;
-		int selectedLayer;
-		try
+		int selectedTick = 0;
+		int selectedLayer = 0;
+		if (context.selectedNotes.size() >= 1)
 		{
-			selectedTick = context.selectedNotes.size() >= 1
-				? context.score.notes.at(*context.selectedNotes.begin()).tick
-				: context.score.speedChanges.at(*context.selectedSpeedChanges.begin()).tick;
-			selectedLayer = context.selectedNotes.size() >= 1
-				? context.score.notes.at(*context.selectedNotes.begin()).layer_id
-				: context.score.speedChanges.at(*context.selectedSpeedChanges.begin()).layer_id;
+			const auto it = context.score.notes.find(*context.selectedNotes.begin());
+			if (it == context.score.notes.end())
+			{
+				ImGui::Text("%s", getString("note_properties_not_selected"));
+				return;
+			}
+			selectedTick = it->second.tick;
+			selectedLayer = it->second.layer_id;
 		}
-		catch (const std::out_of_range &e)
+		else if (context.selectedSpeedChanges.size() >= 1)
+		{
+			const auto it = context.score.speedChanges.find(*context.selectedSpeedChanges.begin());
+			if (it == context.score.speedChanges.end())
+			{
+				ImGui::Text("%s", getString("note_properties_not_selected"));
+				return;
+			}
+			selectedTick = it->second.tick;
+			selectedLayer = it->second.layer_id;
+		}
+		else if (context.selectedTimeSkips.size() >= 1)
+		{
+			const auto it = context.score.timeSkips.find(*context.selectedTimeSkips.begin());
+			if (it == context.score.timeSkips.end())
+			{
+				ImGui::Text("%s", getString("note_properties_not_selected"));
+				return;
+			}
+			selectedTick = it->second.tick;
+			selectedLayer = it->second.layer_id;
+		}
+		else
 		{
 			ImGui::Text("%s", getString("note_properties_not_selected"));
 			return;
@@ -282,11 +306,21 @@ namespace MikuMikuWorld
 				const auto newTick = std::floor(beat * TICKS_PER_BEAT);
 				for (auto &id : context.selectedNotes)
 				{
-					context.score.notes.at(id).tick = newTick;
+					const auto it = context.score.notes.find(id);
+					if (it != context.score.notes.end())
+						it->second.tick = newTick;
 				}
 				for (auto &id : context.selectedSpeedChanges)
 				{
-					context.score.speedChanges.at(id).tick = newTick;
+					const auto it = context.score.speedChanges.find(id);
+					if (it != context.score.speedChanges.end())
+						it->second.tick = newTick;
+				}
+				for (auto &id : context.selectedTimeSkips)
+				{
+					const auto tsIt = context.score.timeSkips.find(id);
+					if (tsIt != context.score.timeSkips.end())
+						tsIt->second.tick = newTick;
 				}
 				edited = true;
 			}
@@ -297,11 +331,21 @@ namespace MikuMikuWorld
 				{
 					for (const auto &id : context.selectedNotes)
 					{
-						context.score.notes.at(id).tick = selectedTick;
+						const auto it = context.score.notes.find(id);
+						if (it != context.score.notes.end())
+							it->second.tick = selectedTick;
 					}
 					for (const auto &id : context.selectedSpeedChanges)
 					{
-						context.score.speedChanges.at(id).tick = selectedTick;
+						const auto it = context.score.speedChanges.find(id);
+						if (it != context.score.speedChanges.end())
+							it->second.tick = selectedTick;
+					}
+					for (const auto &id : context.selectedTimeSkips)
+					{
+						const auto tsIt = context.score.timeSkips.find(id);
+						if (tsIt != context.score.timeSkips.end())
+							tsIt->second.tick = selectedTick;
 					}
 					edited = true;
 				}
@@ -319,11 +363,21 @@ namespace MikuMikuWorld
 					{
 						for (auto &id : context.selectedNotes)
 						{
-							context.score.notes.at(id).layer_id = i;
+							const auto it = context.score.notes.find(id);
+							if (it != context.score.notes.end())
+								it->second.layer_id = i;
 						}
 						for (auto &id : context.selectedSpeedChanges)
 						{
-							context.score.speedChanges.at(id).layer_id = i;
+							const auto it = context.score.speedChanges.find(id);
+							if (it != context.score.speedChanges.end())
+								it->second.layer_id = i;
+						}
+						for (auto &id : context.selectedTimeSkips)
+						{
+							const auto tsIt = context.score.timeSkips.find(id);
+							if (tsIt != context.score.timeSkips.end())
+								tsIt->second.layer_id = i;
 						}
 						edited = true;
 					}
@@ -363,22 +417,35 @@ namespace MikuMikuWorld
 				}
 			}
 
-			Note &note = context.score.notes.at(*context.selectedNotes.begin());
-			if (ImGui::CollapsingHeader(
-				IO::concat(ICON_FA_COG, getString("note_properties_note"), " ").c_str(),
-				ImGuiTreeNodeFlags_DefaultOpen))
+			bool foundNote = false;
+			Note tempNote;
+			const auto firstNoteIt = context.score.notes.find(*context.selectedNotes.begin());
+			if (firstNoteIt != context.score.notes.end())
 			{
-				UI::beginPropertyColumns("note_properties_note");
-				auto displayLane = (note.lane - NUM_LANES / 2) / 2.f;
-				if (UI::addFloatProperty(getString("lane"), displayLane, "%.2f", -4.f, 4.f, .5f, 1.f))
-				{
-					for (const auto id : context.selectedNotes)
-					{
-						context.score.notes.at(id).lane = 2 * displayLane + NUM_LANES / 2;
-					}
-					edited = true;
-				}
+				tempNote = firstNoteIt->second;
+				foundNote = true;
 			}
+
+			if (foundNote)
+			{
+				Note &note = firstNoteIt->second;
+				if (ImGui::CollapsingHeader(
+					IO::concat(ICON_FA_COG, getString("note_properties_note"), " ").c_str(),
+					ImGuiTreeNodeFlags_DefaultOpen))
+				{
+					UI::beginPropertyColumns("note_properties_note");
+					auto displayLane = (note.lane - NUM_LANES / 2) / 2.f;
+					if (UI::addFloatProperty(getString("lane"), displayLane, "%.2f", -4.f, 4.f, .5f, 1.f))
+					{
+						for (const auto id : context.selectedNotes)
+						{
+							const auto it = context.score.notes.find(id);
+							if (it != context.score.notes.end())
+								it->second.lane = 2 * displayLane + NUM_LANES / 2;
+						}
+						edited = true;
+					}
+				}
 
 			if (context.hasHoldInSelection() &&
 				!multipleHold &&
@@ -625,13 +692,20 @@ namespace MikuMikuWorld
 
 				UI::endPropertyColumns();
 			} // Hold selected
+			} // foundNote
 			ImGui::PopID();
 		} // Notes selected
 
 		if (context.selectedSpeedChanges.size())
 		{
 			ImGui::PushID("speed_changes");
-			SpeedChange &speedChange = context.score.speedChanges.at(*context.selectedSpeedChanges.begin());
+			const auto firstScIt = context.score.speedChanges.find(*context.selectedSpeedChanges.begin());
+			if (firstScIt == context.score.speedChanges.end())
+			{
+				ImGui::PopID();
+				return;
+			}
+			SpeedChange &speedChange = firstScIt->second;
 			if (ImGui::CollapsingHeader(
 				IO::concat(ICON_FA_FAST_FORWARD, getString("note_properties_speed_change"), " ")
 				.c_str(),
@@ -642,7 +716,11 @@ namespace MikuMikuWorld
 				if (UI::addFloatProperty(getString("speed_change"), speedChange.speed, "%.3f"))
 				{
 					for (auto id : context.selectedSpeedChanges)
-						context.score.speedChanges.at(id).speed = speedChange.speed;
+					{
+						const auto it = context.score.speedChanges.find(id);
+						if (it != context.score.speedChanges.end())
+							it->second.speed = speedChange.speed;
+					}
 					edited = true;
 				}
 
@@ -651,7 +729,9 @@ namespace MikuMikuWorld
 				{
 					for (const auto id : context.selectedSpeedChanges)
 					{
-						context.score.speedChanges.at(id).lane = 2 * displayLane + NUM_LANES / 2;
+						const auto it = context.score.speedChanges.find(id);
+						if (it != context.score.speedChanges.end())
+							it->second.lane = 2 * displayLane + NUM_LANES / 2;
 					}
 					edited = true;
 				}
@@ -659,7 +739,22 @@ namespace MikuMikuWorld
 				if (UI::addCheckboxProperty(getString("interpolation"), speedChange.interpolation))
 				{
 					for (auto id : context.selectedSpeedChanges)
-						context.score.speedChanges.at(id).interpolation = speedChange.interpolation;
+					{
+						const auto it = context.score.speedChanges.find(id);
+						if (it != context.score.speedChanges.end())
+							it->second.interpolation = speedChange.interpolation;
+					}
+					edited = true;
+				}
+
+				if (UI::addCheckboxProperty(getString("speed_product"), speedChange.speedProduct))
+				{
+					for (auto id : context.selectedSpeedChanges)
+					{
+						const auto it = context.score.speedChanges.find(id);
+						if (it != context.score.speedChanges.end())
+							it->second.speedProduct = speedChange.speedProduct;
+					}
 					edited = true;
 				}
 
@@ -672,10 +767,12 @@ namespace MikuMikuWorld
 				{
 					for (const auto id : context.selectedSpeedChanges)
 					{
-						context.score.speedChanges.at(id).marker = speedChange.marker;
+						const auto it = context.score.speedChanges.find(id);
+						if (it == context.score.speedChanges.end()) continue;
+						it->second.marker = speedChange.marker;
 						if (speedChange.marker == 0)
 						{
-							context.score.speedChanges.at(id).comment = "";
+							it->second.comment = "";
 						}
 					}
 					edited = true;
@@ -689,7 +786,102 @@ namespace MikuMikuWorld
 					{
 						for (const auto id : context.selectedSpeedChanges)
 						{
-							context.score.speedChanges.at(id).comment = commentBuffer;
+							const auto it = context.score.speedChanges.find(id);
+							if (it != context.score.speedChanges.end())
+								it->second.comment = commentBuffer;
+						}
+						edited = true;
+					}
+					ImGui::NextColumn();
+				}
+
+				UI::endPropertyColumns();
+			}
+			ImGui::PopID();
+		}
+
+		if (context.selectedTimeSkips.size())
+		{
+			ImGui::PushID("time_skips");
+			const auto firstTsIt = context.score.timeSkips.find(*context.selectedTimeSkips.begin());
+			if (firstTsIt == context.score.timeSkips.end())
+			{
+				ImGui::PopID();
+				return;
+			}
+			TimeSkip &timeSkip = firstTsIt->second;
+			if (ImGui::CollapsingHeader(
+				IO::concat(ICON_FA_STEP_FORWARD, getString("time_skip_value"), " ")
+				.c_str(),
+				ImGuiTreeNodeFlags_DefaultOpen))
+			{
+				UI::beginPropertyColumns("note_properties_time_skip");
+
+				if (UI::addFloatProperty(getString("time_skip_value"), timeSkip.skip, "%.3f"))
+				{
+					for (auto id : context.selectedTimeSkips)
+					{
+						const auto it = context.score.timeSkips.find(id);
+						if (it != context.score.timeSkips.end())
+							it->second.skip = timeSkip.skip;
+					}
+					edited = true;
+				}
+
+				auto displayLane = (timeSkip.lane - NUM_LANES / 2) / 2.f;
+				if (UI::addFloatProperty(getString("lane"), displayLane, "%.2f", -5.f, 5.f, .5f, 1.f))
+				{
+					for (const auto id : context.selectedTimeSkips)
+					{
+						const auto it = context.score.timeSkips.find(id);
+						if (it != context.score.timeSkips.end())
+							it->second.lane = 2 * displayLane + NUM_LANES / 2;
+					}
+					edited = true;
+				}
+
+				if (UI::addFloatProperty(getString("width"), timeSkip.width, "%.2f", 0.5f, 12.f, 0.5f, 1.f))
+				{
+					for (const auto id : context.selectedTimeSkips)
+					{
+						const auto it = context.score.timeSkips.find(id);
+						if (it != context.score.timeSkips.end())
+							it->second.width = timeSkip.width;
+					}
+					edited = true;
+				}
+
+				const char* markerTypes[] = {"None", "Mistake", "Question", "Info"};
+				auto markerChanged = UI::addSelectProperty(getString("note_marker"),
+														   timeSkip.marker,
+														   markerTypes,
+														   arrayLength(markerTypes));
+				if (markerChanged)
+				{
+					for (const auto id : context.selectedTimeSkips)
+					{
+						const auto it = context.score.timeSkips.find(id);
+						if (it == context.score.timeSkips.end()) continue;
+						it->second.marker = timeSkip.marker;
+						if (timeSkip.marker == 0)
+						{
+							it->second.comment = "";
+						}
+					}
+					edited = true;
+				}
+				if (timeSkip.marker > 0)
+				{
+					UI::propertyLabel(getString("note_comment"));
+					char commentBuffer[2048];
+					strcpy_s(commentBuffer, sizeof(commentBuffer), timeSkip.comment.c_str());
+					if (ImGui::InputTextMultiline(UI::labelID("note_comment"), commentBuffer, sizeof(commentBuffer), ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 4)))
+					{
+						for (const auto id : context.selectedTimeSkips)
+						{
+							const auto it = context.score.timeSkips.find(id);
+							if (it != context.score.timeSkips.end())
+								it->second.comment = commentBuffer;
 						}
 						edited = true;
 					}
@@ -771,7 +963,7 @@ namespace MikuMikuWorld
 			ImGui::Separator();
 
 			const bool disable =
-				!(context.selectedNotes.size() + context.selectedSpeedChanges.size());
+				!(context.selectedNotes.size() + context.selectedSpeedChanges.size() + context.selectedTimeSkips.size());
 			ImGui::PushItemFlag(ImGuiItemFlags_Disabled, disable);
 			ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 1 - (0.5f * disable));
 			if (ImGui::Button(getString("create_preset"), ImVec2(-1, presetButtonHeight)))

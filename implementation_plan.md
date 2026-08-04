@@ -1,69 +1,112 @@
-# Speed Changes as Timeline Notes & Interpolation
+# Implementation Plan - TimeSkip Feature & Version 4.9.0.0
 
-This plan outlines the architecture changes required to turn `SpeedChange` objects into standard timeline notes, implement speed interpolation with sublayers, and add the new "Quantize" feature.
+Add a new **TimeSkip** timeline event feature to MikuMikuWorld for Aurora (MMW4A) on branch `4.9.0.0`. 
 
-## User Review Required
+## Mathematical Core: Scaled Time Integration
+Fundamentally, **TimeSkip** adds a discrete amount of scaled time to the timeline's distance-over-time calculation. The final scaled time (visual Y position / displacement) for any tick $T$ on a layer is the **sum of the scaled time from Speed Changes and the scaled time from Time Skips**:
 
-> [!IMPORTANT]
-> **Sublayer Interpolation Approximation**: When both a parent layer and a sublayer are interpolating speed simultaneously, we need to approximate the product curve for Sonolus serialization. Standard Sonolus only supports linear interpolation between two points. The product of two linear interpolations is a quadratic curve. 
-> To "approximate a curve", I propose inserting extra intermediate `TimeScaleChange` entities in the exported JSON at fixed intervals (e.g., every 1/16th beat or every few ticks) during the overlapping interpolation regions. 
-> **Question**: Is this approximation approach acceptable, and what resolution (interval) would you prefer for the generated intermediate points?
+$$\text{Final Scaled Time}(T) = \text{ScaledTime}_{\text{SpeedChanges}}(T) + \text{ScaledTime}_{\text{TimeSkips}}(T)$$
 
-> [!IMPORTANT]
-> **Beat 0 Default Speed Change**: You mentioned keeping the beat 0 speed change on the side. Should it remain locked to the side UI entirely, or should it just be clamped to tick 0 but still be drawn with the new UI styles?
+Where:
+- $\text{ScaledTime}_{\text{SpeedChanges}}(T)$ is the integrated area under the speed curve ($\int_0^T \text{speed}(t) \, dt$).
+- $\text{ScaledTime}_{\text{TimeSkips}}(T)$ is the step summation of all TimeSkips up to tick $T$:
+  $$\text{ScaledTime}_{\text{TimeSkips}}(T) = \sum_{T_{\text{skip}} \le T} S_{\text{skip}}(T_{\text{skip}}) \times \text{TICKS\_PER\_BEAT}$$
 
-> [!IMPORTANT]
-> **Serialization of New Attributes**: MikuMikuWorld reads/writes Sonolus format. Since standard `TimeScaleChange` doesn't have `lane` or `width`, I plan to store these new `lane`, `width`, and `interpolation` attributes inside the `#DATA` or similar custom data array in the exported JSON, so they persist across loads.
+A note placed at or after a TimeSkip event of $+S$ beats will render $S$ beats ahead in visual timeline distance until the playback cursor reaches the TimeSkip tick, at which point the note instantly jumps ahead by $S$ beats across frames.
+
+---
 
 ## Proposed Changes
 
-### `MikuMikuWorld/Score.h` & `MikuMikuWorld/Tempo.h`
-Summary of changes to the core data structures.
+### Version & Branching
+- Create branch `4.9.0.0` and set up git tracking.
+- Update version to `4.9.0.0` in [CMakeLists.txt](file:///d:/Fiverr/MMW4A_v4.3.1_src/CMakeLists.txt) and [MikuMikuWorld.rc](file:///d:/Fiverr/MMW4A_v4.3.1_src/MikuMikuWorld/MikuMikuWorld.rc).
 
-#### [MODIFY] Score.h
-- Add `float lane` and `float width = 1.0f` to `struct SpeedChange` to make it positionable.
-- Add `bool interpolation` flag to `struct SpeedChange`.
-- Ensure these new fields are properly initialized and handled when cloning/copying speed changes.
+---
 
-### `MikuMikuWorld/Score.cpp`
-Summary of serialization updates.
+### Core Data Models & Enums
 
-#### [MODIFY] Score.cpp
-- Update `serializeScore` and `deserializeScore` to read/write `lane`, `width`, and `interpolation` to/from the custom JSON fields.
-- **Sublayer Magic for Interpolation**: Modify the export logic to resolve implicit/explicit speed changes into a flattened list of `TimeScaleChange` events. 
-- Implement the quadratic curve approximation by generating intermediate linear `TimeScaleChange` nodes when a parent layer and sublayer are simultaneously interpolating.
+#### [MODIFY] [TimelineMode.h](file:///d:/Fiverr/MMW4A_v4.3.1_src/MikuMikuWorld/TimelineMode.h)
+- Add `InsertTimeSkip` to `TimelineMode` enum, positioned between `InsertBPM` and `InsertTimeSign` / `InsertSpeedChange`.
+- Add `TimeSkip` to `EventType` enum.
 
-### `MikuMikuWorld/ScoreEditorTimeline.cpp`
-Summary of UI, rendering, and interaction updates.
+#### [MODIFY] [Score.h](file:///d:/Fiverr/MMW4A_v4.3.1_src/MikuMikuWorld/Score.h)
+- Define `struct TimeSkip`:
+  ```cpp
+  struct TimeSkip
+  {
+      static constexpr auto GROUP_MARKER{ICON_FA_LOCK};
+      int ID{-1};
+      int tick{0};
+      float skip{0.0f}; // Distance offset in beats (e.g. +1.0 = +1 beat = +480 ticks)
+      int layer_id = 0;
+      uint8_t sublayer_id{0};
+      float lane{0.0f};
+      float width{1.0f};
+      int marker{0};
+      std::string comment;
+  };
+  ```
+- Add `std::unordered_map<int, TimeSkip> timeSkips;` to `Score` struct.
+- Add `nextTimeSkipID` identifier counter.
 
-#### [MODIFY] ScoreEditorTimeline.cpp
-- **Drawing Speed Changes**: 
-  - Stop drawing speed changes in the side margin (except the beat 0 base speed).
-  - Draw them on the timeline grid using `lane` and `tick`.
-  - Dynamically determine if a speed change is an `EaseStart`, `EaseMid`, `EaseEnd`, or `None` by checking the `interpolation` flag of it and its preceding speed change on the same layer.
-  - Pick from the 8 new textures (`speed_change_negative`, `speed_change_positive_ease_mid`, etc.) based on the speed value (`< 0` or `>= 0`) and the ease state.
-  - Render the numeric speed value in the center of the drawn icon.
-- **Interactions**:
-  - Remove locks that prevented sublayer speed changes from being dragged.
-  - Allow `SpeedChange` items to be selected, dragged (modifying both tick and lane), and resized (if applicable) alongside normal notes.
-- **Quantize Feature**:
-  - Add a "Quantize" option to the right-click context menu (and bind a hotkey shortcut).
-  - Implement quantize logic: For all selected notes and speed changes, calculate their nearest valid tick based on the current timeline divisor (`TICKS_PER_BEAT / divisor`) and snap them to it.
+---
 
-### `MikuMikuWorld/ApplicationConfiguration.h` & `cpp`
-Summary of hotkey additions.
+### Hotkeys & Toolbar Layout
 
-#### [MODIFY] ApplicationConfiguration.h / cpp
-- Add a new hotkey binding `Action quantize` to the input configuration.
+#### [MODIFY] [ApplicationConfiguration.h](file:///d:/Fiverr/MMW4A_v4.3.1_src/MikuMikuWorld/ApplicationConfiguration.h) & [ApplicationConfiguration.cpp](file:///d:/Fiverr/MMW4A_v4.3.1_src/MikuMikuWorld/ApplicationConfiguration.cpp)
+- Add `timelineTimeSkip` binding with default key `5` (`ImGuiKey_5`).
+- Update toolbar hotkeys:
+  - `timelineTap`: Key `1`
+  - `timelineHold`: Key `2`
+  - `timelineHoldMid`: Key `3`
+  - `timelineBpm`: Key `4`
+  - `timelineTimeSkip`: Key `5` *(NEW)*
+  - `timelineSpeedChange`: Key `6` *(Shifted from 4)*
+  - `timelineTimeSignature`: Key `7` *(Shifted from 5)*
+
+---
+
+### Texture & Resource Management
+
+#### [MODIFY] [ResourceManager.cpp](file:///d:/Fiverr/MMW4A_v4.3.1_src/MikuMikuWorld/ResourceManager.cpp)
+- Register `skip_pos_1x.png`, `skip_pos_curr.png`, `skip_neg_1x.png`, `skip_neg_curr.png` noteskin textures.
+
+---
+
+### Mathematical Scaled Time & Rendering Engine
+
+#### [MODIFY] [ScoreEditorTimeline.cpp](file:///d:/Fiverr/MMW4A_v4.3.1_src/MikuMikuWorld/ScoreEditorTimeline.cpp) & [Score.cpp](file:///d:/Fiverr/MMW4A_v4.3.1_src/MikuMikuWorld/Score.cpp)
+- Implement combined scaled time calculation (sum of speed change integral + time skip offsets).
+- Render `TimeSkip` events on timeline:
+  - Sprite selection: `skip_pos_1x` / `skip_pos_curr` for positive skip values; `skip_neg_1x` / `skip_neg_curr` for negative values.
+  - Draw formatted skip value text (e.g. `+1.0`, `-0.5`) inside the central black rectangle of the sprite.
+- Support insertion, deletion, selection, box selection, dragging, and property editing for `TimeSkip` events.
+
+---
+
+### Serialization & File Specs
+
+#### [MODIFY] [jsonIO.cpp](file:///d:/Fiverr/MMW4A_v4.3.1_src/MikuMikuWorld/jsonIO.cpp) & [Score.cpp](file:///d:/Fiverr/MMW4A_v4.3.1_src/MikuMikuWorld/Score.cpp)
+- Serialize and deserialize `TimeSkip` entities for both Sonolus format (`"TimeSkip"` archetype) and `.mmws` project format (`"timeSkips"` array).
+
+#### [MODIFY] [mdfiles/charts.md](file:///d:/Fiverr/MMW4A_v4.3.1_src/mdfiles/charts.md)
+- Add `TimeSkip` archetype and scaled time sum integration specifications to `charts.md`.
+
+---
 
 ## Verification Plan
 
-### Automated Tests
-- The project will be built to verify all compilation constraints.
+### Automated Build Verification
+- Execute CMake Release build:
+  ```powershell
+  Stop-Process -Name "MikuMikuWorld" -ErrorAction SilentlyContinue; cmake --build build --config Release
+  ```
 
 ### Manual Verification
-- Place speed changes on the timeline, verify they render correctly with the right icons (positive/negative, start/mid/end).
-- Toggle the interpolation flag and verify the icon dynamically updates.
-- Create a sublayer with an overlapping interpolation over a parent layer's interpolation, save, and verify the resulting JSON contains the approximated curve points.
-- Select off-grid notes and speed changes, use the "Quantize" context menu/hotkey, and verify they correctly snap to the nearest current divisor.
-- Move a grouped sublayer (notes + speed changes) and verify everything shifts cleanly.
+1. Launch `MikuMikuWorld.exe` (v4.9.0.0).
+2. Select TimeSkip tool using toolbar button or hotkey `5`.
+3. Place positive and negative TimeSkip events on the timeline.
+4. Verify notes after a TimeSkip render with instant vertical distance offset.
+5. Play chart and verify notes jump across frames when crossing TimeSkip events.
+6. Save chart to `.mmws` and Sonolus JSON, then reload to verify roundtrip serialization.

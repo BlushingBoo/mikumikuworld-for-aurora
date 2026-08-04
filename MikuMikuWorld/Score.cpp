@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <utility>
 #include <fstream>
 #include <string>
 #include <cmath>
@@ -7,6 +9,7 @@
 #include <cpp-httplib/httplib.h>
 
 #include "Score.h"
+#include "JsonIO.h"
 #include "IO.h"
 #include "Constants.h"
 #include "ApplicationConfiguration.h"
@@ -21,6 +24,7 @@ namespace MikuMikuWorld
 		int tick{};
 		float speed{1.0f};
 		bool interpolation{false};
+		bool speedProduct{false};
 		bool isExplicit{false};
 		int originalID{-1};
 		float lane{0.0f};
@@ -71,6 +75,7 @@ namespace MikuMikuWorld
 			layers.emplace_back(Layer{"default"});
 			nextNoteID = 1;
 			nextSpeedChangeID = 1;
+			nextTimeSkipID = 1;
 			nextSublayerID = 1;
 		}
 	}
@@ -243,7 +248,7 @@ namespace MikuMikuWorld
 					float beat = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT");
 					float defaultLaneVal = (hasLane || std::abs(beat) < 1e-4) ? 0.0f : 5.0f;
 
-					score.speedChanges[tscIndex] =
+					score.speedChanges[tscIndex] = SpeedChange
 					{
 						tscIndex,
 						static_cast<int>(TICKS_PER_BEAT * beat),
@@ -253,10 +258,37 @@ namespace MikuMikuWorld
 						2 * jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "lane", defaultLaneVal) + NUM_LANES / 2,
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", 1.0f),
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "interpolation", 0.0f) != 0.0f,
-						layerHeadSpeedChanges.contains(currentLayer) && layerHeadSpeedChanges.at(currentLayer) == tscIndex
+						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "speed_product", 0.0f) != 0.0f,
+						layerHeadSpeedChanges.contains(currentLayer) && layerHeadSpeedChanges.at(currentLayer) == tscIndex,
+						0,
+						""
 					};
 					// The reference to the layer name is not used in this application, so we're ignoring it completely
 					// The reference to the next speed change is not used in this application, so we're ignoring it completely
+				}
+				else if (sEntityArchetype == "TimeSkip")
+				{
+					int tsIndex = 0;
+					try { tsIndex = std::stoi(sEntityName); } catch (...) {}
+					float beat = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT");
+					float skip = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "skip", 1.0f);
+					float lane = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "lane", 0.0f);
+					float width = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", 1.0f);
+					int marker = entity.contains("marker") ? entity["marker"].template get<int>() : 0;
+					std::string comment = entity.contains("comment") ? entity["comment"].template get<std::string>() : "";
+					bool speedProd = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "speed_product", 0.0f) != 0.0f;
+					score.timeSkips[tsIndex] = TimeSkip{
+						tsIndex,
+						static_cast<int>(TICKS_PER_BEAT * beat),
+						skip,
+						currentLayer,
+						0,
+						2.0f * lane + NUM_LANES / 2,
+						width,
+						speedProd,
+						marker,
+						comment
+					};
 				}
 				else if (sEntityName.find('e') != std::string::npos)
 				{
@@ -275,7 +307,7 @@ namespace MikuMikuWorld
 					float beat = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT");
 					float defaultLaneVal = (hasLane || std::abs(beat) < 1e-4) ? 0.0f : 5.0f;
 
-					score.speedChanges[tscIndex] =
+					score.speedChanges[tscIndex] = SpeedChange
 					{
 						tscIndex,
 						static_cast<int>(TICKS_PER_BEAT * beat),
@@ -284,7 +316,11 @@ namespace MikuMikuWorld
 						static_cast<uint8_t>(std::stoi(sublayer.substr(1))),
 						2 * jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "lane", defaultLaneVal) + NUM_LANES / 2,
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", 1.0f),
-						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "interpolation", 0.0f) != 0.0f
+						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "interpolation", 0.0f) != 0.0f,
+						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "speed_product", 0.0f) != 0.0f,
+						false,
+						0,
+						""
 					};
 					// The reference to the layer name is not used in this application, so we're ignoring it completely
 					// The reference to the next speed change is not used in this application, so we're ignoring it completely
@@ -579,28 +615,36 @@ namespace MikuMikuWorld
 			}
 		}
 
-		// Update the note ID counter
-		// Since notes can be inserted and deleted at will and in no particular order, the next note ID is actually to be determined
-		const auto maxNoteID = std::ranges::max_element(std::as_const(score.notes), [](const auto &p1, const auto &p2)
+		int maxNID = 0;
+		for (auto it = score.notes.begin(); it != score.notes.end(); ++it)
 		{
-			return p1.first < p2.first;
-		});
+			if (it->first > maxNID)
+				maxNID = it->first;
+		}
+		nextNoteID = maxNID + 1;
 
-		nextNoteID = maxNoteID != score.notes.cend() ? maxNoteID->first + 1 : 1;
-
-		// Update the speed change ID counter
-		// Since speed changes can be inserted and deleted at will and in no particular order, the next speed change ID is actually to be determined
-		const auto maxHighSpeedID = std::ranges::max_element(std::as_const(score.speedChanges), [](const auto &p1, const auto &p2)
+		int maxSCID = 0;
+		for (auto it = score.speedChanges.begin(); it != score.speedChanges.end(); ++it)
 		{
-			return p1.first < p2.first;
-		});
+			if (it->first > maxSCID)
+				maxSCID = it->first;
+		}
+		nextSpeedChangeID = maxSCID + 1;
 
-		nextSpeedChangeID = maxHighSpeedID != score.speedChanges.cend() ? maxHighSpeedID->first + 1 : 1;
+		int maxTSID = 0;
+		for (auto it = score.timeSkips.begin(); it != score.timeSkips.end(); ++it)
+		{
+			if (it->first > maxTSID)
+				maxTSID = it->first;
+		}
+		nextTimeSkipID = maxTSID + 1;
 
-		// Update the sublayer ID counter
-		// Since notes & speed changes can be grouped and ungrouped at will and in no particular order, the next sublayer ID is actually to be determined
-		const auto maxSublayerID = score.sublayers.size() ? std::ranges::max(std::as_const(score.sublayers)) : 0;
-
+		uint8_t maxSublayerID = 0;
+		for (size_t i = 0; i < score.sublayers.size(); ++i)
+		{
+			if (score.sublayers[i] > maxSublayerID)
+				maxSublayerID = score.sublayers[i];
+		}
 		score.nextSublayerID = maxSublayerID + 1;
 
 		score.metadata.musicOffset = saveFileRoot.contains("bgmOffset") ? - saveFileRoot["bgmOffset"].template get<float>() * 1'000 : 0.0f;
@@ -627,6 +671,7 @@ namespace MikuMikuWorld
 	void serializeScore(const Score& score, const std::string& filename)
 	{
 		std::vector<nlohmann::json> entities = nlohmann::json::array();
+		std::unordered_set<int> serializedTimeSkipIDs;
 
 		// This will store the data for each entity no matter its archetype
 		// It needs to be emptied after each stage so that it can be reused
@@ -1005,9 +1050,60 @@ namespace MikuMikuWorld
 					}
 				}
 
+				// Collect all TimeSkips for this sublayer group
+				std::vector<TimeSkip> sublayerTimeSkips;
+				for (const auto &[id, ts] : score.timeSkips)
+				{
+					if (ts.layer_id == layerID && ts.sublayer_id == sublayerID)
+					{
+						sublayerTimeSkips.push_back(ts);
+						serializedTimeSkipIDs.insert(ts.ID);
+					}
+				}
+
+				struct CombinedTimescaleItem
+				{
+					std::string name;
+					int tick{0};
+					float lane{0.0f};
+					bool isTimeSkip{false};
+					size_t emittedIndex{0};
+					TimeSkip timeSkip{};
+				};
+
+				std::vector<CombinedTimescaleItem> combinedItems;
+				for (size_t i = 0; i < emitted.size(); ++i)
+				{
+					CombinedTimescaleItem item;
+					item.name = emitted[i].name;
+					item.tick = emitted[i].tick;
+					item.lane = emitted[i].lane;
+					item.isTimeSkip = false;
+					item.emittedIndex = i;
+					combinedItems.push_back(item);
+				}
+
+				for (const auto &ts : sublayerTimeSkips)
+				{
+					CombinedTimescaleItem item;
+					item.name = std::to_string(ts.ID);
+					item.tick = ts.tick;
+					item.lane = (ts.lane - NUM_LANES / 2) / 2.0f;
+					item.isTimeSkip = true;
+					item.timeSkip = ts;
+					combinedItems.push_back(item);
+				}
+
+				// Sort combined items chronologically by tick, then by lane
+				std::ranges::sort(combinedItems, [](const CombinedTimescaleItem &a, const CombinedTimescaleItem &b) {
+					if (a.tick != b.tick) return a.tick < b.tick;
+					if (a.isTimeSkip != b.isTimeSkip) return !a.isTimeSkip;
+					return a.lane < b.lane;
+				});
+
 				// Serialize the sublayer group head
 				entityData.push_back({{"name", "head"},
-									  {"ref", emitted[0].name},
+									  {"ref", combinedItems.empty() ? emitted[0].name : combinedItems[0].name},
 									 });
 
 				// Only serialize the notes' speed if it's set on the parent layer
@@ -1025,48 +1121,111 @@ namespace MikuMikuWorld
 									});
 				entityData.clear();
 
-				// Serialize each emitted timescale change
-				for (size_t i = 0; i < emitted.size(); ++i)
+				// Serialize each item in the combined timescale chain
+				for (size_t i = 0; i < combinedItems.size(); ++i)
 				{
-					const auto& ssc = emitted[i];
-					entityData.push_back({{"name", "group"},
-										  {"ref", "s" + std::to_string(sublayerID)},
-										 });
-					entityData.push_back({{"name", "#BEAT"},
-										  {"value", ssc.tick / static_cast<float>(TICKS_PER_BEAT)},
-										 });
-					entityData.push_back({{"name", "#TIMESCALE"},
-										  {"value", ssc.speed},
-										 });
+					const auto &item = combinedItems[i];
+					std::string nextRef = (i + 1 < combinedItems.size()) ? combinedItems[i + 1].name : "";
 
-					if (ssc.isExplicit)
+					if (!item.isTimeSkip)
 					{
-						entityData.push_back({{"name", "original_timescale"},
-											  {"value", ssc.originalTimescale},
+						const auto &ssc = emitted[item.emittedIndex];
+						entityData.push_back({{"name", "group"},
+											  {"ref", "s" + std::to_string(sublayerID)},
 											 });
-						if (ssc.lane)
-							entityData.push_back({{"name", "lane"}, {"value", (ssc.lane - NUM_LANES / 2) / 2.0f}});
-						if (ssc.width != 1.0f)
-							entityData.push_back({{"name", "width"}, {"value", ssc.width}});
-					}
-
-					if (ssc.interpolation)
-					{
-						entityData.push_back({{"name", "ease"}, {"value", 1.0f}});
-					}
-
-					if (i + 1 < emitted.size())
-					{
-						entityData.push_back({{"name", "next"},
-											  {"ref", emitted[i + 1].name},
+						entityData.push_back({{"name", "#BEAT"},
+											  {"value", ssc.tick / static_cast<float>(TICKS_PER_BEAT)},
 											 });
-					}
+						entityData.push_back({{"name", "#TIMESCALE"},
+											  {"value", ssc.speed},
+											 });
 
-					entities.push_back({{"name", ssc.name},
-										{"archetype", "TimeScaleChange"},
-										{"data", entityData}
-									   });
-					entityData.clear();
+						if (ssc.isExplicit)
+						{
+							entityData.push_back({{"name", "original_timescale"},
+												  {"value", ssc.originalTimescale},
+												 });
+							if (ssc.lane)
+								entityData.push_back({{"name", "lane"}, {"value", (ssc.lane - NUM_LANES / 2) / 2.0f}});
+							if (ssc.width != 1.0f)
+								entityData.push_back({{"name", "width"}, {"value", ssc.width}});
+							if (ssc.speedProduct)
+								entityData.push_back({{"name", "speed_product"}, {"value", 1.0f}});
+						}
+
+						if (ssc.interpolation)
+						{
+							entityData.push_back({{"name", "ease"}, {"value", 1.0f}});
+						}
+
+						if (!nextRef.empty())
+						{
+							entityData.push_back({{"name", "next"},
+												  {"ref", nextRef},
+												 });
+						}
+
+						// Direct link to next TimeScaleChange entity (skipping intermediate TimeSkips)
+						std::string nextTSC;
+						for (size_t j = i + 1; j < combinedItems.size(); ++j)
+						{
+							if (!combinedItems[j].isTimeSkip)
+							{
+								nextTSC = combinedItems[j].name;
+								break;
+							}
+						}
+						if (!nextTSC.empty())
+						{
+							entityData.push_back({{"name", "nextTimeScaleChange"},
+												  {"ref", nextTSC},
+												 });
+						}
+
+						entities.push_back({{"name", ssc.name},
+											{"archetype", "TimeScaleChange"},
+											{"data", entityData}
+										   });
+						entityData.clear();
+					}
+					else
+					{
+						const auto &ts = item.timeSkip;
+						entityData.push_back({{"name", "group"},
+											  {"ref", "s" + std::to_string(sublayerID)},
+											 });
+						entityData.push_back({{"name", "#BEAT"},
+											  {"value", static_cast<float>(ts.tick) / TICKS_PER_BEAT},
+											 });
+						entityData.push_back({{"name", "skip"},
+											  {"value", ts.skip},
+											 });
+						entityData.push_back({{"name", "lane"},
+											  {"value", (ts.lane - NUM_LANES / 2) / 2.0f},
+											 });
+						entityData.push_back({{"name", "width"},
+											  {"value", ts.width},
+											 });
+
+						if (!nextRef.empty())
+						{
+							entityData.push_back({{"name", "next"},
+												  {"ref", nextRef},
+												 });
+						}
+
+						nlohmann::json entity;
+						entity["name"] = std::to_string(ts.ID);
+						entity["archetype"] = "TimeSkip";
+						if (ts.marker > 0)
+						{
+							entity["marker"] = ts.marker;
+							entity["comment"] = ts.comment;
+						}
+						entity["data"] = entityData;
+						entities.push_back(entity);
+						entityData.clear();
+					}
 				}
 			} // End of loop over the sublayers
 		} // End of loop over the layers
@@ -1075,6 +1234,30 @@ namespace MikuMikuWorld
 		for (const auto &waypoint : score.waypoints)
 		{
 			entities.push_back(waypoint);
+		}
+
+		// Serialize any remaining standalone timeSkips
+		for (const auto &[id, timeSkip] : score.timeSkips)
+		{
+			if (serializedTimeSkipIDs.contains(timeSkip.ID))
+			{
+				continue;
+			}
+			nlohmann::json entity;
+			entity["name"] = std::to_string(timeSkip.ID);
+			entity["archetype"] = "TimeSkip";
+			if (timeSkip.marker > 0)
+			{
+				entity["marker"] = timeSkip.marker;
+				entity["comment"] = timeSkip.comment;
+			}
+			nlohmann::json tsData = nlohmann::json::array();
+			tsData.push_back({{"name", "#BEAT"}, {"value", static_cast<float>(timeSkip.tick) / TICKS_PER_BEAT}});
+			tsData.push_back({{"name", "skip"}, {"value", timeSkip.skip}});
+			tsData.push_back({{"name", "lane"}, {"value", (timeSkip.lane - NUM_LANES / 2) / 2.0f}});
+			tsData.push_back({{"name", "width"}, {"value", timeSkip.width}});
+			entity["data"] = tsData;
+			entities.push_back(entity);
 		}
 
 		// Extract the notes into a vector because that's sortable

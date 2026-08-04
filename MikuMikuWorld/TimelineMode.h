@@ -15,6 +15,7 @@ namespace MikuMikuWorld
 		InsertFlickUp,
 		InsertFlickDown,
 		InsertBPM,
+		InsertTimeSkip,
 		InsertTimeSign,
 		InsertSpeedChange,
 		TimelineModeMax
@@ -22,7 +23,7 @@ namespace MikuMikuWorld
 
 	constexpr const char *const timelineModes[]{"select", "tap", "hold_start", "hold_step",
 												"flick_left", "flick_right", "flick_up", "flick_down",
-												"bpm", "time_signature", "speed_change"};
+												"bpm", "time_skip", "time_signature", "speed_change"};
 
 	constexpr int divisions[]{4, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192};
 
@@ -43,12 +44,13 @@ namespace MikuMikuWorld
 		None,
 		BPM,
 		TimeSignature,
+		TimeSkip,
 		SpeedChange,
 		Waypoint,
 		EventTypeMax
 	};
 
-	constexpr const char *const eventTypes[]{"none", "bpm", "time_signature", "speed_change", "waypoint"};
+	constexpr const char *const eventTypes[]{"none", "bpm", "time_signature", "time_skip", "speed_change", "waypoint"};
 
 	enum class Direction : uint8_t
 	{

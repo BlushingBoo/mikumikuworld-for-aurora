@@ -11,6 +11,7 @@ namespace MikuMikuWorld
 {
 	int nextNoteID = 1;
 	int nextSpeedChangeID = 1;
+	int nextTimeSkipID = 1;
 
 	HoldStep &HoldNote::operator[](const int index)
 	{

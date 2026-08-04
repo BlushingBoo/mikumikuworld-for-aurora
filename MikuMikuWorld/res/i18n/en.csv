@@ -486,6 +486,7 @@ make_conn_sfx_alt4,Timeline - Make connector SFX Alt4
 zoom_in,Zoom In
 zoom_out,Zoom Out
 interpolation,Interpolation
+speed_product,Speed product
 mark_note,Mark for comment
 clear_note_marker,Clear comment
 previous_comment,Previous comment

@@ -5,7 +5,6 @@
 
 #include <json.hpp>
 
-#include "Math.h"
 #include "Note.h"
 #include "Score.h"
 
@@ -134,8 +133,18 @@ namespace jsonIO
 	/// @return The note in JSON format
 	nlohmann::json noteToJson(const mmw::Note &note, const mmw::Score &score);
 
+	nlohmann::json serializeTimeSkips(const std::unordered_map<int, mmw::TimeSkip> &timeSkips);
+	nlohmann::json timeSkipToJson(const mmw::TimeSkip &timeSkip);
+	mmw::TimeSkip jsonToTimeSkip(const nlohmann::json &data);
+
 	nlohmann::json serializeSelection(const mmw::Score &score,
 									  const std::unordered_set<int> &selection,
 									  const std::unordered_set<int> &speedChangeSelection,
-									  int baseTick);
+									  int baseTick = 0);
+
+	nlohmann::json serializeSelection(const mmw::Score &score,
+									  const std::unordered_set<int> &selection,
+									  const std::unordered_set<int> &speedChangeSelection,
+									  const std::unordered_set<int> &timeSkipSelection,
+									  int baseTick = 0);
 }

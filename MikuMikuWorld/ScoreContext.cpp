@@ -121,9 +121,9 @@ namespace MikuMikuWorld
 		}
 	}
 
-	void ScoreContext::deleteSelection(const std::unordered_set<int> noteList, const std::unordered_set<int> highSpeedChangeList)
+	void ScoreContext::deleteSelection(const std::unordered_set<int> noteList, const std::unordered_set<int> highSpeedChangeList, const std::unordered_set<int> timeSkipList)
 	{
-		if (noteList.empty() && highSpeedChangeList.empty())
+		if (noteList.empty() && highSpeedChangeList.empty() && timeSkipList.empty())
 		{
 			return;
 		}
@@ -245,9 +245,17 @@ namespace MikuMikuWorld
 			edited = true;
 		}
 
+		for (const auto &id : timeSkipList)
+		{
+			score.timeSkips.erase(id);
+			selectedTimeSkips.erase(id);
+
+			edited = true;
+		}
+
 		if (edited)
 		{
-			pushHistory("Delete notes/high speed changes", prev, score);
+			pushHistory("Delete notes/speed changes/time skips", prev, score);
 		}
 	}
 
@@ -706,12 +714,12 @@ namespace MikuMikuWorld
 		cutSelected = true;
 		isCutSelectionAlreadyPasted = false;
 
-		deleteSelection(selectedNotes, selectedSpeedChanges);
+		deleteSelection(selectedNotes, selectedSpeedChanges, selectedTimeSkips);
 	}
 
 	void ScoreContext::copySelection()
 	{
-		if (selectedNotes.empty() && selectedSpeedChanges.empty())
+		if (selectedNotes.empty() && selectedSpeedChanges.empty() && selectedTimeSkips.empty())
 		{
 			return;
 		}
@@ -744,8 +752,26 @@ namespace MikuMikuWorld
 				return score.speedChanges.at(id1).tick < score.speedChanges.at(id2).tick;
 			})).tick);
 		}
+		if (!selectedTimeSkips.empty())
+		{
+			// Filter to only valid IDs
+			std::vector<int> validTSIds;
+			for (const int id : selectedTimeSkips)
+			{
+				if (score.timeSkips.find(id) != score.timeSkips.end())
+					validTSIds.push_back(id);
+			}
+			if (!validTSIds.empty())
+			{
+				const int minTsId = *std::ranges::min_element(validTSIds, [this](const int id1, const int id2)
+				{
+					return score.timeSkips.at(id1).tick < score.timeSkips.at(id2).tick;
+				});
+				minTick = std::min(minTick, score.timeSkips.at(minTsId).tick);
+			}
+		}
 
-		const auto data = jsonIO::serializeSelection(score, selectedNotes, copyableSpeedChanges, minTick);
+		const auto data = jsonIO::serializeSelection(score, selectedNotes, copyableSpeedChanges, selectedTimeSkips, minTick);
 
 		std::string clipboard{CLIPBOARD_SIGNATURE};
 		clipboard.append(data.dump());
@@ -850,11 +876,34 @@ namespace MikuMikuWorld
 				sc.lane = jsonIO::tryGetValue<float>(entry, "lane", 0.0f);
 				sc.width = jsonIO::tryGetValue<float>(entry, "width", 1.0f);
 				sc.interpolation = jsonIO::tryGetValue<bool>(entry, "interpolation", false);
+				sc.speedProduct = jsonIO::tryGetValue<bool>(entry, "speed_product", false);
 				sc.marker = jsonIO::tryGetValue<int>(entry, "marker", 0);
 				sc.comment = jsonIO::tryGetValue<std::string>(entry, "comment", "");
 				sc.layer_id = selectedLayer;
 
 				pasteData.speedChanges[sc.ID] = sc;
+			}
+		}
+
+		int timeSkipID = 0;
+		pasteData.timeSkips.clear();
+		if (jsonIO::arrayHasData(data, "timeSkips"))
+		{
+			for (const auto &entry : data["timeSkips"])
+			{
+				TimeSkip ts{};
+				ts.ID = timeSkipID++;
+				ts.tick = entry["tick"];
+				ts.skip = jsonIO::tryGetValue<float>(entry, "skip", 1.0f);
+				ts.sublayer_id = jsonIO::tryGetValue<uint8_t>(entry, "sublayer_id", 0);
+				ts.lane = jsonIO::tryGetValue<float>(entry, "lane", 0.0f);
+				ts.width = jsonIO::tryGetValue<float>(entry, "width", 1.0f);
+				ts.speedProduct = jsonIO::tryGetValue<bool>(entry, "speed_product", false);
+				ts.marker = jsonIO::tryGetValue<int>(entry, "marker", 0);
+				ts.comment = jsonIO::tryGetValue<std::string>(entry, "comment", "");
+				ts.layer_id = selectedLayer;
+
+				pasteData.timeSkips[ts.ID] = ts;
 			}
 		}
 
@@ -976,17 +1025,35 @@ namespace MikuMikuWorld
 			score.speedChanges[sc.ID] = sc;
 		}
 
-		// Select newly pasted notes / speed changes
+		for (auto &[_, ts] : pasteData.timeSkips)
+		{
+			ts.ID = nextTimeSkipID++;
+			ts.layer_id = selectedLayer;
+			ts.lane += pasteData.offsetLane;
+			ts.tick += pasteData.offsetTicks;
+			score.timeSkips[ts.ID] = ts;
+		}
+
+		// Select newly pasted notes / speed changes / time skips
 		selectedNotes.clear();
 		selectedSpeedChanges.clear();
+		selectedTimeSkips.clear();
 		std::ranges::transform(pasteData.notes,
 							   std::inserter(selectedNotes, selectedNotes.end()),
 							   [this](const auto &it)
 		{
 			return it.second.ID;
 		});
+
 		std::ranges::transform(pasteData.speedChanges,
 							   std::inserter(selectedSpeedChanges, selectedSpeedChanges.end()),
+							   [this](const auto &it)
+		{
+			return it.second.ID;
+		});
+
+		std::ranges::transform(pasteData.timeSkips,
+							   std::inserter(selectedTimeSkips, selectedTimeSkips.end()),
 							   [this](const auto &it)
 		{
 			return it.second.ID;
@@ -1474,7 +1541,7 @@ namespace MikuMikuWorld
 
 	bool ScoreContext::hasSelection() const
 	{
-		return selectedNotes.size() > 0 || selectedSpeedChanges.size() > 0;
+		return selectedNotes.size() > 0 || selectedSpeedChanges.size() > 0 || selectedTimeSkips.size() > 0;
 	}
 
 	bool ScoreContext::hasHoldInSelection() const
@@ -1668,12 +1735,24 @@ namespace MikuMikuWorld
 		{
 			selectedNotes.insert(it.first);
 		}
+		selectedSpeedChanges.clear();
+		for (auto &it : score.speedChanges)
+		{
+			if (!it.second.isLayerStart)
+				selectedSpeedChanges.insert(it.first);
+		}
+		selectedTimeSkips.clear();
+		for (auto &it : score.timeSkips)
+		{
+			selectedTimeSkips.insert(it.first);
+		}
 	}
 
 	void ScoreContext::clearSelection()
 	{
 		selectedNotes.clear();
 		selectedSpeedChanges.clear();
+		selectedTimeSkips.clear();
 	}
 
 	ScoreMetadata EditorScoreData::toScoreMetadata() const

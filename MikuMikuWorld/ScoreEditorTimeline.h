@@ -159,6 +159,7 @@ namespace MikuMikuWorld
 			int editIndex = -1;
 
 			float editBpm = 120.f;
+			float editTimeSkip = 1.0f;
 
 			int editTimeSignatureNumerator = 4;
 			int editTimeSignatureDenominator = 4;
@@ -277,6 +278,10 @@ namespace MikuMikuWorld
 		bool timeSignatureControl(const Score &score, const int numerator, const int denominator, const int tick, const bool enabled);
 		bool speedChangeControl(const SpeedChange &speedChange);
 		bool speedChangeControl(const int tick, const float speed, const int layer, const bool is_grouped = false, const bool is_selected = false);
+		void drawTimeSkipNote(const TimeSkip &timeSkip, const Color &tint, const int offsetTick = 0, const int offsetLane = 0, const bool isOnSelectedLayer = true, bool isPreview = false) const;
+		void drawTimeSkipText(const TimeSkip &timeSkip, const Color &tint, const int offsetTick = 0, const int offsetLane = 0, const bool isOnSelectedLayer = true, bool isPreview = false) const;
+		void updateTimeSkip(TimeSkip &timeSkip, EditArgs &edit);
+		bool timeSkipNoteControl(const TimeSkip &timeSkip, const ImVec2 &pos, const ImVec2 &size, const char *id, ImGuiMouseCursor cursor, EditArgs &edit);
 
 		/// @brief The waypoint graphical representation
 		/// @param score A reference to the score necessary for relative positioning

@@ -39,6 +39,19 @@ namespace MikuMikuWorld
 		return accumulateTicks(time, TICKS_PER_BEAT, scoreContext.score.tempoChanges);
 	}
 
+	static float getTimeSkipBeatOffset(const Score &score, int layer_id, int tick)
+	{
+		float totalBeats = 0.0f;
+		for (const auto &[id, ts] : score.timeSkips)
+		{
+			if (ts.layer_id == layer_id && ts.tick <= tick)
+			{
+				totalBeats += ts.skip;
+			}
+		}
+		return totalBeats;
+	}
+
 	float ScoreEditorTimeline::tickToPosition(const int tick) const
 	{
 		float time = accumulateDuration(tick, TICKS_PER_BEAT, scoreContext.score.tempoChanges);
@@ -960,7 +973,7 @@ namespace MikuMikuWorld
 
 		}
 
-		int hoveredSpeedChangeID = (effectiveHoveredNoteID <= -2) ? (-effectiveHoveredNoteID - 2) : -1;
+		int hoveredSpeedChangeID = (effectiveHoveredNoteID <= -2 && effectiveHoveredNoteID > -10000) ? (-effectiveHoveredNoteID - 2) : -1;
 		const auto concernedSpeedChanges = (hoveredSpeedChangeID >= 0 && scoreContext.selectedSpeedChanges.find(hoveredSpeedChangeID) != scoreContext.selectedSpeedChanges.end())
 			? scoreContext.selectedSpeedChanges
 			: (hoveredSpeedChangeID >= 0)
@@ -969,7 +982,10 @@ namespace MikuMikuWorld
 
 		for (int id : concernedSpeedChanges)
 		{
-			auto& sc = scoreContext.score.speedChanges.at(id);
+			const auto scIt = scoreContext.score.speedChanges.find(id);
+			if (scIt == scoreContext.score.speedChanges.end())
+				continue;
+			auto& sc = scIt->second;
 			if (markNote)
 			{
 				sc.marker = (sc.marker % 3) + 1; // 0->1, 1->2, 2->3, 3->1
@@ -988,18 +1004,65 @@ namespace MikuMikuWorld
 
 			if (toggleInterpolation && !sc.isLayerStart)
 			{
-				if (!sc.interpolation)
+				if (!sc.interpolation || !sc.speedProduct)
 				{
 					sc.interpolation = true;
+					sc.speedProduct = true;
 					edited = true;
 				}
 			}
 
 			if (resetProps && !sc.isLayerStart)
 			{
-				if (sc.interpolation)
+				if (sc.interpolation || sc.speedProduct)
 				{
 					sc.interpolation = false;
+					sc.speedProduct = false;
+					edited = true;
+				}
+			}
+		}
+
+		int hoveredTimeSkipID = (effectiveHoveredNoteID <= -10000) ? (-effectiveHoveredNoteID - 10000) : -1;
+		const auto concernedTimeSkips = (hoveredTimeSkipID >= 0 && scoreContext.selectedTimeSkips.find(hoveredTimeSkipID) != scoreContext.selectedTimeSkips.end())
+			? scoreContext.selectedTimeSkips
+			: (hoveredTimeSkipID >= 0)
+				? std::initializer_list{ hoveredTimeSkipID }
+				: scoreContext.selectedTimeSkips;
+
+		for (int id : concernedTimeSkips)
+		{
+			const auto tsIt = scoreContext.score.timeSkips.find(id);
+			if (tsIt == scoreContext.score.timeSkips.end())
+				continue;
+			auto& ts = tsIt->second;
+			if (markNote)
+			{
+				ts.marker = (ts.marker % 3) + 1;
+				edited = true;
+			}
+
+			if (clearNoteMarker)
+			{
+				if (ts.marker != 0 || !ts.comment.empty())
+				{
+					ts.marker = 0;
+					ts.comment = "";
+					edited = true;
+				}
+			}
+
+			if (toggleInterpolation)
+			{
+				ts.speedProduct = !ts.speedProduct;
+				edited = true;
+			}
+
+			if (resetProps)
+			{
+				if (ts.speedProduct)
+				{
+					ts.speedProduct = false;
 					edited = true;
 				}
 			}
@@ -1165,6 +1228,7 @@ namespace MikuMikuWorld
 			{
 				context.selectedNotes.clear();
 				context.selectedSpeedChanges.clear();
+				context.selectedTimeSkips.clear();
 			}
 
 			const float yThreshold = (notesHeight * .5f) + 2.f;
@@ -1189,11 +1253,11 @@ namespace MikuMikuWorld
 						context.selectedNotes.insert(id);
 				}
 			}
+
 			for (const auto& [id, sc] : context.score.speedChanges)
 			{
 				if (sc.isLayerStart)
 				{
-					// Base speed change stays on the side
 					const float lx =
 					    laneToPosition(MAX_LANE + context.score.metadata.laneExtension + 1) + 123;
 					const float rx =
@@ -1212,7 +1276,6 @@ namespace MikuMikuWorld
 				}
 				else
 				{
-					// Timeline speed changes
 					const float lx = laneToPosition(sc.lane);
 					const float rx = laneToPosition(sc.lane + sc.width);
 					const float y = -tickToPosition(sc.tick);
@@ -1229,9 +1292,27 @@ namespace MikuMikuWorld
 				}
 			}
 
+			for (const auto& [id, ts] : context.score.timeSkips)
+			{
+				const float lx = laneToPosition(ts.lane);
+				const float rx = laneToPosition(ts.lane + ts.width);
+				const float y = -tickToPosition(ts.tick);
+
+				if (right > lx && left < rx &&
+				    (ts.layer_id == context.selectedLayer || context.showAllLayers) &&
+				    isWithinRange(y, top - yThreshold, bottom + yThreshold))
+				{
+					if (io.KeyAlt)
+						context.selectedTimeSkips.erase(id);
+					else
+						context.selectedTimeSkips.insert(id);
+				}
+			}
+
 			dragging = false;
 			dragBoxReleased = true;
 		}
+
 
 		const float x1 = getTimelineStartX();
 		const float x2 = getTimelineEndX();
@@ -1534,7 +1615,7 @@ namespace MikuMikuWorld
 					}
 				}
 			}
-			else if (hoveredNoteID <= -2)
+			else if (hoveredNoteID <= -2 && hoveredNoteID > -10000)
 			{
 				int actualSCID = -hoveredNoteID - 2;
 				if (const auto scIt = context.score.speedChanges.find(actualSCID);
@@ -1544,6 +1625,19 @@ namespace MikuMikuWorld
 					if (hoverSC.marker > 0 && !hoverSC.comment.empty())
 					{
 						ImGui::SetTooltip("%s", hoverSC.comment.c_str());
+					}
+				}
+			}
+			else if (hoveredNoteID <= -10000)
+			{
+				int actualTSID = -hoveredNoteID - 10000;
+				if (const auto tsIt = context.score.timeSkips.find(actualTSID);
+				    tsIt != context.score.timeSkips.end())
+				{
+					const auto& hoverTS = tsIt->second;
+					if (hoverTS.marker > 0 && !hoverTS.comment.empty())
+					{
+						ImGui::SetTooltip("%s", hoverTS.comment.c_str());
 					}
 				}
 			}
@@ -1557,10 +1651,15 @@ namespace MikuMikuWorld
 			{
 				context.deleteSelection({ hoveredNoteID });
 			}
-			else if (hoveredNoteID <= -2)
+			else if (hoveredNoteID <= -2 && hoveredNoteID > -10000)
 			{
 				int actualSCID = -hoveredNoteID - 2;
 				context.deleteSelection({}, { actualSCID });
+			}
+			else if (hoveredNoteID <= -10000)
+			{
+				int actualTSID = -hoveredNoteID - 10000;
+				context.deleteSelection({}, {}, { actualTSID });
 			}
 		}
 		else
@@ -1642,6 +1741,33 @@ namespace MikuMikuWorld
 			drawList->AddRectFilled(p1, p2, 0x20f4f4f4, 2.f, ImDrawFlags_RoundCornersAll);
 			drawList->AddRect(p1, p2, 0xcccccccc, 2.f, ImDrawFlags_RoundCornersAll, 2.f);
 		}
+
+		for (const int id : context.selectedTimeSkips)
+		{
+			const auto tsIt = context.score.timeSkips.find(id);
+			if (tsIt == context.score.timeSkips.end())
+				continue;
+			const TimeSkip& ts = tsIt->second;
+
+			if (!(context.showAllLayers || context.selectedLayer == ts.layer_id))
+			{
+				continue;
+			}
+
+			const float x = position.x;
+			const float y = position.y - tickToPosition(ts.tick) + visualOffset;
+			const float padding = 3.0f;
+
+			const ImVec2 p1{ x + laneToPosition(ts.lane) - padding,
+				             y - (notesHeight * .5f) - padding };
+			const ImVec2 p2{ x + laneToPosition(ts.lane + ts.width) + padding,
+				             y + (notesHeight * .5f) + padding };
+
+			drawList->AddRectFilled(p1, p2, 0x20f4f4f4, 2.f, ImDrawFlags_RoundCornersAll);
+			drawList->AddRect(p1, p2, 0xcccccccc, 2.f, ImDrawFlags_RoundCornersAll, 2.f);
+		}
+
+
 
 		if (dragging && !pasting)
 		{
@@ -1802,6 +1928,24 @@ namespace MikuMikuWorld
 			updateSpeedChange(sc, edit);
 		}
 
+		for (auto& [id, ts] : scoreContext.score.timeSkips)
+		{
+			const bool layerHidden = scoreContext.score.layers.at(ts.layer_id).hidden;
+			if (layerHidden && !scoreContext.showAllLayers)
+			{
+				continue;
+			}
+
+			float yPos = getNoteYPosFromTick(ts.tick);
+			if (yPos < 0.f || yPos > size.y + position.y + 100.f)
+				continue;
+
+			if (ts.lane < -2.0f || ts.lane > 18.0f)
+				continue;
+
+			updateTimeSkip(ts, edit);
+		}
+
 
 		// 2. RENDER PASS - Unified Batch: Hold connectors (bottom), Previews (middle), Existing notes (top)
 		scoreRenderer->beginBatch();
@@ -1932,6 +2076,30 @@ namespace MikuMikuWorld
 			    0, 0, sc.layer_id == scoreContext.selectedLayer,
 			    false); // isPreview = false
 		}
+
+		for (auto& [id, ts] : scoreContext.score.timeSkips)
+		{
+			const bool layerHidden = scoreContext.score.layers.at(ts.layer_id).hidden;
+			if (layerHidden && !scoreContext.showAllLayers)
+			{
+				continue;
+			}
+
+			float yPos = getNoteYPosFromTick(ts.tick);
+			if (yPos < 0.f || yPos > size.y + position.y + 100.f)
+				continue;
+
+			if (ts.lane < -2.0f || ts.lane > 18.0f)
+				continue;
+
+			drawTimeSkipNote(
+			    ts,
+			    (scoreContext.showAllLayers || ts.layer_id == scoreContext.selectedLayer)
+			        ? currentLayerTint
+			        : otherLayerTint,
+			    0, 0, ts.layer_id == scoreContext.selectedLayer,
+			    false); // isPreview = false
+		}
 		skipUpdateAfterSortingSteps = false;
 
 		scoreRenderer->endBatch();
@@ -1956,6 +2124,20 @@ namespace MikuMikuWorld
 			if (yPos < 0.f || yPos > size.y + position.y + 100.f) continue;
 
 			drawSpeedChangeText(speedChange);
+		}
+
+		// Draw time skip texts on top of the OpenGL timeline image
+		for (const auto& [_, ts] : scoreContext.score.timeSkips)
+		{
+			const bool layerHidden = scoreContext.score.layers.at(ts.layer_id).hidden;
+			if (layerHidden && !scoreContext.showAllLayers) continue;
+
+			float yPos = getNoteYPosFromTick(ts.tick);
+			if (yPos < 0.f || yPos > size.y + position.y + 100.f) continue;
+
+			bool isOnSelectedLayer = (ts.layer_id == scoreContext.selectedLayer);
+			Color tint = isOnSelectedLayer ? Color(1.0f, 1.0f, 1.0f, 1.0f) : Color(0.6f, 0.6f, 0.6f, 0.6f);
+			drawTimeSkipText(ts, tint);
 		}
 
 		if (pasting)
@@ -2205,6 +2387,41 @@ namespace MikuMikuWorld
 
 			scoreContext.pushHistory("Insert speed (timescale) change", prev, scoreContext.score);
 		}
+		else if (currentMode == TimelineMode::InsertTimeSkip)
+		{
+			const float insertLane =
+			    (float)speedChangeLaneFromCenterPosition(scoreContext.score, hoverLane, edit.noteWidth);
+
+			for (const auto& [_, ts] : scoreContext.score.timeSkips)
+			{
+				if (ts.tick == hoverTick && ts.lane == insertLane &&
+				    ts.layer_id == scoreContext.selectedLayer)
+				{
+					return;
+				}
+			}
+
+			Score prev = scoreContext.score;
+
+			const auto id = nextTimeSkipID++;
+			scoreContext.score.timeSkips[id] = TimeSkip{
+				id,
+				hoverTick,
+				edit.timeSkipValue,
+				scoreContext.selectedLayer,
+				0,
+				insertLane,
+				(float)edit.noteWidth,
+				edit.speedChangeSpeedProduct,
+				0,
+				""
+			};
+
+			scoreContext.clearSelection();
+			scoreContext.selectedTimeSkips.insert(id);
+
+			scoreContext.pushHistory("Insert time skip", prev, scoreContext.score);
+		}
 	}
 
 	void ScoreEditorTimeline::previewInput(const EditArgs& edit)
@@ -2248,6 +2465,35 @@ namespace MikuMikuWorld
 			timeSignatureControl(scoreContext.score, edit.timeSignatureNumerator,
 			                     edit.timeSignatureDenominator, hoverTick, false);
 			break;
+
+		case TimelineMode::InsertTimeSkip:
+		{
+			float previewLane = (float)speedChangeLaneFromCenterPosition(scoreContext.score, hoverLane, edit.noteWidth);
+
+			bool exists = false;
+			for (const auto& [_, ts] : scoreContext.score.timeSkips)
+			{
+				if (ts.tick == hoverTick && ts.lane == previewLane && ts.layer_id == scoreContext.selectedLayer)
+				{
+					exists = true;
+					break;
+				}
+			}
+
+			if (!exists)
+			{
+				TimeSkip tsPreview{};
+				tsPreview.ID = -1;
+				tsPreview.tick = hoverTick;
+				tsPreview.lane = previewLane;
+				tsPreview.width = edit.noteWidth;
+				tsPreview.skip = edit.timeSkipValue;
+				tsPreview.layer_id = scoreContext.selectedLayer;
+				drawTimeSkipNote(tsPreview, hoverTint, 0, 0, true, true);
+				drawTimeSkipText(tsPreview, hoverTint, 0, 0, true, true);
+			}
+			break;
+		}
 
 		case TimelineMode::InsertSpeedChange:
 		{
@@ -2343,6 +2589,7 @@ namespace MikuMikuWorld
 		break;
 
 		case TimelineMode::InsertBPM:
+		case TimelineMode::InsertTimeSkip:
 		case TimelineMode::InsertTimeSign:
 		case TimelineMode::InsertSpeedChange:
 			insertEvent(edit);
@@ -2878,7 +3125,10 @@ namespace MikuMikuWorld
 				float maxLaneOffset = 9999.0f;
 				for (const auto id : scoreContext.selectedNotes)
 				{
-					const auto& n = prevUpdateScore.notes.at(id);
+					const auto it = prevUpdateScore.notes.find(id);
+					if (it == prevUpdateScore.notes.end())
+						continue;
+					const auto& n = it->second;
 					float minL = minLane - n.lane;
 					float maxL = (maxLane - n.width + 1) - n.lane;
 					minLaneOffset = std::max(minLaneOffset, minL);
@@ -2886,7 +3136,10 @@ namespace MikuMikuWorld
 				}
 				for (const auto id : scoreContext.selectedSpeedChanges)
 				{
-					const auto& sc = prevUpdateScore.speedChanges.at(id);
+					const auto it = prevUpdateScore.speedChanges.find(id);
+					if (it == prevUpdateScore.speedChanges.end())
+						continue;
+					const auto& sc = it->second;
 					float minL = -2.0f - sc.lane;
 					float maxL = (18.0f - sc.width + 1.0f) - sc.lane;
 					minLaneOffset = std::max(minLaneOffset, minL);
@@ -2897,12 +3150,18 @@ namespace MikuMikuWorld
 				bool hasLayerStart = false;
 				for (const auto id : scoreContext.selectedNotes)
 				{
-					const auto& n = prevUpdateScore.notes.at(id);
+					const auto it = prevUpdateScore.notes.find(id);
+					if (it == prevUpdateScore.notes.end())
+						continue;
+					const auto& n = it->second;
 					minTickDiff = std::max(minTickDiff, -n.tick);
 				}
 				for (const auto id : scoreContext.selectedSpeedChanges)
 				{
-					const auto& sc = prevUpdateScore.speedChanges.at(id);
+					const auto it = prevUpdateScore.speedChanges.find(id);
+					if (it == prevUpdateScore.speedChanges.end())
+						continue;
+					const auto& sc = it->second;
 					minTickDiff = std::max(minTickDiff, -sc.tick);
 					if (sc.isLayerStart)
 						hasLayerStart = true;
@@ -2919,16 +3178,24 @@ namespace MikuMikuWorld
 					{
 						for (const auto id : scoreContext.selectedNotes)
 						{
-							Note& n = scoreContext.score.notes.at(id);
-							const Note& prevN = prevUpdateScore.notes.at(id);
+							const auto curIt = scoreContext.score.notes.find(id);
+							const auto prevIt = prevUpdateScore.notes.find(id);
+							if (curIt == scoreContext.score.notes.end() || prevIt == prevUpdateScore.notes.end())
+								continue;
+							Note& n = curIt->second;
+							const Note& prevN = prevIt->second;
 							n.lane = std::clamp(prevN.lane + effectiveLaneOffset, minLane,
 							                    maxLane - n.width + 1);
 							n.tick = std::max(prevN.tick + effectiveTickDiff, 0);
 						}
 						for (const auto id : scoreContext.selectedSpeedChanges)
 						{
-							SpeedChange& sc = scoreContext.score.speedChanges.at(id);
-							const SpeedChange& prevSC = prevUpdateScore.speedChanges.at(id);
+							const auto curIt = scoreContext.score.speedChanges.find(id);
+							const auto prevIt = prevUpdateScore.speedChanges.find(id);
+							if (curIt == scoreContext.score.speedChanges.end() || prevIt == prevUpdateScore.speedChanges.end())
+								continue;
+							SpeedChange& sc = curIt->second;
+							const SpeedChange& prevSC = prevIt->second;
 							if (sc.isLayerStart)
 								continue;
 							sc.lane = std::clamp(prevSC.lane + effectiveLaneOffset, -2.0f,
@@ -2939,36 +3206,51 @@ namespace MikuMikuWorld
 					}
 					case SnapMode::Absolute:
 					{
-						const auto grabbingNoteTick = prevUpdateScore.notes.at(note.ID).tick;
-						const auto grabbingNoteTickSnapped =
-						    roundTickDown(grabbingNoteTick + effectiveTickDiff, division);
-						const auto actualDiff = effectiveTickDiff == 0 ? 0 : (grabbingNoteTickSnapped - grabbingNoteTick);
+						const auto prevNoteIt = prevUpdateScore.notes.find(note.ID);
+						if (prevNoteIt != prevUpdateScore.notes.end())
+						{
+							const auto grabbingNoteTick = prevNoteIt->second.tick;
+							const auto grabbingNoteTickSnapped =
+							    roundTickDown(grabbingNoteTick + effectiveTickDiff, division);
+							const auto actualDiff = effectiveTickDiff == 0 ? 0 : (grabbingNoteTickSnapped - grabbingNoteTick);
 
-						for (const auto id : scoreContext.selectedNotes)
-						{
-							Note& n = scoreContext.score.notes.at(id);
-							const Note& prevN = prevUpdateScore.notes.at(id);
-							n.lane = std::clamp(prevN.lane + effectiveLaneOffset, minLane,
-							                    maxLane - n.width + 1);
-							n.tick = std::max(prevN.tick + actualDiff, 0);
-						}
-						for (const auto id : scoreContext.selectedSpeedChanges)
-						{
-							SpeedChange& sc = scoreContext.score.speedChanges.at(id);
-							const SpeedChange& prevSC = prevUpdateScore.speedChanges.at(id);
-							if (sc.isLayerStart)
-								continue;
-							sc.lane = std::clamp(prevSC.lane + effectiveLaneOffset, -2.0f,
-							                     18.0f - sc.width + 1.0f);
-							sc.tick = std::max(prevSC.tick + actualDiff, 0);
+							for (const auto id : scoreContext.selectedNotes)
+							{
+								const auto curIt = scoreContext.score.notes.find(id);
+								const auto prevIt = prevUpdateScore.notes.find(id);
+								if (curIt == scoreContext.score.notes.end() || prevIt == prevUpdateScore.notes.end())
+									continue;
+								Note& n = curIt->second;
+								const Note& prevN = prevIt->second;
+								n.lane = std::clamp(prevN.lane + effectiveLaneOffset, minLane,
+								                    maxLane - n.width + 1);
+								n.tick = std::max(prevN.tick + actualDiff, 0);
+							}
+							for (const auto id : scoreContext.selectedSpeedChanges)
+							{
+								const auto curIt = scoreContext.score.speedChanges.find(id);
+								const auto prevIt = prevUpdateScore.speedChanges.find(id);
+								if (curIt == scoreContext.score.speedChanges.end() || prevIt == prevUpdateScore.speedChanges.end())
+									continue;
+								SpeedChange& sc = curIt->second;
+								const SpeedChange& prevSC = prevIt->second;
+								if (sc.isLayerStart)
+									continue;
+								sc.lane = std::clamp(prevSC.lane + effectiveLaneOffset, -2.0f,
+								                     18.0f - sc.width + 1.0f);
+								sc.tick = std::max(prevSC.tick + actualDiff, 0);
+							}
 						}
 						break;
 					}
 					case SnapMode::IndividualAbsolute:
 					{
-						std::vector<int> sortedSelectedNotes(scoreContext.selectedNotes.size());
-						std::copy(scoreContext.selectedNotes.begin(),
-						          scoreContext.selectedNotes.end(), sortedSelectedNotes.begin());
+						std::vector<int> sortedSelectedNotes;
+						for (const auto id : scoreContext.selectedNotes)
+						{
+							if (prevUpdateScore.notes.find(id) != prevUpdateScore.notes.end())
+								sortedSelectedNotes.push_back(id);
+						}
 						std::sort(sortedSelectedNotes.begin(), sortedSelectedNotes.end(),
 						          [this](int a, int b)
 						          {
@@ -2978,19 +3260,24 @@ namespace MikuMikuWorld
 
 						for (const auto id : sortedSelectedNotes)
 						{
-							Note& n = scoreContext.score.notes.at(id);
-							const Note& prevN = prevUpdateScore.notes.at(id);
+							const auto curIt = scoreContext.score.notes.find(id);
+							const auto prevIt = prevUpdateScore.notes.find(id);
+							if (curIt == scoreContext.score.notes.end() || prevIt == prevUpdateScore.notes.end())
+								continue;
+							Note& n = curIt->second;
+							const Note& prevN = prevIt->second;
 							const auto shiftedTick = prevN.tick + effectiveTickDiff;
 							n.lane = std::clamp(prevN.lane + effectiveLaneOffset, minLane,
 							                    maxLane - n.width + 1);
 							n.tick = std::max(roundTickDown(shiftedTick, division), 0);
 						}
 
-						std::vector<int> sortedSelectedSpeedChanges(
-						    scoreContext.selectedSpeedChanges.size());
-						std::copy(scoreContext.selectedSpeedChanges.begin(),
-						          scoreContext.selectedSpeedChanges.end(),
-						          sortedSelectedSpeedChanges.begin());
+						std::vector<int> sortedSelectedSpeedChanges;
+						for (const auto id : scoreContext.selectedSpeedChanges)
+						{
+							if (prevUpdateScore.speedChanges.find(id) != prevUpdateScore.speedChanges.end())
+								sortedSelectedSpeedChanges.push_back(id);
+						}
 						std::sort(sortedSelectedSpeedChanges.begin(),
 						          sortedSelectedSpeedChanges.end(),
 						          [this](int a, int b)
@@ -3001,8 +3288,12 @@ namespace MikuMikuWorld
 
 						for (const auto id : sortedSelectedSpeedChanges)
 						{
-							SpeedChange& sc = scoreContext.score.speedChanges.at(id);
-							const SpeedChange& prevSC = prevUpdateScore.speedChanges.at(id);
+							const auto curIt = scoreContext.score.speedChanges.find(id);
+							const auto prevIt = prevUpdateScore.speedChanges.find(id);
+							if (curIt == scoreContext.score.speedChanges.end() || prevIt == prevUpdateScore.speedChanges.end())
+								continue;
+							SpeedChange& sc = curIt->second;
+							const SpeedChange& prevSC = prevIt->second;
 							if (sc.isLayerStart)
 								continue;
 							const auto shiftedTick = prevSC.tick + effectiveTickDiff;
@@ -4054,6 +4345,284 @@ namespace MikuMikuWorld
 		ImGui::GetWindowDrawList()->AddText(font, smallSize, { startX + intSize.x + spacing, fracY }, textColor, fracPart.c_str());
 	}
 
+	void ScoreEditorTimeline::drawTimeSkipNote(const TimeSkip& timeSkip, const Color& tint,
+	                                           const int offsetTick, const int offsetLane,
+	                                           const bool isOnSelectedLayer, bool isPreview) const
+	{
+		Vector2 notePosition{ laneToPosition(timeSkip.lane + offsetLane),
+			                  getNoteYPosFromTick(timeSkip.tick + offsetTick) };
+		if (notePosition.y < 0.f || notePosition.y > size.y + position.y + 100.f)
+			return;
+
+		const int baseZ = isPreview ? 50 : (isOnSelectedLayer ? 70 : 30);
+		const auto z = baseZ + (int)ZIndex::Note;
+
+		bool pos = timeSkip.skip >= 0;
+		const char* texName = pos
+			? (timeSkip.speedProduct ? "skip_pos_curr" : "skip_pos_1x")
+			: (timeSkip.speedProduct ? "skip_neg_curr" : "skip_neg_1x");
+
+		float actualWidth = laneToPosition(timeSkip.lane + timeSkip.width) - laneToPosition(timeSkip.lane);
+		float drawX = notePosition.x;
+
+		float spriteSize = laneWidth * 1.75f;
+		scoreRenderer->drawSprite(
+		    { drawX + actualWidth * 0.5f - spriteSize * 0.5f, notePosition.y },
+		    { spriteSize, spriteSize }, texName, tint, z);
+
+		if (timeSkip.sublayer_id)
+		{
+			scoreRenderer->drawSprite(
+			    { drawX + actualWidth - laneWidth / 6.0f, notePosition.y - laneWidth / 2 },
+			    { laneWidth / 3.0f, laneWidth / 2.5f }, "note_grouped_marker", tint, z);
+		}
+
+		if (timeSkip.marker > 0)
+		{
+			const char* markerTex = timeSkip.marker == 1   ? "timeline_mistake_comment"
+			                        : timeSkip.marker == 2 ? "timeline_question_comment"
+			                                               : "timeline_info_comment";
+
+			float markerSize = laneWidth * 0.35f;
+			float markerX = drawX + actualWidth * 0.5f - spriteSize * 0.5f + laneWidth * 0.1f;
+			float markerY = notePosition.y + spriteSize * 0.5f - laneWidth * 0.1f;
+			scoreRenderer->drawSprite({ markerX, markerY }, { markerSize, markerSize },
+			                          markerTex, tint, z + 1);
+		}
+	}
+
+	void ScoreEditorTimeline::drawTimeSkipText(const TimeSkip& timeSkip, const Color& tint,
+	                                           const int offsetTick, const int offsetLane,
+	                                           const bool isOnSelectedLayer, bool isPreview) const
+	{
+		Vector2 notePosition{ laneToPosition(timeSkip.lane + offsetLane),
+			                  getNoteYPosFromTick(timeSkip.tick + offsetTick) };
+		if (notePosition.y < 0.f || notePosition.y > size.y + position.y + 100.f)
+			return;
+
+		float actualWidth = laneToPosition(timeSkip.lane + timeSkip.width) - laneToPosition(timeSkip.lane);
+		float drawX = laneToPosition(timeSkip.lane + offsetLane);
+
+		std::string skipStr = IO::formatString("%+.1f", timeSkip.skip);
+
+		ImFont* font = ImGui::GetFont();
+		float fontSize = laneWidth * 0.45f;
+		ImVec2 textSize = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, skipStr.c_str());
+
+		float centerScreenX = position.x + drawX + actualWidth * 0.5f;
+		float centerScreenY = position.y - tickToPosition(timeSkip.tick + offsetTick) + visualOffset;
+
+		float startX = centerScreenX - textSize.x * 0.5f;
+		float startY = centerScreenY - textSize.y * 0.5f;
+
+		ImU32 textColor = (timeSkip.skip < 0)
+		    ? ImGui::ColorConvertFloat4ToU32(ImVec4(1.0f, 0.4f, 0.4f, 1.0f))
+		    : ImGui::ColorConvertFloat4ToU32(ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+
+		ImGui::GetWindowDrawList()->AddText(font, fontSize, { startX, startY }, textColor, skipStr.c_str());
+	}
+
+	bool ScoreEditorTimeline::timeSkipNoteControl(const TimeSkip& timeSkip, const ImVec2& pos,
+	                                              const ImVec2& noteSz, const char* id,
+	                                              ImGuiMouseCursor cursor, EditArgs& edit)
+	{
+		ImGui::SetCursorScreenPos(pos);
+		ImGui::InvisibleButton(id, noteSz);
+
+		const auto& io = ImGui::GetIO();
+		if (ImGui::IsItemHovered())
+		{
+			ImGui::SetMouseCursor(cursor);
+			if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+			{
+				eventEdit.editIndex = timeSkip.ID;
+				eventEdit.editTimeSkip = timeSkip.skip;
+				eventEdit.editEventType = EventType::TimeSkip;
+				ImGui::OpenPopup("edit_event");
+				return false;
+			}
+
+			float skipDiff = 0.0f;
+			if (io.MouseWheel != 0 && io.KeyShift)
+			{
+				skipDiff = io.MouseWheel > 0 ? 0.5f : -0.5f;
+			}
+
+			if (skipDiff != 0.0f)
+			{
+				Score prev = scoreContext.score;
+				bool edited = false;
+
+				if (scoreContext.selectedTimeSkips.find(timeSkip.ID) != scoreContext.selectedTimeSkips.end())
+				{
+					for (int tsID : scoreContext.selectedTimeSkips)
+					{
+						const auto it = scoreContext.score.timeSkips.find(tsID);
+						if (it != scoreContext.score.timeSkips.end())
+							it->second.skip += skipDiff;
+					}
+					edited = true;
+				}
+				else
+				{
+					const auto it = scoreContext.score.timeSkips.find(timeSkip.ID);
+					if (it != scoreContext.score.timeSkips.end())
+					{
+						it->second.skip += skipDiff;
+						edited = true;
+					}
+				}
+
+				if (edited)
+				{
+					scoreContext.pushHistory("Change time skip", prev, scoreContext.score);
+					const auto it = scoreContext.score.timeSkips.find(timeSkip.ID);
+					if (it != scoreContext.score.timeSkips.end())
+						edit.timeSkipValue = it->second.skip;
+				}
+			}
+
+			if (ImGui::IsMouseDragging(ImGuiMouseButton_Left))
+			{
+				if (!isMovingNote)
+				{
+					prevUpdateScore = scoreContext.score;
+					dragStart = mousePos;
+					isMovingNote = true;
+				}
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	void ScoreEditorTimeline::updateTimeSkip(TimeSkip& timeSkip, EditArgs& edit)
+	{
+		if (!(scoreContext.showAllLayers || scoreContext.selectedLayer == timeSkip.layer_id))
+			return;
+
+		const float minLane = MIN_LANE - scoreContext.score.metadata.laneExtension;
+		const float maxLane = MAX_LANE + scoreContext.score.metadata.laneExtension;
+
+		const float spriteSize = laneWidth * 1.75f;
+		const float hitboxHeight = notesHeight;
+		const float btnPosY =
+		    position.y - tickToPosition(timeSkip.tick) + visualOffset - (hitboxHeight * 0.5f);
+		float btnPosX = laneToPosition(timeSkip.lane) + position.x - 2.0f;
+		float hitboxWidth = laneToPosition(timeSkip.lane + timeSkip.width) -
+		                    laneToPosition(timeSkip.lane) + 4.0f;
+
+		const ImVec2 pos{ btnPosX, btnPosY };
+		const ImVec2 noteSz{ hitboxWidth, hitboxHeight };
+
+		const auto& io = ImGui::GetIO();
+		if (ImGui::IsMouseHoveringRect(pos, pos + noteSz, false) && mouseInTimeline)
+		{
+			isHoveringNote = true;
+
+			const auto noteYDistance =
+			    std::abs((btnPosY + notesHeight / 2 - visualOffset - position.y) - mousePos.y);
+			if (noteYDistance < minNoteYDistance || io.KeyCtrl)
+			{
+				minNoteYDistance = noteYDistance;
+				hoveredNoteID = -timeSkip.ID - 10000;
+
+				if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !UI::isAnyPopupOpen())
+				{
+					if (!io.KeyCtrl && !io.KeyAlt &&
+						scoreContext.selectedTimeSkips.find(timeSkip.ID) ==
+							scoreContext.selectedTimeSkips.end())
+					{
+						scoreContext.selectedNotes.clear();
+						scoreContext.selectedSpeedChanges.clear();
+						scoreContext.selectedTimeSkips.clear();
+					}
+
+					if (io.KeyCtrl)
+					{
+						if (scoreContext.selectedTimeSkips.find(timeSkip.ID) !=
+							scoreContext.selectedTimeSkips.end())
+						{
+							scoreContext.selectedTimeSkips.erase(timeSkip.ID);
+						}
+						else
+						{
+							scoreContext.selectedTimeSkips.insert(timeSkip.ID);
+						}
+					}
+					else
+					{
+						scoreContext.selectedTimeSkips.insert(timeSkip.ID);
+					}
+
+					if (scoreContext.selectedTimeSkips.find(timeSkip.ID) !=
+						scoreContext.selectedTimeSkips.end())
+					{
+						holdingNote = timeSkip.ID;
+						Note TransformProxy;
+						TransformProxy.tick = timeSkip.tick;
+						TransformProxy.lane = timeSkip.lane;
+						TransformProxy.width = timeSkip.width;
+						noteTransformOrigin = NoteTransform::fromNote(TransformProxy);
+					}
+				}
+			}
+		}
+
+		ImGui::PushID(IO::formatString("ts_%d", timeSkip.ID).c_str());
+		if (timeSkipNoteControl(timeSkip, pos, noteSz, "timeSkip_btn",
+		                        ImGuiMouseCursor_Hand, edit))
+		{
+			if (isMovingNote)
+			{
+				const float laneOffset = positionToLane(mousePos.x) - positionToLane(dragStart.x);
+				const float snappedLaneOffset = std::round(laneOffset);
+				const int tickDiff = snapTickFromPos(-mousePos.y) - snapTickFromPos(-dragStart.y);
+
+				float minLaneOffset = -9999.0f;
+				float maxLaneOffset = 9999.0f;
+				for (const auto id : scoreContext.selectedTimeSkips)
+				{
+					const auto it = prevUpdateScore.timeSkips.find(id);
+					if (it == prevUpdateScore.timeSkips.end())
+						continue;
+					const auto& ts = it->second;
+					float minL = -2.0f - ts.lane;
+					float maxL = (18.0f - ts.width + 1.0f) - ts.lane;
+					minLaneOffset = std::max(minLaneOffset, minL);
+					maxLaneOffset = std::min(maxLaneOffset, maxL);
+				}
+
+				int minTickDiff = -999999;
+				for (const auto id : scoreContext.selectedTimeSkips)
+				{
+					const auto it = prevUpdateScore.timeSkips.find(id);
+					if (it == prevUpdateScore.timeSkips.end())
+						continue;
+					const auto& ts = it->second;
+					minTickDiff = std::max(minTickDiff, -ts.tick);
+				}
+
+				const float effectiveLaneOffset = std::clamp(snappedLaneOffset, minLaneOffset, maxLaneOffset);
+				const int effectiveTickDiff = std::max(tickDiff, minTickDiff);
+
+				for (const auto id : scoreContext.selectedTimeSkips)
+				{
+					const auto prevIt = prevUpdateScore.timeSkips.find(id);
+					const auto curIt = scoreContext.score.timeSkips.find(id);
+					if (prevIt == prevUpdateScore.timeSkips.end() || curIt == scoreContext.score.timeSkips.end())
+						continue;
+					TimeSkip& ts = curIt->second;
+					const TimeSkip& prevTS = prevIt->second;
+					ts.lane = std::clamp(prevTS.lane + effectiveLaneOffset, -2.0f, 18.0f - ts.width + 1.0f);
+					ts.tick = std::max(0, prevTS.tick + effectiveTickDiff);
+				}
+			}
+		}
+		ImGui::PopID();
+	}
+
 	void ScoreEditorTimeline::drawStatusbar()
 	{
 		ImGui::SetCursorPos(
@@ -4300,6 +4869,14 @@ namespace MikuMikuWorld
 				}
 				UI::endPropertyColumns();
 
+				UI::beginPropertyColumns("speed_change_speed_product");
+				if (UI::addCheckboxProperty(getString("speed_product"), speedChange.speedProduct))
+				{
+					Score prev = scoreContext.score;
+					scoreContext.pushHistory("Change speed product", prev, scoreContext.score);
+				}
+				UI::endPropertyColumns();
+
 				// Cannot remove the fixed layer-start speed change
 				if (!speedChange.isLayerStart)
 				{
@@ -4311,6 +4888,45 @@ namespace MikuMikuWorld
 						scoreContext.score.speedChanges.erase(eventEdit.editIndex);
 						scoreContext.pushHistory("Remove speed change", prev, scoreContext.score);
 					}
+				}
+			}
+			else if (eventEdit.editEventType == EventType::TimeSkip)
+			{
+				const auto time_skip = scoreContext.score.timeSkips.find(eventEdit.editIndex);
+				if (time_skip == scoreContext.score.timeSkips.end() ||
+				    time_skip->second.sublayer_id)
+				{
+					ImGui::CloseCurrentPopup();
+					ImGui::EndPopup();
+					return;
+				}
+
+				UI::beginPropertyColumns("time_skip_value");
+				UI::addFloatProperty(getString("time_skip_value"), eventEdit.editTimeSkip, "%g");
+				TimeSkip& timeSkip = scoreContext.score.timeSkips[eventEdit.editIndex];
+				if (ImGui::IsItemDeactivatedAfterEdit())
+				{
+					Score prev = scoreContext.score;
+					timeSkip.skip = eventEdit.editTimeSkip;
+					scoreContext.pushHistory("Change time skip", prev, scoreContext.score);
+				}
+				UI::endPropertyColumns();
+
+				UI::beginPropertyColumns("time_skip_speed_product");
+				if (UI::addCheckboxProperty(getString("speed_product"), timeSkip.speedProduct))
+				{
+					Score prev = scoreContext.score;
+					scoreContext.pushHistory("Change speed product", prev, scoreContext.score);
+				}
+				UI::endPropertyColumns();
+
+				ImGui::Separator();
+				if (ImGui::Button(getString("remove"), ImVec2(-1, UI::btnSmall.y + 2)))
+				{
+					ImGui::CloseCurrentPopup();
+					Score prev = scoreContext.score;
+					scoreContext.score.timeSkips.erase(eventEdit.editIndex);
+					scoreContext.pushHistory("Remove time skip", prev, scoreContext.score);
 				}
 			}
 			else if (eventEdit.editEventType == EventType::Waypoint)

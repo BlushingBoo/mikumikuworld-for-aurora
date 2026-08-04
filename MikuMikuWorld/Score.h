@@ -5,10 +5,12 @@
 #include <unordered_map>
 #include <vector>
 
+#include <json.hpp>
+
 #include "IconsFontAwesome5.h"
 
 #include "Constants.h"
-#include "JsonIO.h"
+#include "Math.h"
 #include "Note.h"
 #include "Tempo.h"
 
@@ -17,6 +19,7 @@ using namespace std::string_literals;
 namespace MikuMikuWorld
 {
 	extern int nextSpeedChangeID;
+	extern int nextTimeSkipID;
 
 	/// @brief Notes' layer
 	struct Layer
@@ -63,6 +66,22 @@ namespace MikuMikuWorld
 
 	NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Waypoint, archetype, waypoint_name, tick, data)
 
+	struct TimeSkip
+	{
+		static constexpr auto GROUP_MARKER{ICON_FA_LOCK};
+
+		int ID{-1};
+		int tick{0};
+		float skip{0.0f}; // Distance offset in beats (e.g. +1.0 = +1 beat = +480 ticks)
+		int layer_id = 0;
+		uint8_t sublayer_id{0};
+		float lane{0.0f};
+		float width{1.0f};
+		bool speedProduct{false};
+		int marker{0};
+		std::string comment;
+	};
+
 	struct SpeedChange
 	{
 		static constexpr auto GROUP_MARKER{ICON_FA_LOCK};
@@ -75,6 +94,7 @@ namespace MikuMikuWorld
 		float lane{0.0f};
 		float width{1.0f};
 		bool interpolation{false};
+		bool speedProduct{false};
 		bool isLayerStart{false};
 		int marker{0};
 		std::string comment;
@@ -103,6 +123,7 @@ namespace MikuMikuWorld
 
 		std::map<int, TimeSignature> timeSignatures;
 		std::unordered_map<int, SpeedChange> speedChanges;
+		std::unordered_map<int, TimeSkip> timeSkips;
 		std::vector<Layer> layers;
 
 		// Needed because sublayers can be created and removed randomly and we need to serialize only those that exist at the time of saving

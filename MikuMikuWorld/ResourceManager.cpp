@@ -87,7 +87,11 @@ namespace MikuMikuWorld
 			"speed_change_negative.png",
 			"speed_change_negative_ease_start.png",
 			"speed_change_negative_ease_mid.png",
-			"speed_change_negative_ease_end.png"
+			"speed_change_negative_ease_end.png",
+			"skip_pos_1x.png",
+			"skip_pos_curr.png",
+			"skip_neg_1x.png",
+			"skip_neg_curr.png"
 		};
 
 		std::string selectedDir = appDir + R"(res\textures\timeline\)" + noteskinName + "\\";

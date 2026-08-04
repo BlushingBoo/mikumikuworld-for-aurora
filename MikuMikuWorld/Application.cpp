@@ -371,6 +371,7 @@ namespace MikuMikuWorld
 		ResourceManager::loadTexture(toolbarTexturesDir + "toolbar_flick_up.png");
 		ResourceManager::loadTexture(toolbarTexturesDir + "toolbar_flick_down.png");
 		ResourceManager::loadTexture(toolbarTexturesDir + "toolbar_bpm.png");
+		ResourceManager::loadTexture(toolbarTexturesDir + "toolbar_time_skip.png");
 		ResourceManager::loadTexture(toolbarTexturesDir + "toolbar_time_signature.png");
 		ResourceManager::loadTexture(toolbarTexturesDir + "toolbar_speed_change.png");
 

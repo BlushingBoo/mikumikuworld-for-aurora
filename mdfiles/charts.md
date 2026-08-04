@@ -132,6 +132,30 @@ The visual distance / position $Y(T)$ of a note or timeline tick $T$ is computed
   $$\Delta Y = \left(\frac{v_{\text{start}} + v_{\text{end}}}{2}\right) \times (t_{\text{end}} - t_{\text{start}})$$
 *(Trapezoidal integration representing the exact area under the linear speed curve).*
 
+#### 4. TimeSkip & Scaled Time Integration
+Fundamentally, **TimeSkip** adds a discrete amount of scaled time (measured in beats) directly to the distance-over-time calculation without altering the scroll speed:
+
+$$\text{Final Scaled Time}(T) = \text{ScaledTime}_{\text{SpeedChanges}}(T) + \text{ScaledTime}_{\text{TimeSkips}}(T)$$
+
+Where:
+- $\text{ScaledTime}_{\text{SpeedChanges}}(T)$ is the integrated area under the speed curve ($\int_0^T \text{speed}(t) \, dt$).
+- $\text{ScaledTime}_{\text{TimeSkips}}(T)$ is the step summation of all TimeSkips up to tick $T$:
+  $$\text{ScaledTime}_{\text{TimeSkips}}(T) = \sum_{T_{\text{skip}} \le T} S_{\text{skip}}(T_{\text{skip}}) \times \text{TICKS\_PER\_BEAT}$$
+
+### 🏛️ Sonolus Entity Archetype: `TimeSkip`
+- **Archetype**: `"TimeSkip"`
+- **Data Attributes**:
+  - `#BEAT`: Tick position converted to beats ($T / 480$).
+  - `skip`: Distance offset in beats (e.g. `+1.0` = $+1$ beat jump ahead, `-0.5` = $-0.5$ beat jump back).
+  - `lane`: Horizontal lane center coordinate.
+  - `width`: Note width in lanes.
+  - `next`: Reference to the next chronological entity in the group (`TimeScaleChange` or `TimeSkip`).
+
+### Entity Graph Linking & Speed Product Attributes
+- **`next`**: Sequential link to the immediately next entity in chronological order on the `TimeScaleGroup`.
+- **`nextTimeScaleChange`**: Reference on `TimeScaleChange` entities pointing directly to the next `TimeScaleChange` entity in the group, skipping any intermediate `TimeSkip` entities for speed interpolation performance.
+- **`speed_product`**: Boolean flag on `SpeedChange` (represented as `{"name": "speed_product", "value": 1.0f}`) toggled with shortcut key **Y** to specify speed product calculation mode.
+
 ---
 
 ## 4. Building & Running MMW4A

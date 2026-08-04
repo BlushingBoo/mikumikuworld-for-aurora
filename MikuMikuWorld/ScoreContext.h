@@ -21,6 +21,8 @@ namespace MikuMikuWorld
 		int timeSignatureDenominator{4};
 		float speedChangeValue{1.f};
 		bool speedChangeInterpolation{false};
+		bool speedChangeSpeedProduct{false};
+		float timeSkipValue{1.f};
 	};
 
 	class EditorScoreData
@@ -43,6 +45,7 @@ namespace MikuMikuWorld
 		std::unordered_map<int, Note> notes;
 		std::unordered_map<int, HoldNote> holds;
 		std::unordered_map<int, SpeedChange> speedChanges;
+		std::unordered_map<int, TimeSkip> timeSkips;
 		bool pasting{false};
 		int offsetTicks{};
 		int offsetLane{};
@@ -91,6 +94,7 @@ namespace MikuMikuWorld
 		PasteData pasteData{};
 		std::unordered_set<int> selectedNotes;
 		std::unordered_set<int> selectedSpeedChanges;
+		std::unordered_set<int> selectedTimeSkips;
 		Audio::WaveformMipChain waveformL, waveformR;
 
 		/// @brief The tick where the playing bar (the cursor) is located currently.
@@ -136,10 +140,11 @@ namespace MikuMikuWorld
 
 		void setLayer(int layer);
 
-		/// @brief Deletes notes and / or high speed changes
+		/// @brief Deletes notes, speed changes, and / or time skips
 		/// @param noteList - A list of note IDs
 		/// @param highSpeedChangeList - A list of high speed change IDs
-		void deleteSelection(const std::unordered_set<int> noteList, const std::unordered_set<int> highSpeedChangeList = {});
+		/// @param timeSkipList - A list of time skip IDs
+		void deleteSelection(const std::unordered_set<int> noteList, const std::unordered_set<int> highSpeedChangeList = {}, const std::unordered_set<int> timeSkipList = {});
 
 		/// @brief Flip a bunch of notes symmetrically over the score middle lane
 		void flipSelection();
