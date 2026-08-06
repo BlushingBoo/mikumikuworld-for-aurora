@@ -32,10 +32,18 @@ namespace MikuMikuWorld
 			decltype(score.sublayers) newSublayers;
 			for (const auto sublayer_id : std::as_const(score.sublayers))
 			{
-				// If any of the pasted notes is grouped, update its sublayer
+				// If any of the pasted notes / speed changes / time skips is grouped, update its sublayer
 				if (std::ranges::any_of(pasteData.notes, [sublayer_id](const auto &pastedNote)
 				{
 					return pastedNote.second.sublayer_id == sublayer_id;
+				}) ||
+				std::ranges::any_of(pasteData.speedChanges, [sublayer_id](const auto &pastedSpeedChange)
+				{
+					return pastedSpeedChange.second.sublayer_id == sublayer_id;
+				}) ||
+				std::ranges::any_of(pasteData.timeSkips, [sublayer_id](const auto &pastedTimeSkip)
+				{
+					return pastedTimeSkip.second.sublayer_id == sublayer_id;
 				}))
 				{
 					newSublayers.push_back(score.nextSublayerID);
@@ -51,6 +59,13 @@ namespace MikuMikuWorld
 						if (pastedSpeedChange.second.sublayer_id == sublayer_id)
 						{
 							score.speedChanges[pastedSpeedChange.second.ID].sublayer_id = score.nextSublayerID;
+						}
+					}
+					for (const auto &pastedTimeSkip : pasteData.timeSkips)
+					{
+						if (pastedTimeSkip.second.sublayer_id == sublayer_id)
+						{
+							score.timeSkips[pastedTimeSkip.second.ID].sublayer_id = score.nextSublayerID;
 						}
 					}
 					score.nextSublayerID++;
@@ -80,7 +95,7 @@ namespace MikuMikuWorld
 
 	void ScoreContext::setLayer(int layer)
 	{
-		if (selectedNotes.empty() && selectedSpeedChanges.empty())
+		if (selectedNotes.empty() && selectedSpeedChanges.empty() && selectedTimeSkips.empty())
 		{
 			return;
 		}
@@ -89,29 +104,28 @@ namespace MikuMikuWorld
 		Score prev = score;
 		for (int id : selectedNotes)
 		{
-			Note &note = score.notes.at(id);
-
-			if (note.layer_id == layer)
-			{
+			const auto it = score.notes.find(id);
+			if (it == score.notes.end() || it->second.layer_id == layer)
 				continue;
-			}
-			note.layer_id = layer;
+			it->second.layer_id = layer;
 			edit = true;
 		}
 
 		for (int id : selectedSpeedChanges)
 		{
-			SpeedChange &sc = score.speedChanges.at(id);
-			if (sc.isLayerStart)
-			{
+			const auto it = score.speedChanges.find(id);
+			if (it == score.speedChanges.end() || it->second.isLayerStart || it->second.layer_id == layer)
 				continue;
-			}
+			it->second.layer_id = layer;
+			edit = true;
+		}
 
-			if (sc.layer_id == layer)
-			{
+		for (int id : selectedTimeSkips)
+		{
+			const auto it = score.timeSkips.find(id);
+			if (it == score.timeSkips.end() || it->second.layer_id == layer)
 				continue;
-			}
-			sc.layer_id = layer;
+			it->second.layer_id = layer;
 			edit = true;
 		}
 
@@ -233,7 +247,8 @@ namespace MikuMikuWorld
 
 		for (const auto &id : highSpeedChangeList)
 		{
-			if (score.speedChanges[id].isLayerStart)
+			const auto scIt = score.speedChanges.find(id);
+			if (scIt == score.speedChanges.end() || scIt->second.isLayerStart)
 			{
 				// Do not allow deleting the base beat-0 speed change of a layer
 				continue;
@@ -309,25 +324,34 @@ namespace MikuMikuWorld
 
 	void ScoreContext::clampSelection()
 	{
-		float minLane = (float)MAX_LANE;
-		float maxLane = (float)MIN_LANE;
+		float minLane = 9999.0f;
+		float maxLane = -9999.0f;
 		bool found = false;
 
 		for (const auto id : selectedNotes)
 		{
-			const auto &note = score.notes.at(id);
-			if (note.sublayer_id != 0) continue;
-			minLane = std::min(minLane, note.lane);
-			maxLane = std::max(maxLane, note.lane);
+			const auto it = score.notes.find(id);
+			if (it == score.notes.end() || it->second.sublayer_id != 0) continue;
+			minLane = std::min(minLane, it->second.lane);
+			maxLane = std::max(maxLane, it->second.lane);
 			found = true;
 		}
 
 		for (const auto id : selectedSpeedChanges)
 		{
-			const auto &sc = score.speedChanges.at(id);
-			if (sc.sublayer_id != 0) continue;
-			minLane = std::min(minLane, sc.lane);
-			maxLane = std::max(maxLane, sc.lane);
+			const auto it = score.speedChanges.find(id);
+			if (it == score.speedChanges.end() || it->second.sublayer_id != 0) continue;
+			minLane = std::min(minLane, it->second.lane);
+			maxLane = std::max(maxLane, it->second.lane);
+			found = true;
+		}
+
+		for (const auto id : selectedTimeSkips)
+		{
+			const auto it = score.timeSkips.find(id);
+			if (it == score.timeSkips.end() || it->second.sublayer_id != 0) continue;
+			minLane = std::min(minLane, it->second.lane);
+			maxLane = std::max(maxLane, it->second.lane);
 			found = true;
 		}
 
@@ -339,31 +363,52 @@ namespace MikuMikuWorld
 		const auto middleLane = (minLane + maxLane) / 2.0f;
 
 		Score prev = score;
+		const float noteMinL = (float)(MIN_LANE - score.metadata.laneExtension);
+		const float noteMaxL = (float)(MAX_LANE + score.metadata.laneExtension);
+
 		for (const auto id : selectedNotes)
 		{
-			Note &note = score.notes.at(id);
-			if (note.sublayer_id != 0) continue;
+			const auto it = score.notes.find(id);
+			if (it == score.notes.end() || it->second.sublayer_id != 0) continue;
+			Note &note = it->second;
 			if (note.lane < middleLane)
 			{
-				note.lane = std::clamp(note.lane + NOTE_TANDEM_MOVE_STEP, (float)MIN_LANE, (float)MAX_LANE);
+				note.lane = std::clamp(note.lane + NOTE_TANDEM_MOVE_STEP, noteMinL, noteMaxL - note.width + 1.0f);
 			}
 			else if (note.lane > middleLane)
 			{
-				note.lane = std::clamp(note.lane - NOTE_TANDEM_MOVE_STEP, (float)MIN_LANE, (float)MAX_LANE);
+				note.lane = std::clamp(note.lane - NOTE_TANDEM_MOVE_STEP, noteMinL, noteMaxL - note.width + 1.0f);
 			}
 		}
 
 		for (const auto id : selectedSpeedChanges)
 		{
-			SpeedChange &sc = score.speedChanges.at(id);
-			if (sc.sublayer_id != 0) continue;
+			const auto it = score.speedChanges.find(id);
+			if (it == score.speedChanges.end() || it->second.sublayer_id != 0) continue;
+			SpeedChange &sc = it->second;
+			if (sc.isLayerStart) continue;
 			if (sc.lane < middleLane)
 			{
-				sc.lane = std::clamp(sc.lane + NOTE_TANDEM_MOVE_STEP, (float)MIN_LANE, (float)MAX_LANE);
+				sc.lane = std::clamp(sc.lane + NOTE_TANDEM_MOVE_STEP, noteMinL, noteMaxL - sc.width + 1.0f);
 			}
 			else if (sc.lane > middleLane)
 			{
-				sc.lane = std::clamp(sc.lane - NOTE_TANDEM_MOVE_STEP, (float)MIN_LANE, (float)MAX_LANE);
+				sc.lane = std::clamp(sc.lane - NOTE_TANDEM_MOVE_STEP, noteMinL, noteMaxL - sc.width + 1.0f);
+			}
+		}
+
+		for (const auto id : selectedTimeSkips)
+		{
+			const auto it = score.timeSkips.find(id);
+			if (it == score.timeSkips.end() || it->second.sublayer_id != 0) continue;
+			TimeSkip &ts = it->second;
+			if (ts.lane < middleLane)
+			{
+				ts.lane = std::clamp(ts.lane + NOTE_TANDEM_MOVE_STEP, noteMinL, noteMaxL - ts.width + 1.0f);
+			}
+			else if (ts.lane > middleLane)
+			{
+				ts.lane = std::clamp(ts.lane - NOTE_TANDEM_MOVE_STEP, noteMinL, noteMaxL - ts.width + 1.0f);
 			}
 		}
 
@@ -372,25 +417,34 @@ namespace MikuMikuWorld
 
 	void ScoreContext::spreadSelection()
 	{
-		float minLane = (float)MAX_LANE;
-		float maxLane = (float)MIN_LANE;
+		float minLane = 9999.0f;
+		float maxLane = -9999.0f;
 		bool found = false;
 
 		for (const auto id : selectedNotes)
 		{
-			const auto &note = score.notes.at(id);
-			if (note.sublayer_id != 0) continue;
-			minLane = std::min(minLane, note.lane);
-			maxLane = std::max(maxLane, note.lane);
+			const auto it = score.notes.find(id);
+			if (it == score.notes.end() || it->second.sublayer_id != 0) continue;
+			minLane = std::min(minLane, it->second.lane);
+			maxLane = std::max(maxLane, it->second.lane);
 			found = true;
 		}
 
 		for (const auto id : selectedSpeedChanges)
 		{
-			const auto &sc = score.speedChanges.at(id);
-			if (sc.sublayer_id != 0) continue;
-			minLane = std::min(minLane, sc.lane);
-			maxLane = std::max(maxLane, sc.lane);
+			const auto it = score.speedChanges.find(id);
+			if (it == score.speedChanges.end() || it->second.sublayer_id != 0) continue;
+			minLane = std::min(minLane, it->second.lane);
+			maxLane = std::max(maxLane, it->second.lane);
+			found = true;
+		}
+
+		for (const auto id : selectedTimeSkips)
+		{
+			const auto it = score.timeSkips.find(id);
+			if (it == score.timeSkips.end() || it->second.sublayer_id != 0) continue;
+			minLane = std::min(minLane, it->second.lane);
+			maxLane = std::max(maxLane, it->second.lane);
 			found = true;
 		}
 
@@ -402,31 +456,52 @@ namespace MikuMikuWorld
 		const auto middleLane = (minLane + maxLane) / 2.0f;
 
 		Score prev = score;
+		const float noteMinL = (float)(MIN_LANE - score.metadata.laneExtension);
+		const float noteMaxL = (float)(MAX_LANE + score.metadata.laneExtension);
+
 		for (const auto id : selectedNotes)
 		{
-			Note &note = score.notes.at(id);
-			if (note.sublayer_id != 0) continue;
+			const auto it = score.notes.find(id);
+			if (it == score.notes.end() || it->second.sublayer_id != 0) continue;
+			Note &note = it->second;
 			if (note.lane < middleLane)
 			{
-				note.lane = std::clamp(note.lane - NOTE_TANDEM_MOVE_STEP, (float)MIN_LANE, (float)MAX_LANE);
+				note.lane = std::clamp(note.lane - NOTE_TANDEM_MOVE_STEP, noteMinL, noteMaxL - note.width + 1.0f);
 			}
 			else if (note.lane > middleLane)
 			{
-				note.lane = std::clamp(note.lane + NOTE_TANDEM_MOVE_STEP, (float)MIN_LANE, (float)MAX_LANE);
+				note.lane = std::clamp(note.lane + NOTE_TANDEM_MOVE_STEP, noteMinL, noteMaxL - note.width + 1.0f);
 			}
 		}
 
 		for (const auto id : selectedSpeedChanges)
 		{
-			SpeedChange &sc = score.speedChanges.at(id);
-			if (sc.sublayer_id != 0) continue;
+			const auto it = score.speedChanges.find(id);
+			if (it == score.speedChanges.end() || it->second.sublayer_id != 0) continue;
+			SpeedChange &sc = it->second;
+			if (sc.isLayerStart) continue;
 			if (sc.lane < middleLane)
 			{
-				sc.lane = std::clamp(sc.lane - NOTE_TANDEM_MOVE_STEP, (float)MIN_LANE, (float)MAX_LANE);
+				sc.lane = std::clamp(sc.lane - NOTE_TANDEM_MOVE_STEP, noteMinL, noteMaxL - sc.width + 1.0f);
 			}
 			else if (sc.lane > middleLane)
 			{
-				sc.lane = std::clamp(sc.lane + NOTE_TANDEM_MOVE_STEP, (float)MIN_LANE, (float)MAX_LANE);
+				sc.lane = std::clamp(sc.lane + NOTE_TANDEM_MOVE_STEP, noteMinL, noteMaxL - sc.width + 1.0f);
+			}
+		}
+
+		for (const auto id : selectedTimeSkips)
+		{
+			const auto it = score.timeSkips.find(id);
+			if (it == score.timeSkips.end() || it->second.sublayer_id != 0) continue;
+			TimeSkip &ts = it->second;
+			if (ts.lane < middleLane)
+			{
+				ts.lane = std::clamp(ts.lane - NOTE_TANDEM_MOVE_STEP, noteMinL, noteMaxL - ts.width + 1.0f);
+			}
+			else if (ts.lane > middleLane)
+			{
+				ts.lane = std::clamp(ts.lane + NOTE_TANDEM_MOVE_STEP, noteMinL, noteMaxL - ts.width + 1.0f);
 			}
 		}
 
@@ -437,7 +512,7 @@ namespace MikuMikuWorld
 	{
 		struct TargetEntity
 		{
-			enum class Type { Note, SpeedChange } type;
+			enum class Type { Note, SpeedChange, TimeSkip } type;
 			int id;
 			int tick;
 			float lane;
@@ -446,15 +521,24 @@ namespace MikuMikuWorld
 		std::vector<TargetEntity> targets;
 		for (int id : selectedNotes)
 		{
-			const auto &n = score.notes.at(id);
-			if (n.sublayer_id != 0) continue;
+			const auto it = score.notes.find(id);
+			if (it == score.notes.end() || it->second.sublayer_id != 0) continue;
+			const auto &n = it->second;
 			targets.push_back({ TargetEntity::Type::Note, id, n.tick, n.lane });
 		}
 		for (int id : selectedSpeedChanges)
 		{
-			const auto &sc = score.speedChanges.at(id);
-			if (sc.sublayer_id != 0) continue;
+			const auto it = score.speedChanges.find(id);
+			if (it == score.speedChanges.end() || it->second.sublayer_id != 0) continue;
+			const auto &sc = it->second;
 			targets.push_back({ TargetEntity::Type::SpeedChange, id, sc.tick, sc.lane });
+		}
+		for (int id : selectedTimeSkips)
+		{
+			const auto it = score.timeSkips.find(id);
+			if (it == score.timeSkips.end() || it->second.sublayer_id != 0) continue;
+			const auto &ts = it->second;
+			targets.push_back({ TargetEntity::Type::TimeSkip, id, ts.tick, ts.lane });
 		}
 
 		if (targets.size() < 3)
@@ -491,13 +575,53 @@ namespace MikuMikuWorld
 			{
 				score.notes[t.id].lane = newLane;
 			}
-			else
+			else if (t.type == TargetEntity::Type::SpeedChange)
 			{
 				score.speedChanges[t.id].lane = newLane;
+			}
+			else
+			{
+				score.timeSkips[t.id].lane = newLane;
 			}
 		}
 
 		pushHistory("Align selection", prev, score);
+	}
+
+	bool ScoreContext::selectionCanAlign() const
+	{
+		struct TargetEntity
+		{
+			enum class Type { Note, SpeedChange, TimeSkip } type;
+			int id;
+			int tick;
+			float lane;
+		};
+
+		std::vector<TargetEntity> targets;
+		for (int id : selectedNotes)
+		{
+			const auto it = score.notes.find(id);
+			if (it == score.notes.end() || it->second.sublayer_id != 0) continue;
+			const auto &n = it->second;
+			targets.push_back({ TargetEntity::Type::Note, id, n.tick, n.lane });
+		}
+		for (int id : selectedSpeedChanges)
+		{
+			const auto it = score.speedChanges.find(id);
+			if (it == score.speedChanges.end() || it->second.sublayer_id != 0) continue;
+			const auto &sc = it->second;
+			targets.push_back({ TargetEntity::Type::SpeedChange, id, sc.tick, sc.lane });
+		}
+		for (int id : selectedTimeSkips)
+		{
+			const auto it = score.timeSkips.find(id);
+			if (it == score.timeSkips.end() || it->second.sublayer_id != 0) continue;
+			const auto &ts = it->second;
+			targets.push_back({ TargetEntity::Type::TimeSkip, id, ts.tick, ts.lane });
+		}
+
+		return targets.size() >= 3;
 	}
 
 	void ScoreContext::groupSelection()
@@ -519,6 +643,11 @@ namespace MikuMikuWorld
 			score.speedChanges[selectedSpeedChangeID].sublayer_id = Score::nextSublayerID;
 		}
 
+		for (const auto selectedTimeSkipID : selectedTimeSkips)
+		{
+			score.timeSkips[selectedTimeSkipID].sublayer_id = Score::nextSublayerID;
+		}
+
 		score.sublayers.emplace_back(Score::nextSublayerID);
 
 		Score::nextSublayerID++;
@@ -532,7 +661,9 @@ namespace MikuMikuWorld
 
 		std::ranges::for_each(selectedNotes, [&selected_entities{score.notes}, &sublayer_ids{score.sublayers}](const auto id)
 		{
-			const auto sublayer_id = selected_entities.at(id).sublayer_id;
+			const auto it = selected_entities.find(id);
+			if (it == selected_entities.end()) return;
+			const auto sublayer_id = it->second.sublayer_id;
 
 			if (!sublayer_id)
 			{
@@ -545,12 +676,14 @@ namespace MikuMikuWorld
 				sublayer_ids.erase(sublayer_id_it);
 			}
 
-			selected_entities.at(id).sublayer_id = 0;
+			it->second.sublayer_id = 0;
 		});
 
 		std::ranges::for_each(selectedSpeedChanges, [&selected_entities{score.speedChanges}, &sublayer_ids{score.sublayers}](const auto id)
 		{
-			const auto sublayer_id = selected_entities[id].sublayer_id;
+			const auto it = selected_entities.find(id);
+			if (it == selected_entities.end()) return;
+			const auto sublayer_id = it->second.sublayer_id;
 
 			if (!sublayer_id)
 			{
@@ -563,7 +696,27 @@ namespace MikuMikuWorld
 				sublayer_ids.erase(sublayer_id_it);
 			}
 
-			selected_entities[id].sublayer_id = 0;
+			it->second.sublayer_id = 0;
+		});
+
+		std::ranges::for_each(selectedTimeSkips, [&selected_entities{score.timeSkips}, &sublayer_ids{score.sublayers}](const auto id)
+		{
+			const auto it = selected_entities.find(id);
+			if (it == selected_entities.end()) return;
+			const auto sublayer_id = it->second.sublayer_id;
+
+			if (!sublayer_id)
+			{
+				return;
+			}
+
+			const auto sublayer_id_it = std::ranges::find(sublayer_ids, sublayer_id);
+			if (sublayer_id_it != sublayer_ids.end())
+			{
+				sublayer_ids.erase(sublayer_id_it);
+			}
+
+			it->second.sublayer_id = 0;
 		});
 
 		pushHistory("Ungroup notes & speed changes", prev, score);
@@ -919,7 +1072,8 @@ namespace MikuMikuWorld
 
 		pasteData.pasting = !(pasteData.notes.empty() &&
 							  pasteData.holds.empty() &&
-							  pasteData.speedChanges.empty()
+							  pasteData.speedChanges.empty() &&
+							  pasteData.timeSkips.empty()
 							  );
 		if (pasteData.pasting)
 		{
@@ -927,7 +1081,8 @@ namespace MikuMikuWorld
 			float left = 1e9f, right = -1e9f;
 			float leftmostNoteLane = 1e9f, rightmostNoteLane = -1e9f;
 			float leftmostScLane = 1e9f, rightmostScLane = -1e9f;
-			bool hasNotes = false, hasSc = false;
+			float leftmostTsLane = 1e9f, rightmostTsLane = -1e9f;
+			bool hasNotes = false, hasSc = false, hasTs = false;
 
 			for (const auto &[_, note] : pasteData.notes)
 			{
@@ -947,23 +1102,43 @@ namespace MikuMikuWorld
 				hasSc = true;
 			}
 
+			for (const auto &[_, ts] : pasteData.timeSkips)
+			{
+				leftmostTsLane = std::min((float)leftmostTsLane, ts.lane);
+				rightmostTsLane = std::max((float)rightmostTsLane, ts.lane + ts.width - 1);
+				left = std::min((float)left, ts.lane + ts.width);
+				right = std::max((float)right, ts.lane);
+				hasTs = true;
+			}
+
 			float minOffset = -1e9f;
+			const float minL = MIN_LANE - score.metadata.laneExtension;
+			const float maxL = MAX_LANE + score.metadata.laneExtension;
+
 			if (hasNotes)
-				minOffset = std::max(minOffset, (float)(MIN_LANE - score.metadata.laneExtension) - leftmostNoteLane);
+				minOffset = std::max(minOffset, minL - leftmostNoteLane);
 			if (hasSc)
-				minOffset = std::max(minOffset, -2.0f - leftmostScLane);
+				minOffset = std::max(minOffset, minL - leftmostScLane);
+			if (hasTs)
+				minOffset = std::max(minOffset, minL - leftmostTsLane);
 
 			float maxOffset = 1e9f;
 			if (hasNotes)
-				maxOffset = std::min(maxOffset, (float)(MAX_LANE + score.metadata.laneExtension) - rightmostNoteLane);
+				maxOffset = std::min(maxOffset, maxL - rightmostNoteLane);
 			if (hasSc)
-				maxOffset = std::min(maxOffset, 18.0f - rightmostScLane);
+				maxOffset = std::min(maxOffset, maxL - rightmostScLane);
+			if (hasTs)
+				maxOffset = std::min(maxOffset, maxL - rightmostTsLane);
 
 			pasteData.minLaneOffset = (minOffset == -1e9f) ? 0 : (int)std::round(minOffset);
 			pasteData.maxLaneOffset = (maxOffset == 1e9f) ? 0 : (int)std::round(maxOffset);
-			if (pasteData.speedChanges.size() == 1 && pasteData.notes.empty())
+			if (pasteData.speedChanges.size() == 1 && pasteData.notes.empty() && pasteData.timeSkips.empty())
 			{
 				pasteData.midLane = pasteData.speedChanges.begin()->second.lane;
+			}
+			else if (pasteData.timeSkips.size() == 1 && pasteData.notes.empty() && pasteData.speedChanges.empty())
+			{
+				pasteData.midLane = pasteData.timeSkips.begin()->second.lane;
 			}
 			else
 			{
@@ -1096,7 +1271,7 @@ namespace MikuMikuWorld
 
 	void ScoreContext::shrinkSelection(Direction direction)
 	{
-		if ((selectedNotes.size() + selectedSpeedChanges.size()) < 2)
+		if ((selectedNotes.size() + selectedSpeedChanges.size() + selectedTimeSkips.size()) < 2)
 		{
 			return;
 		}
@@ -1104,7 +1279,8 @@ namespace MikuMikuWorld
 		enum class Type
 		{
 			Note,
-			SpeedChange
+			SpeedChange,
+			TimeSkip
 		};
 
 		Score prev = score;
@@ -1112,13 +1288,21 @@ namespace MikuMikuWorld
 		std::vector<std::pair<Type, int>> sortedSelection;
 		for (auto noteID : selectedNotes)
 		{
-			if (score.notes.at(noteID).sublayer_id != 0) continue;
-			sortedSelection.push_back({Type::Note, noteID});
+			const auto it = score.notes.find(noteID);
+			if (it != score.notes.end() && it->second.sublayer_id == 0)
+				sortedSelection.push_back({Type::Note, noteID});
 		}
 		for (auto scID : selectedSpeedChanges)
 		{
-			if (score.speedChanges.at(scID).sublayer_id != 0) continue;
-			sortedSelection.push_back({Type::SpeedChange, scID});
+			const auto it = score.speedChanges.find(scID);
+			if (it != score.speedChanges.end() && it->second.sublayer_id == 0)
+				sortedSelection.push_back({Type::SpeedChange, scID});
+		}
+		for (auto tsID : selectedTimeSkips)
+		{
+			const auto it = score.timeSkips.find(tsID);
+			if (it != score.timeSkips.end() && it->second.sublayer_id == 0)
+				sortedSelection.push_back({Type::TimeSkip, tsID});
 		}
 
 		if (sortedSelection.size() < 2)
@@ -1133,9 +1317,11 @@ namespace MikuMikuWorld
 			auto [bType, bId] = b;
 
 			const int n1 = aType == Type::Note ? score.notes.at(aId).tick
-				: score.speedChanges.at(aId).tick;
+				: aType == Type::SpeedChange ? score.speedChanges.at(aId).tick
+				: score.timeSkips.at(aId).tick;
 			const int n2 = bType == Type::Note ? score.notes.at(bId).tick
-				: score.speedChanges.at(bId).tick;
+				: bType == Type::SpeedChange ? score.speedChanges.at(bId).tick
+				: score.timeSkips.at(bId).tick;
 			return n1 < n2;
 		});
 
@@ -1150,7 +1336,8 @@ namespace MikuMikuWorld
 		const auto first = *sortedSelection.begin();
 
 		const auto firstTick = first.first == Type::Note ? score.notes.at(first.second).tick
-			: score.speedChanges.at(first.second).tick;
+			: first.first == Type::SpeedChange ? score.speedChanges.at(first.second).tick
+			: score.timeSkips.at(first.second).tick;
 		for (int i = 0; i < sortedSelection.size(); ++i)
 		{
 
@@ -1159,10 +1346,15 @@ namespace MikuMikuWorld
 				Note &note = score.notes.at(sortedSelection[i].second);
 				note.tick = firstTick + (i * factor);
 			}
-			else
+			else if (sortedSelection[i].first == Type::SpeedChange)
 			{
 				SpeedChange &sc = score.speedChanges.at(sortedSelection[i].second);
 				sc.tick = firstTick + (i * factor);
+			}
+			else
+			{
+				TimeSkip &ts = score.timeSkips.at(sortedSelection[i].second);
+				ts.tick = firstTick + (i * factor);
 			}
 		}
 
@@ -1616,62 +1808,7 @@ namespace MikuMikuWorld
 			laterNote.isHoldStart(score.holdNotes);
 	}
 
-	bool ScoreContext::selectionCanAlign() const
-	{
-		struct TargetEntity
-		{
-			enum class Type { Note, SpeedChange } type;
-			int id;
-			int tick;
-			float lane;
-		};
 
-		std::vector<TargetEntity> targets;
-		for (int id : selectedNotes)
-		{
-			const auto &n = score.notes.at(id);
-			if (n.sublayer_id != 0) continue;
-			targets.push_back({ TargetEntity::Type::Note, id, n.tick, n.lane });
-		}
-		for (int id : selectedSpeedChanges)
-		{
-			const auto &sc = score.speedChanges.at(id);
-			if (sc.sublayer_id != 0) continue;
-			targets.push_back({ TargetEntity::Type::SpeedChange, id, sc.tick, sc.lane });
-		}
-
-		if (targets.size() < 3)
-		{
-			return false;
-		}
-
-		const auto [minIt, maxIt] = std::minmax_element(targets.begin(), targets.end(), [](const auto &a, const auto &b) {
-			return a.tick < b.tick;
-		});
-
-		int lowestTick = minIt->tick;
-		int highestTick = maxIt->tick;
-
-		if (lowestTick == highestTick)
-		{
-			return false;
-		}
-
-		int countLowest = 0;
-		int countHighest = 0;
-		for (const auto &t : targets)
-		{
-			if (t.tick == lowestTick) countLowest++;
-			if (t.tick == highestTick) countHighest++;
-		}
-
-		if (countLowest > 1 || countHighest > 1)
-		{
-			return false;
-		}
-
-		return true;
-	}
 
 	bool ScoreContext::selectionCanGroup() const
 	{
@@ -1680,7 +1817,12 @@ namespace MikuMikuWorld
 			return false;
 		}
 
-		if (selectedNotes.size() + selectedSpeedChanges.size() < 2)
+		if (selectedNotes.empty())
+		{
+			return false;
+		}
+
+		if (selectedNotes.size() + selectedSpeedChanges.size() + selectedTimeSkips.size() < 2)
 		{
 			return false;
 		}
@@ -1688,7 +1830,9 @@ namespace MikuMikuWorld
 		int firstLayer = -1;
 		for (const auto id : selectedNotes)
 		{
-			const auto& note = score.notes.at(id);
+			const auto it = score.notes.find(id);
+			if (it == score.notes.end()) return false;
+			const auto& note = it->second;
 			if (note.sublayer_id != 0) return false;
 			if (firstLayer == -1) firstLayer = note.layer_id;
 			else if (firstLayer != note.layer_id) return false;
@@ -1696,10 +1840,22 @@ namespace MikuMikuWorld
 
 		for (const auto id : selectedSpeedChanges)
 		{
-			const auto& sc = score.speedChanges.at(id);
+			const auto it = score.speedChanges.find(id);
+			if (it == score.speedChanges.end()) return false;
+			const auto& sc = it->second;
 			if (sc.sublayer_id != 0) return false;
 			if (firstLayer == -1) firstLayer = sc.layer_id;
 			else if (firstLayer != sc.layer_id) return false;
+		}
+
+		for (const auto id : selectedTimeSkips)
+		{
+			const auto it = score.timeSkips.find(id);
+			if (it == score.timeSkips.end()) return false;
+			const auto& ts = it->second;
+			if (ts.sublayer_id != 0) return false;
+			if (firstLayer == -1) firstLayer = ts.layer_id;
+			else if (firstLayer != ts.layer_id) return false;
 		}
 
 		return true;
@@ -1720,6 +1876,16 @@ namespace MikuMikuWorld
 			return speed_change.sublayer_id;
 		},
 								speedChangeIDToSpeedChangeProjection)
+			||
+			std::ranges::any_of(selectedTimeSkips,
+								[](const auto &time_skip)
+		{
+			return time_skip.sublayer_id;
+		},
+								[this](const int id) {
+									const auto it = score.timeSkips.find(id);
+									return it != score.timeSkips.end() ? it->second : TimeSkip{};
+								})
 			;
 	}
 

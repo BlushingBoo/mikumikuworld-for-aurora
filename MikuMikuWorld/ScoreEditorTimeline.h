@@ -261,7 +261,7 @@ namespace MikuMikuWorld
 						 const ImGuiMouseCursor cursor);
 
 		/// @brief The event editor popup
-		void eventEditor();
+		void eventEditor(EditArgs& edit);
 
 		/// @brief This function draws the graphical element associated with an event and the horizontal line that connects it to the timeline.
 		/// @brief The graphical element is currently a button.

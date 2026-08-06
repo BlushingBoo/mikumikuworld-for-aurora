@@ -127,7 +127,7 @@ namespace MikuMikuWorld
 			}
 			if (ImGui::IsAnyPressed(config.input.deleteSelection))
 			{
-				context.deleteSelection(context.selectedNotes, context.selectedSpeedChanges);
+				context.deleteSelection(context.selectedNotes, context.selectedSpeedChanges, context.selectedTimeSkips);
 			}
 			if (ImGui::IsAnyPressed(config.input.cutSelection))
 			{
@@ -656,7 +656,7 @@ namespace MikuMikuWorld
 			ImGui::Separator();
 			if (ImGui::MenuItem(getString("delete"), ToShortcutString(config.input.deleteSelection),
 								false, context.hasSelection()))
-				context.deleteSelection(context.selectedNotes, context.selectedSpeedChanges);
+				context.deleteSelection(context.selectedNotes, context.selectedSpeedChanges, context.selectedTimeSkips);
 
 			if (ImGui::MenuItem(getString("cut"), ToShortcutString(config.input.cutSelection),
 								false, context.hasSelection()))
@@ -844,10 +844,10 @@ namespace MikuMikuWorld
 			TimelineMode::InsertTap,
 			TimelineMode::InsertHoldStart,
 			TimelineMode::InsertHoldMid,
-			TimelineMode::InsertBPM,
+			TimelineMode::InsertSpeedChange,
 			TimelineMode::InsertTimeSkip,
-			TimelineMode::InsertTimeSign,
-			TimelineMode::InsertSpeedChange
+			TimelineMode::InsertBPM,
+			TimelineMode::InsertTimeSign
 		};
 
 		for (int idx = 0; idx < arrayLength(visibleToolbarModes); ++idx)

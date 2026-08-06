@@ -724,14 +724,14 @@ namespace MikuMikuWorld
 					edited = true;
 				}
 
-				auto displayLane = (speedChange.lane - NUM_LANES / 2) / 2.f;
+				auto displayLane = std::clamp((speedChange.lane - NUM_LANES / 2) / 2.f, -5.f, 5.f);
 				if (UI::addFloatProperty(getString("lane"), displayLane, "%.2f", -5.f, 5.f, .5f, 1.f))
 				{
 					for (const auto id : context.selectedSpeedChanges)
 					{
 						const auto it = context.score.speedChanges.find(id);
 						if (it != context.score.speedChanges.end())
-							it->second.lane = 2 * displayLane + NUM_LANES / 2;
+							it->second.lane = std::clamp(2 * displayLane + NUM_LANES / 2, -4.f, 16.f - it->second.width + 1.f);
 					}
 					edited = true;
 				}
@@ -743,17 +743,6 @@ namespace MikuMikuWorld
 						const auto it = context.score.speedChanges.find(id);
 						if (it != context.score.speedChanges.end())
 							it->second.interpolation = speedChange.interpolation;
-					}
-					edited = true;
-				}
-
-				if (UI::addCheckboxProperty(getString("speed_product"), speedChange.speedProduct))
-				{
-					for (auto id : context.selectedSpeedChanges)
-					{
-						const auto it = context.score.speedChanges.find(id);
-						if (it != context.score.speedChanges.end())
-							it->second.speedProduct = speedChange.speedProduct;
 					}
 					edited = true;
 				}
@@ -828,25 +817,30 @@ namespace MikuMikuWorld
 					edited = true;
 				}
 
-				auto displayLane = (timeSkip.lane - NUM_LANES / 2) / 2.f;
+				UI::endPropertyColumns();
+				UI::beginPropertyColumns("note_properties_time_skip_speed_product");
+
+				if (UI::addCheckboxProperty(getString("speed_product"), timeSkip.speedProduct))
+				{
+					for (auto id : context.selectedTimeSkips)
+					{
+						const auto it = context.score.timeSkips.find(id);
+						if (it != context.score.timeSkips.end())
+							it->second.speedProduct = timeSkip.speedProduct;
+					}
+					edited = true;
+				}
+
+				UI::endPropertyColumns();
+				UI::beginPropertyColumns("note_properties_time_skip2");
+				auto displayLane = std::clamp((timeSkip.lane - NUM_LANES / 2) / 2.f, -5.f, 5.f);
 				if (UI::addFloatProperty(getString("lane"), displayLane, "%.2f", -5.f, 5.f, .5f, 1.f))
 				{
 					for (const auto id : context.selectedTimeSkips)
 					{
 						const auto it = context.score.timeSkips.find(id);
 						if (it != context.score.timeSkips.end())
-							it->second.lane = 2 * displayLane + NUM_LANES / 2;
-					}
-					edited = true;
-				}
-
-				if (UI::addFloatProperty(getString("width"), timeSkip.width, "%.2f", 0.5f, 12.f, 0.5f, 1.f))
-				{
-					for (const auto id : context.selectedTimeSkips)
-					{
-						const auto it = context.score.timeSkips.find(id);
-						if (it != context.score.timeSkips.end())
-							it->second.width = timeSkip.width;
+							it->second.lane = std::clamp(2 * displayLane + NUM_LANES / 2, -4.f, 16.f - it->second.width + 1.f);
 					}
 					edited = true;
 				}
