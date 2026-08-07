@@ -1178,6 +1178,8 @@ namespace MikuMikuWorld
 
 		ImVec2 currentMousePos = ImGui::GetIO().MousePos - position;
 		mouseInTimeline = mouseInTimeline &&
+		                  currentMousePos.x >= 0 &&
+		                  currentMousePos.x <= size.x &&
 		                  currentMousePos.y >= 0 &&
 		                  currentMousePos.y <= size.y;
 
@@ -3215,6 +3217,9 @@ namespace MikuMikuWorld
 
 				float minLaneOffset = -9999.0f;
 				float maxLaneOffset = 9999.0f;
+				const float minModifierLane = MIN_LANE - 2 - scoreContext.score.metadata.laneExtension;
+				const float maxModifierLane = MAX_LANE + 2 + scoreContext.score.metadata.laneExtension;
+
 				for (const auto id : scoreContext.selectedNotes)
 				{
 					const auto it = prevUpdateScore.notes.find(id);
@@ -3232,8 +3237,8 @@ namespace MikuMikuWorld
 					if (it == prevUpdateScore.speedChanges.end())
 						continue;
 					const auto& sc = it->second;
-					float minL = minLane - sc.lane;
-					float maxL = (maxLane - sc.width + 1) - sc.lane;
+					float minL = minModifierLane - sc.lane;
+					float maxL = (maxModifierLane - sc.width + 1) - sc.lane;
 					minLaneOffset = std::max(minLaneOffset, minL);
 					maxLaneOffset = std::min(maxLaneOffset, maxL);
 				}
@@ -3243,8 +3248,8 @@ namespace MikuMikuWorld
 					if (it == prevUpdateScore.timeSkips.end())
 						continue;
 					const auto& ts = it->second;
-					float minL = minLane - ts.lane;
-					float maxL = (maxLane - ts.width + 1) - ts.lane;
+					float minL = minModifierLane - ts.lane;
+					float maxL = (maxModifierLane - ts.width + 1) - ts.lane;
 					minLaneOffset = std::max(minLaneOffset, minL);
 					maxLaneOffset = std::min(maxLaneOffset, maxL);
 				}
@@ -3309,8 +3314,8 @@ namespace MikuMikuWorld
 							const SpeedChange& prevSC = prevIt->second;
 							if (sc.isLayerStart)
 								continue;
-							sc.lane = std::clamp(prevSC.lane + effectiveLaneOffset, minLane,
-							                     maxLane - sc.width + 1);
+							sc.lane = std::clamp(prevSC.lane + effectiveLaneOffset, minModifierLane,
+							                     maxModifierLane - sc.width + 1);
 							sc.tick = std::max(prevSC.tick + effectiveTickDiff, 0);
 						}
 						for (const auto id : scoreContext.selectedTimeSkips)
@@ -3321,8 +3326,8 @@ namespace MikuMikuWorld
 								continue;
 							TimeSkip& ts = curIt->second;
 							const TimeSkip& prevTS = prevIt->second;
-							ts.lane = std::clamp(prevTS.lane + effectiveLaneOffset, minLane,
-							                     maxLane - ts.width + 1);
+							ts.lane = std::clamp(prevTS.lane + effectiveLaneOffset, minModifierLane,
+							                     maxModifierLane - ts.width + 1);
 							ts.tick = std::max(prevTS.tick + effectiveTickDiff, 0);
 						}
 						break;
@@ -4607,6 +4612,10 @@ namespace MikuMikuWorld
 	void ScoreEditorTimeline::drawSpeedChangeText(const SpeedChange& speedChange,
 	                                              const int offsetTick, const int offsetLane) const
 	{
+		float yPos = getNoteYPosFromTick(speedChange.tick + offsetTick);
+		if (yPos < position.y || yPos > position.y + size.y)
+			return;
+
 		float actualWidth = laneToPosition(speedChange.lane + speedChange.width) - laneToPosition(speedChange.lane);
 		float drawX = laneToPosition(speedChange.lane + offsetLane);
 
@@ -4690,10 +4699,12 @@ namespace MikuMikuWorld
 	                                           const int offsetTick, const int offsetLane,
 	                                           const bool isOnSelectedLayer, bool isPreview) const
 	{
-		Vector2 notePosition{ laneToPosition(timeSkip.lane + offsetLane),
-			                  getNoteYPosFromTick(timeSkip.tick + offsetTick) };
-		if (notePosition.y < 0.f || notePosition.y > size.y + position.y + 100.f)
+		float yPos = getNoteYPosFromTick(timeSkip.tick + offsetTick);
+		if (yPos < position.y || yPos > position.y + size.y)
 			return;
+
+		Vector2 notePosition{ laneToPosition(timeSkip.lane + offsetLane),
+			                  yPos };
 
 		float actualWidth = laneToPosition(timeSkip.lane + timeSkip.width) - laneToPosition(timeSkip.lane);
 		float drawX = laneToPosition(timeSkip.lane + offsetLane);
@@ -4720,7 +4731,9 @@ namespace MikuMikuWorld
 		float intY = centerScreenY - intSize.y * 0.5f;
 		float fracY = centerScreenY - intSize.y * 0.45f;
 
-		ImU32 textColor = ImGui::ColorConvertFloat4ToU32(ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+		ImU32 textColor = (timeSkip.skip < 0)
+		    ? ImGui::ColorConvertFloat4ToU32(ImVec4(0.0f, 0.0f, 0.0f, 1.0f))
+		    : ImGui::ColorConvertFloat4ToU32(ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
 
 		ImGui::GetWindowDrawList()->AddText(font, largeSize, { startX, intY }, textColor, intPart.c_str());
 		ImGui::GetWindowDrawList()->AddText(font, smallSize, { startX + intSize.x + spacing, fracY }, textColor, fracPart.c_str());

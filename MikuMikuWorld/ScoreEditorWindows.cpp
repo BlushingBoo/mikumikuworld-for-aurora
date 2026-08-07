@@ -2454,50 +2454,100 @@ namespace MikuMikuWorld
 				context.pushHistory("Change Layer Order", prev, context.score);
 			}
 
-			if (mergedLayerIndex != -1)
+			if (mergedLayerIndex != -1 && mergedLayerIndex > 0)
 			{
 				Score prev = context.score;
-				context.score.layers.erase(context.score.layers.begin() + mergedLayerIndex);
+				const int targetLayerIndex = mergedLayerIndex - 1;
+
 				for (auto &[_, note] : context.score.notes)
 				{
-					if (note.layer_id > mergedLayerIndex)
+					if (note.layer_id == mergedLayerIndex)
+					{
+						note.layer_id = targetLayerIndex;
+					}
+					else if (note.layer_id > mergedLayerIndex)
 					{
 						note.layer_id -= 1;
 					}
 				}
+
 				for (auto sc_it = context.score.speedChanges.begin(); sc_it != context.score.speedChanges.end();)
 				{
-					if (sc_it->second.layer_id <= mergedLayerIndex)
+					if (sc_it->second.layer_id == mergedLayerIndex)
 					{
-						// No updates to speed changes in layers above
-						++sc_it;
-						continue;
+						if (sc_it->second.isLayerStart)
+						{
+							sc_it = context.score.speedChanges.erase(sc_it);
+						}
+						else
+						{
+							bool duplicate = false;
+							for (const auto &[id, existingSc] : context.score.speedChanges)
+							{
+								if (existingSc.layer_id == targetLayerIndex && existingSc.tick == sc_it->second.tick && existingSc.ID != sc_it->second.ID)
+								{
+									duplicate = true;
+									break;
+								}
+							}
+							if (duplicate)
+							{
+								sc_it = context.score.speedChanges.erase(sc_it);
+							}
+							else
+							{
+								sc_it->second.layer_id = targetLayerIndex;
+								++sc_it;
+							}
+						}
 					}
-
-					// Speed changes in layers below are moved one up or removed
-					if (sc_it->second.layer_id > mergedLayerIndex + 1)
+					else if (sc_it->second.layer_id > mergedLayerIndex)
 					{
-						// A speed change uninvolved in the merge is moved one up
 						sc_it->second.layer_id -= 1;
 						++sc_it;
 					}
 					else
 					{
-						// A speed change to merge
-						if (findHighSpeedChange(sc_it->second.tick, context.score.speedChanges, mergedLayerIndex) != -1)
+						++sc_it;
+					}
+				}
+
+				for (auto ts_it = context.score.timeSkips.begin(); ts_it != context.score.timeSkips.end();)
+				{
+					if (ts_it->second.layer_id == mergedLayerIndex)
+					{
+						bool duplicate = false;
+						for (const auto &[id, existingTs] : context.score.timeSkips)
 						{
-							// A speed change to merge is removed if there already was a speed change on the same tick in the target layer
-							sc_it = context.score.speedChanges.erase(sc_it);
+							if (existingTs.layer_id == targetLayerIndex && existingTs.tick == ts_it->second.tick && existingTs.ID != ts_it->second.ID)
+							{
+								duplicate = true;
+								break;
+							}
+						}
+						if (duplicate)
+						{
+							ts_it = context.score.timeSkips.erase(ts_it);
 						}
 						else
 						{
-							// Otherwise move it one up
-							sc_it->second.layer_id -= 1;
-							++sc_it;
+							ts_it->second.layer_id = targetLayerIndex;
+							++ts_it;
 						}
 					}
+					else if (ts_it->second.layer_id > mergedLayerIndex)
+					{
+						ts_it->second.layer_id -= 1;
+						++ts_it;
+					}
+					else
+					{
+						++ts_it;
+					}
 				}
-				if (context.selectedLayer > mergedLayerIndex)
+
+				context.score.layers.erase(context.score.layers.begin() + mergedLayerIndex);
+				if (context.selectedLayer >= mergedLayerIndex && context.selectedLayer > 0)
 				{
 					context.selectedLayer -= 1;
 				}
