@@ -2118,7 +2118,7 @@ namespace MikuMikuWorld
 			if (yPos < 0.f || yPos > size.y + position.y + 100.f)
 				continue;
 
-			if (sc.lane < -4.0f || sc.lane > 18.0f)
+			if (sc.lane < minLane || sc.lane > maxLane)
 				continue;
 
 			drawSpeedChangeNote(
@@ -2142,7 +2142,7 @@ namespace MikuMikuWorld
 			if (yPos < 0.f || yPos > size.y + position.y + 100.f)
 				continue;
 
-			if (ts.lane < -4.0f || ts.lane > 18.0f)
+			if (ts.lane < minLane || ts.lane > maxLane)
 				continue;
 
 			drawTimeSkipNote(
@@ -3828,8 +3828,8 @@ namespace MikuMikuWorld
 							const SpeedChange& prevSC = prevIt->second;
 							if (sc.isLayerStart)
 								continue;
-							sc.lane = std::clamp(prevSC.lane + effectiveLaneOffset, -4.0f,
-							                     16.0f);
+							sc.lane = std::clamp(prevSC.lane + effectiveLaneOffset, minLane,
+							                     maxLane - sc.width + 1);
 							sc.tick = std::max(prevSC.tick + effectiveTickDiff, 0);
 						}
 						for (const auto id : scoreContext.selectedNotes)
@@ -3878,8 +3878,8 @@ namespace MikuMikuWorld
 								const SpeedChange& prevSC = prevIt->second;
 								if (sc.isLayerStart)
 									continue;
-								sc.lane = std::clamp(prevSC.lane + effectiveLaneOffset, -4.0f,
-								                     16.0f);
+								sc.lane = std::clamp(prevSC.lane + effectiveLaneOffset, minLane,
+								                     maxLane - sc.width + 1);
 								sc.tick = std::max(prevSC.tick + actualDiff, 0);
 							}
 							for (const auto id : scoreContext.selectedNotes)
@@ -3902,8 +3902,8 @@ namespace MikuMikuWorld
 									continue;
 								TimeSkip& ts = curIt->second;
 								const TimeSkip& prevTS = prevIt->second;
-								ts.lane = std::clamp(prevTS.lane + effectiveLaneOffset, -4.0f,
-								                     16.0f);
+								ts.lane = std::clamp(prevTS.lane + effectiveLaneOffset, minLane,
+								                     maxLane - ts.width + 1);
 								ts.tick = std::max(prevTS.tick + actualDiff, 0);
 							}
 						}
