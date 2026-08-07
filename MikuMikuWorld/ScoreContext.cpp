@@ -1114,21 +1114,23 @@ namespace MikuMikuWorld
 			float minOffset = -1e9f;
 			const float minL = MIN_LANE - score.metadata.laneExtension;
 			const float maxL = MAX_LANE + score.metadata.laneExtension;
+			const float minModifierL = MIN_LANE - 2 - score.metadata.laneExtension;
+			const float maxModifierL = MAX_LANE + 2 + score.metadata.laneExtension;
 
 			if (hasNotes)
 				minOffset = std::max(minOffset, minL - leftmostNoteLane);
 			if (hasSc)
-				minOffset = std::max(minOffset, minL - leftmostScLane);
+				minOffset = std::max(minOffset, minModifierL - leftmostScLane);
 			if (hasTs)
-				minOffset = std::max(minOffset, minL - leftmostTsLane);
+				minOffset = std::max(minOffset, minModifierL - leftmostTsLane);
 
 			float maxOffset = 1e9f;
 			if (hasNotes)
 				maxOffset = std::min(maxOffset, maxL - rightmostNoteLane);
 			if (hasSc)
-				maxOffset = std::min(maxOffset, maxL - rightmostScLane);
+				maxOffset = std::min(maxOffset, maxModifierL - rightmostScLane);
 			if (hasTs)
-				maxOffset = std::min(maxOffset, maxL - rightmostTsLane);
+				maxOffset = std::min(maxOffset, maxModifierL - rightmostTsLane);
 
 			pasteData.minLaneOffset = (minOffset == -1e9f) ? 0 : (int)std::round(minOffset);
 			pasteData.maxLaneOffset = (maxOffset == 1e9f) ? 0 : (int)std::round(maxOffset);

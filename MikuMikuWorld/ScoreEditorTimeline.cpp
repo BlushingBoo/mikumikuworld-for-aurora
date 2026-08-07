@@ -139,8 +139,8 @@ namespace MikuMikuWorld
 	int ScoreEditorTimeline::speedChangeLaneFromCenterPosition(const Score& score, const int lane,
 	                                                          const int width)
 	{
-		return std::clamp(lane - (width / 2), MIN_LANE - score.metadata.laneExtension,
-		                  MAX_LANE - width + 1 + score.metadata.laneExtension);
+		return std::clamp(lane - (width / 2), MIN_LANE - 2 - score.metadata.laneExtension,
+		                  MAX_LANE + 2 - width + 1 + score.metadata.laneExtension);
 	}
 
 	void ScoreEditorTimeline::focusCursor(const ScoreContext& context, const Direction direction)
@@ -1956,8 +1956,8 @@ namespace MikuMikuWorld
 			}
 		}
 
-		const float minLane = MIN_LANE - scoreContext.score.metadata.laneExtension;
-		const float maxLane = MAX_LANE + scoreContext.score.metadata.laneExtension;
+		const float minModifierLane = MIN_LANE - 2 - scoreContext.score.metadata.laneExtension;
+		const float maxModifierLane = MAX_LANE + 2 + scoreContext.score.metadata.laneExtension;
 
 		for (auto& [id, sc] : scoreContext.score.speedChanges)
 		{
@@ -1975,7 +1975,7 @@ namespace MikuMikuWorld
 			if (yPos < 0.f || yPos > size.y + position.y + 100.f)
 				continue;
 
-			if (sc.lane < minLane || sc.lane > maxLane)
+			if (sc.lane < minModifierLane || sc.lane > maxModifierLane)
 				continue;
 
 			updateSpeedChange(sc, edit);
@@ -1993,7 +1993,7 @@ namespace MikuMikuWorld
 			if (yPos < 0.f || yPos > size.y + position.y + 100.f)
 				continue;
 
-			if (ts.lane < minLane || ts.lane > maxLane)
+			if (ts.lane < minModifierLane || ts.lane > maxModifierLane)
 				continue;
 
 			updateTimeSkip(ts, edit);
@@ -2118,7 +2118,10 @@ namespace MikuMikuWorld
 			if (yPos < 0.f || yPos > size.y + position.y + 100.f)
 				continue;
 
-			if (sc.lane < minLane || sc.lane > maxLane)
+			const float minModifierLane = MIN_LANE - 2 - scoreContext.score.metadata.laneExtension;
+			const float maxModifierLane = MAX_LANE + 2 + scoreContext.score.metadata.laneExtension;
+
+			if (sc.lane < minModifierLane || sc.lane > maxModifierLane)
 				continue;
 
 			drawSpeedChangeNote(
@@ -2142,7 +2145,7 @@ namespace MikuMikuWorld
 			if (yPos < 0.f || yPos > size.y + position.y + 100.f)
 				continue;
 
-			if (ts.lane < minLane || ts.lane > maxLane)
+			if (ts.lane < minModifierLane || ts.lane > maxModifierLane)
 				continue;
 
 			drawTimeSkipNote(
@@ -3629,8 +3632,8 @@ namespace MikuMikuWorld
 		if (!(scoreContext.showAllLayers || scoreContext.selectedLayer == speedChange.layer_id))
 			return;
 
-		const float minLane = MIN_LANE - scoreContext.score.metadata.laneExtension;
-		const float maxLane = MAX_LANE + scoreContext.score.metadata.laneExtension;
+		const float minLane = MIN_LANE - 2 - scoreContext.score.metadata.laneExtension;
+		const float maxLane = MAX_LANE + 2 + scoreContext.score.metadata.laneExtension;
 
 		const float spriteSize = laneWidth * 1.75f;
 		const float hitboxHeight = notesHeight;
@@ -4887,8 +4890,8 @@ namespace MikuMikuWorld
 		if (!(scoreContext.showAllLayers || scoreContext.selectedLayer == timeSkip.layer_id))
 			return;
 
-		const float minLane = MIN_LANE - scoreContext.score.metadata.laneExtension;
-		const float maxLane = MAX_LANE + scoreContext.score.metadata.laneExtension;
+		const float minLane = MIN_LANE - 2 - scoreContext.score.metadata.laneExtension;
+		const float maxLane = MAX_LANE + 2 + scoreContext.score.metadata.laneExtension;
 
 		const float spriteSize = laneWidth * 1.75f;
 		const float hitboxHeight = notesHeight;
