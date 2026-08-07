@@ -5467,18 +5467,16 @@ namespace MikuMikuWorld
 					speedChange.speed = eventEdit.editSpeedChange;
 					scoreContext.pushHistory("Change speed", prev, scoreContext.score);
 				}
-				UI::endPropertyColumns();
-
 				if (!speedChange.isLayerStart)
 				{
-					if (ImGui::Checkbox(getString("interpolation"), &eventEdit.editInterpolation))
+					if (UI::addCheckboxProperty(getString("interpolation"), eventEdit.editInterpolation))
 					{
 						Score prev = scoreContext.score;
 						speedChange.interpolation = eventEdit.editInterpolation;
 						scoreContext.pushHistory("Change speed change interpolation", prev, scoreContext.score);
 					}
 				}
-
+				UI::endPropertyColumns();
 				// Cannot remove the fixed layer-start speed change
 				if (!speedChange.isLayerStart)
 				{
