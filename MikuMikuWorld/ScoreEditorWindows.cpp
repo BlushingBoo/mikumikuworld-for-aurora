@@ -388,6 +388,7 @@ namespace MikuMikuWorld
 				}
 				ImGui::EndCombo();
 			}
+			ImGui::NextColumn();
 
 			const float minL = MIN_LANE - context.score.metadata.laneExtension;
 			const float maxL = MAX_LANE + context.score.metadata.laneExtension;

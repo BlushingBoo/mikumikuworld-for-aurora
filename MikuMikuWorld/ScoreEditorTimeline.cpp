@@ -5471,7 +5471,7 @@ namespace MikuMikuWorld
 
 				if (!speedChange.isLayerStart)
 				{
-					if (UI::addCheckboxProperty(getString("interpolation"), eventEdit.editInterpolation))
+					if (ImGui::Checkbox(getString("interpolation"), &eventEdit.editInterpolation))
 					{
 						Score prev = scoreContext.score;
 						speedChange.interpolation = eventEdit.editInterpolation;
