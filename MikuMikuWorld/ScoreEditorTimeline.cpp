@@ -139,7 +139,8 @@ namespace MikuMikuWorld
 	int ScoreEditorTimeline::speedChangeLaneFromCenterPosition(const Score& score, const int lane,
 	                                                          const int width)
 	{
-		return std::clamp(lane - (width / 2), -2, 18 - width + 1);
+		return std::clamp(lane - (width / 2), MIN_LANE - score.metadata.laneExtension,
+		                  MAX_LANE - width + 1 + score.metadata.laneExtension);
 	}
 
 	void ScoreEditorTimeline::focusCursor(const ScoreContext& context, const Direction direction)
