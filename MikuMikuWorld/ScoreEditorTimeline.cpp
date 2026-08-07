@@ -94,8 +94,8 @@ namespace MikuMikuWorld
 		if (y < 0 || y > size.y + position.y + 100)
 			return false;
 
-		const float minLane = MIN_LANE - scoreContext.score.metadata.laneExtension;
-		const float maxLane = MAX_LANE + scoreContext.score.metadata.laneExtension;
+		const float minLane = MIN_LANE - 2 - scoreContext.score.metadata.laneExtension;
+		const float maxLane = MAX_LANE + 2 + scoreContext.score.metadata.laneExtension;
 		if (note.lane < minLane || note.lane > maxLane)
 			return false;
 
@@ -132,8 +132,8 @@ namespace MikuMikuWorld
 	int ScoreEditorTimeline::laneFromCenterPosition(const Score& score, const int lane,
 	                                                const int width)
 	{
-		return std::clamp(lane - (width / 2), MIN_LANE - score.metadata.laneExtension,
-		                  MAX_LANE - width + 1 + score.metadata.laneExtension);
+		return std::clamp(lane - (width / 2), MIN_LANE - 2 - score.metadata.laneExtension,
+		                  MAX_LANE + 2 - width + 1 + score.metadata.laneExtension);
 	}
 
 	int ScoreEditorTimeline::speedChangeLaneFromCenterPosition(const Score& score, const int lane,
@@ -493,8 +493,8 @@ namespace MikuMikuWorld
 	void ScoreEditorTimeline::updateHolds()
 	{
 		// This is where we extend a hold note if the user places a hold mid above a hold end
-		const float minLane = MIN_LANE - scoreContext.score.metadata.laneExtension;
-		const float maxLane = MAX_LANE + scoreContext.score.metadata.laneExtension;
+		const float minLane = MIN_LANE - 2 - scoreContext.score.metadata.laneExtension;
+		const float maxLane = MAX_LANE + 2 + scoreContext.score.metadata.laneExtension;
 
 		const auto holds = scoreContext.getHoldsFromSelection();
 		for (const auto id : holds)
@@ -2966,8 +2966,8 @@ namespace MikuMikuWorld
 			return false;
 		}
 
-		const float minLane = MIN_LANE - scoreContext.score.metadata.laneExtension;
-		const float maxLane = MAX_LANE + scoreContext.score.metadata.laneExtension;
+		const float minLane = MIN_LANE - 2 - scoreContext.score.metadata.laneExtension;
+		const float maxLane = MAX_LANE + 2 + scoreContext.score.metadata.laneExtension;
 
 		ImGui::SetCursorScreenPos(pos);
 
@@ -3113,8 +3113,8 @@ namespace MikuMikuWorld
 			return;
 		}
 
-		const float minLane = MIN_LANE - scoreContext.score.metadata.laneExtension;
-		const float maxLane = MAX_LANE + scoreContext.score.metadata.laneExtension;
+		const float minLane = MIN_LANE - 2 - scoreContext.score.metadata.laneExtension;
+		const float maxLane = MAX_LANE + 2 + scoreContext.score.metadata.laneExtension;
 
 		const auto btnPosY =
 		    position.y - tickToPosition(note.tick) + visualOffset - (notesHeight * 0.5f);

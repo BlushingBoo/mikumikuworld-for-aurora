@@ -390,17 +390,11 @@ namespace MikuMikuWorld
 			}
 			ImGui::NextColumn();
 
-			const bool hasOnlyModifiers = context.selectedNotes.empty() && (!context.selectedSpeedChanges.empty() || !context.selectedTimeSkips.empty());
-			const float minL = MIN_LANE - context.score.metadata.laneExtension;
-			const float maxL = MAX_LANE + context.score.metadata.laneExtension;
-			const float minLModifier = MIN_LANE - 2 - context.score.metadata.laneExtension;
-			const float maxLModifier = MAX_LANE + 2 + context.score.metadata.laneExtension;
+			const float minL = MIN_LANE - 2 - context.score.metadata.laneExtension;
+			const float maxL = MAX_LANE + 2 + context.score.metadata.laneExtension;
 
-			const float effectiveMinL = hasOnlyModifiers ? minLModifier : minL;
-			const float effectiveMaxL = hasOnlyModifiers ? maxLModifier : maxL;
-
-			auto displayLaneMin = (effectiveMinL - NUM_LANES / 2) / 2.f;
-			auto displayLaneMax = (effectiveMaxL - NUM_LANES / 2) / 2.f;
+			auto displayLaneMin = (minL - NUM_LANES / 2) / 2.f;
+			auto displayLaneMax = (maxL - NUM_LANES / 2) / 2.f;
 			auto displayLane = std::clamp((selectedLane - NUM_LANES / 2) / 2.f, displayLaneMin, displayLaneMax);
 			if (UI::addFloatProperty(getString("lane"), displayLane, "%.2f", displayLaneMin, displayLaneMax, .5f, 1.f))
 			{
@@ -415,13 +409,13 @@ namespace MikuMikuWorld
 				{
 					const auto it = context.score.speedChanges.find(id);
 					if (it != context.score.speedChanges.end())
-						it->second.lane = std::clamp(newLane, minLModifier, maxLModifier - it->second.width + 1.f);
+						it->second.lane = std::clamp(newLane, minL, maxL - it->second.width + 1.f);
 				}
 				for (const auto &id : context.selectedTimeSkips)
 				{
 					const auto it = context.score.timeSkips.find(id);
 					if (it != context.score.timeSkips.end())
-						it->second.lane = std::clamp(newLane, minLModifier, maxLModifier - it->second.width + 1.f);
+						it->second.lane = std::clamp(newLane, minL, maxL - it->second.width + 1.f);
 				}
 				edited = true;
 			}

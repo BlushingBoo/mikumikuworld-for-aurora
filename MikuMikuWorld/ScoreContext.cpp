@@ -363,8 +363,8 @@ namespace MikuMikuWorld
 		const auto middleLane = (minLane + maxLane) / 2.0f;
 
 		Score prev = score;
-		const float noteMinL = (float)(MIN_LANE - score.metadata.laneExtension);
-		const float noteMaxL = (float)(MAX_LANE + score.metadata.laneExtension);
+		const float noteMinL = (float)(MIN_LANE - 2 - score.metadata.laneExtension);
+		const float noteMaxL = (float)(MAX_LANE + 2 + score.metadata.laneExtension);
 
 		for (const auto id : selectedNotes)
 		{
@@ -456,8 +456,8 @@ namespace MikuMikuWorld
 		const auto middleLane = (minLane + maxLane) / 2.0f;
 
 		Score prev = score;
-		const float noteMinL = (float)(MIN_LANE - score.metadata.laneExtension);
-		const float noteMaxL = (float)(MAX_LANE + score.metadata.laneExtension);
+		const float noteMinL = (float)(MIN_LANE - 2 - score.metadata.laneExtension);
+		const float noteMaxL = (float)(MAX_LANE + 2 + score.metadata.laneExtension);
 
 		for (const auto id : selectedNotes)
 		{
@@ -1112,8 +1112,8 @@ namespace MikuMikuWorld
 			}
 
 			float minOffset = -1e9f;
-			const float minL = MIN_LANE - score.metadata.laneExtension;
-			const float maxL = MAX_LANE + score.metadata.laneExtension;
+			const float minL = MIN_LANE - 2 - score.metadata.laneExtension;
+			const float maxL = MAX_LANE + 2 + score.metadata.laneExtension;
 			const float minModifierL = MIN_LANE - 2 - score.metadata.laneExtension;
 			const float maxModifierL = MAX_LANE + 2 + score.metadata.laneExtension;
 
@@ -1580,8 +1580,8 @@ namespace MikuMikuWorld
 
 		const auto iterations = std::floor((holdEnd.tick - holdStart.tick) / patternHeight);
 
-		float minLane = MIN_LANE - context.score.metadata.laneExtension;
-		float maxLane = MAX_LANE + context.score.metadata.laneExtension + 1;
+		float minLane = MIN_LANE - 2 - context.score.metadata.laneExtension;
+		float maxLane = MAX_LANE + 2 + context.score.metadata.laneExtension + 1;
 
 		for (int j = 1; j < sortedSelection.size(); j++)
 		{
