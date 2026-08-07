@@ -1,0 +1,13 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="17.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <CustomBuild Include="D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\opus-subbuild\CMakeFiles\4186d22da470cd14d0044e956d6e5834\generate.stamp.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="CMake Rules">
+      <UniqueIdentifier>{4910AF06-566B-3158-B65C-A8AE6FABAD9D}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>

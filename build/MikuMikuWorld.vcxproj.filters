@@ -1,0 +1,162 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="17.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\Depends\glad\src\glad.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\Depends\ImGui\imgui.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\Depends\ImGui\imgui_demo.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\Depends\ImGui\imgui_draw.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\Depends\ImGui\imgui_impl_glfw.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\Depends\ImGui\imgui_impl_opengl3.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\Depends\ImGui\imgui_stdlib.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\Depends\ImGui\imgui_tables.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\Depends\ImGui\imgui_widgets.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\Depends\stb_vorbis\stb_vorbis.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\Application.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\ApplicationConfiguration.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\Audio\Sound.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\Audio\AudioManager.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\Audio\Waveform.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\Background.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\File.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\HistoryManager.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\ImGuiManager.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\InputBinding.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\IO.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\JsonIO.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\Language.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\Localization.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\main.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\Math.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\Note.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\OpenGlLoader.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\NotesPreset.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\Rendering\Camera.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\Rendering\Framebuffer.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\Rendering\Quad.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\Rendering\Renderer.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\Rendering\Shader.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\Rendering\Sprite.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\Rendering\Texture.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\Rendering\VertexBuffer.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\ResourceManager.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\Score.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\ScoreContext.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\ScoreEditorTimeline.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\ScoreEditorWindows.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\ScoreStats.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\Stopwatch.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\Tempo.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\ScoreEditor.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\UI.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\Utilities.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <CustomBuild Include="D:\Fiverr\MMW4A_v4.3.1_src\CMakeLists.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="D:\Fiverr\MMW4A_v4.3.1_src\MikuMikuWorld\MikuMikuWorld.rc">
+      <Filter>Source Files</Filter>
+    </ResourceCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{BF411C1D-F9D1-321E-9083-4D0B840499A2}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>

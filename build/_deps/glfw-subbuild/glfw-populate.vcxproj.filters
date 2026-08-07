@@ -1,0 +1,44 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="17.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <CustomBuild Include="D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\glfw-subbuild\CMakeFiles\b62314edb05fdba4590c4ca7998eeb14\glfw-populate-mkdir.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\glfw-subbuild\CMakeFiles\b62314edb05fdba4590c4ca7998eeb14\glfw-populate-download.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\glfw-subbuild\CMakeFiles\b62314edb05fdba4590c4ca7998eeb14\glfw-populate-update.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\glfw-subbuild\CMakeFiles\b62314edb05fdba4590c4ca7998eeb14\glfw-populate-patch.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\glfw-subbuild\CMakeFiles\b62314edb05fdba4590c4ca7998eeb14\glfw-populate-configure.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\glfw-subbuild\CMakeFiles\b62314edb05fdba4590c4ca7998eeb14\glfw-populate-build.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\glfw-subbuild\CMakeFiles\b62314edb05fdba4590c4ca7998eeb14\glfw-populate-install.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\glfw-subbuild\CMakeFiles\b62314edb05fdba4590c4ca7998eeb14\glfw-populate-test.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\glfw-subbuild\CMakeFiles\c44dc5a49d5bf4a838d71326808ad521\glfw-populate-complete.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\glfw-subbuild\CMakeFiles\7dbd2582d3caf17ad2d5d5a4d17da174\glfw-populate.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\glfw-subbuild\CMakeLists.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\glfw-subbuild\CMakeFiles\glfw-populate" />
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="CMake Rules">
+      <UniqueIdentifier>{775ABB7F-F530-3CD8-A008-C19C70B2F92B}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>

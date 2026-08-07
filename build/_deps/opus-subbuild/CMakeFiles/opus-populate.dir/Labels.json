@@ -1,0 +1,46 @@
+{
+	"sources" : 
+	[
+		{
+			"file" : "D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/opus-subbuild/CMakeFiles/opus-populate"
+		},
+		{
+			"file" : "D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/opus-subbuild/CMakeFiles/4186d22da470cd14d0044e956d6e5834/opus-populate.rule"
+		},
+		{
+			"file" : "D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/opus-subbuild/CMakeFiles/09ff071336f5e030927ed45042e60cb9/opus-populate-complete.rule"
+		},
+		{
+			"file" : "D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/opus-subbuild/CMakeFiles/054ab3a8f19529d4a20195c07e99855d/opus-populate-build.rule"
+		},
+		{
+			"file" : "D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/opus-subbuild/CMakeFiles/054ab3a8f19529d4a20195c07e99855d/opus-populate-configure.rule"
+		},
+		{
+			"file" : "D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/opus-subbuild/CMakeFiles/054ab3a8f19529d4a20195c07e99855d/opus-populate-download.rule"
+		},
+		{
+			"file" : "D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/opus-subbuild/CMakeFiles/054ab3a8f19529d4a20195c07e99855d/opus-populate-install.rule"
+		},
+		{
+			"file" : "D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/opus-subbuild/CMakeFiles/054ab3a8f19529d4a20195c07e99855d/opus-populate-mkdir.rule"
+		},
+		{
+			"file" : "D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/opus-subbuild/CMakeFiles/054ab3a8f19529d4a20195c07e99855d/opus-populate-patch.rule"
+		},
+		{
+			"file" : "D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/opus-subbuild/CMakeFiles/054ab3a8f19529d4a20195c07e99855d/opus-populate-test.rule"
+		},
+		{
+			"file" : "D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/opus-subbuild/CMakeFiles/054ab3a8f19529d4a20195c07e99855d/opus-populate-update.rule"
+		}
+	],
+	"target" : 
+	{
+		"labels" : 
+		[
+			"opus-populate"
+		],
+		"name" : "opus-populate"
+	}
+}

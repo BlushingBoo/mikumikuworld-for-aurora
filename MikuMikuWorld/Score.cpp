@@ -71,7 +71,7 @@ namespace MikuMikuWorld
 			// Set some defaults when creating a new score
 			tempoChanges.emplace_back(Tempo());
 			timeSignatures[0] = {0, 4, 4};
-			speedChanges[0] = SpeedChange{0, 0, 1.f, 0, 0, 0.0f, 1.0f, false, true};
+			speedChanges[0] = SpeedChange{0, 0, 1.f, 0, 0, 0.0f, 1.0f, false, false, true};
 			layers.emplace_back(Layer{"default"});
 			nextNoteID = 1;
 			nextSpeedChangeID = 1;

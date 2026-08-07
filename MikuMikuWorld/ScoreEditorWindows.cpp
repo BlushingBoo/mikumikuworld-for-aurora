@@ -251,6 +251,7 @@ namespace MikuMikuWorld
 
 		int selectedTick = 0;
 		int selectedLayer = 0;
+		float selectedLane = 0.f;
 		if (context.selectedNotes.size() >= 1)
 		{
 			const auto it = context.score.notes.find(*context.selectedNotes.begin());
@@ -261,6 +262,7 @@ namespace MikuMikuWorld
 			}
 			selectedTick = it->second.tick;
 			selectedLayer = it->second.layer_id;
+			selectedLane = it->second.lane;
 		}
 		else if (context.selectedSpeedChanges.size() >= 1)
 		{
@@ -272,6 +274,7 @@ namespace MikuMikuWorld
 			}
 			selectedTick = it->second.tick;
 			selectedLayer = it->second.layer_id;
+			selectedLane = it->second.lane;
 		}
 		else if (context.selectedTimeSkips.size() >= 1)
 		{
@@ -283,6 +286,7 @@ namespace MikuMikuWorld
 			}
 			selectedTick = it->second.tick;
 			selectedLayer = it->second.layer_id;
+			selectedLane = it->second.lane;
 		}
 		else
 		{
@@ -385,6 +389,35 @@ namespace MikuMikuWorld
 				ImGui::EndCombo();
 			}
 
+			const float minL = MIN_LANE - context.score.metadata.laneExtension;
+			const float maxL = MAX_LANE + context.score.metadata.laneExtension;
+			auto displayLaneMin = (minL - NUM_LANES / 2) / 2.f;
+			auto displayLaneMax = (maxL - NUM_LANES / 2) / 2.f;
+			auto displayLane = std::clamp((selectedLane - NUM_LANES / 2) / 2.f, displayLaneMin, displayLaneMax);
+			if (UI::addFloatProperty(getString("lane"), displayLane, "%.2f", displayLaneMin, displayLaneMax, .5f, 1.f))
+			{
+				float newLane = 2 * displayLane + NUM_LANES / 2;
+				for (const auto &id : context.selectedNotes)
+				{
+					const auto it = context.score.notes.find(id);
+					if (it != context.score.notes.end())
+						it->second.lane = std::clamp(newLane, minL, maxL - it->second.width + 1.f);
+				}
+				for (const auto &id : context.selectedSpeedChanges)
+				{
+					const auto it = context.score.speedChanges.find(id);
+					if (it != context.score.speedChanges.end())
+						it->second.lane = std::clamp(newLane, minL, maxL - it->second.width + 1.f);
+				}
+				for (const auto &id : context.selectedTimeSkips)
+				{
+					const auto it = context.score.timeSkips.find(id);
+					if (it != context.score.timeSkips.end())
+						it->second.lane = std::clamp(newLane, minL, maxL - it->second.width + 1.f);
+				}
+				edited = true;
+			}
+
 			UI::endPropertyColumns();
 		}
 
@@ -434,18 +467,6 @@ namespace MikuMikuWorld
 					ImGuiTreeNodeFlags_DefaultOpen))
 				{
 					UI::beginPropertyColumns("note_properties_note");
-					auto displayLane = (note.lane - NUM_LANES / 2) / 2.f;
-					if (UI::addFloatProperty(getString("lane"), displayLane, "%.2f", -4.f, 4.f, .5f, 1.f))
-					{
-						for (const auto id : context.selectedNotes)
-						{
-							const auto it = context.score.notes.find(id);
-							if (it != context.score.notes.end())
-								it->second.lane = 2 * displayLane + NUM_LANES / 2;
-						}
-						edited = true;
-					}
-				}
 
 			if (context.hasHoldInSelection() &&
 				!multipleHold &&
@@ -604,6 +625,7 @@ namespace MikuMikuWorld
 			}
 
 			UI::endPropertyColumns();
+			}
 
 
 			if (context.hasHoldInSelection())
@@ -724,18 +746,6 @@ namespace MikuMikuWorld
 					edited = true;
 				}
 
-				auto displayLane = std::clamp((speedChange.lane - NUM_LANES / 2) / 2.f, -5.f, 5.f);
-				if (UI::addFloatProperty(getString("lane"), displayLane, "%.2f", -5.f, 5.f, .5f, 1.f))
-				{
-					for (const auto id : context.selectedSpeedChanges)
-					{
-						const auto it = context.score.speedChanges.find(id);
-						if (it != context.score.speedChanges.end())
-							it->second.lane = std::clamp(2 * displayLane + NUM_LANES / 2, -4.f, 16.f - it->second.width + 1.f);
-					}
-					edited = true;
-				}
-
 				if (UI::addCheckboxProperty(getString("interpolation"), speedChange.interpolation))
 				{
 					for (auto id : context.selectedSpeedChanges)
@@ -827,20 +837,6 @@ namespace MikuMikuWorld
 						const auto it = context.score.timeSkips.find(id);
 						if (it != context.score.timeSkips.end())
 							it->second.speedProduct = timeSkip.speedProduct;
-					}
-					edited = true;
-				}
-
-				UI::endPropertyColumns();
-				UI::beginPropertyColumns("note_properties_time_skip2");
-				auto displayLane = std::clamp((timeSkip.lane - NUM_LANES / 2) / 2.f, -5.f, 5.f);
-				if (UI::addFloatProperty(getString("lane"), displayLane, "%.2f", -5.f, 5.f, .5f, 1.f))
-				{
-					for (const auto id : context.selectedTimeSkips)
-					{
-						const auto it = context.score.timeSkips.find(id);
-						if (it != context.score.timeSkips.end())
-							it->second.lane = std::clamp(2 * displayLane + NUM_LANES / 2, -4.f, 16.f - it->second.width + 1.f);
 					}
 					edited = true;
 				}

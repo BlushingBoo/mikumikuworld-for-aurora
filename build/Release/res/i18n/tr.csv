@@ -1,0 +1,280 @@
+# code: tr
+# key, value
+
+language_name, Turkish
+translator, sctech-tr
+
+# menu bar
+file, Dosya
+new, Yeni
+open, Aç
+open_recent, Yakin zamanda düzenlenmis dosyayi aç
+clear, Temizle
+save, Kaydet
+save_as, Farkli Kaydet
+exit, Çik
+edit, Düzenle
+undo, Geri al
+redo, Ileri al
+select_all, Hepsini seç
+view, Görüntüle
+settings, Ayarlar
+window, Pencere
+vsync, VSync
+show_fps, FPS'i göster
+debug, Hata ayiklama
+create_auto_save, Otomatik kaydet
+help, Yardim
+about, Hakkinda
+
+# dialogs
+file_not_found, Dosya bulunamadi
+file_not_found_msg1, Dosya
+file_not_found_msg2, bulunamadi
+remove_recent_file_not_found, En son açilanlar listesinden kaldirmak istiyor musunuz?
+yes, Evet
+no, Hayir
+unsaved_changes, Kaydedilmemis degisiklikler
+ask_save, Degisiklikler kaydedilsin mi?
+warn_unsaved, Kaydedilmeyen degisiklikler kaybolacaktir.
+save_changes, Degisiklikleri kaydet
+discard_changes, Degisiklikleri saklama
+score_file, Puan dosyasi
+error, Hata
+error_load_score_file, Puan dosyasini okurken bir hata olustu
+error_load_music_file, Müzik dosyasi açilamiyor
+cancel, Iptal
+general, Genel
+key_config, Tus konfigurasyonu
+language, Lisan
+auto, Otomatik
+auto_save, Otomatik kayit
+auto_save_enable, Otomatik kayit açildi
+auto_save_interval, Otomatik kayit arasi (dk)
+auto_save_count, Maksimum otomatik kayit limiti
+accent_color, Vurgu rengi
+accent_color_help, Bir vurgu rengi seçin. Ilk slot asagidaki renk kontrollerinden özellestirilebilir.
+select_accent_color, Bir vurgu rengi seçin.
+select_lane_color,Select a lane color.
+select_sublane_color,Select a sublane color.
+select_mainlane_color,Select a main lane color.
+select_measure_and_beat_color,Select a measure/beat color.
+select_divider_color,Select a divider color.
+select_waveform_color,Select a waveform color.
+display_mode, Görünüm modu
+theme, Tema
+base_theme, Temel tema
+theme_light, Açik
+theme_dark, Koyu
+custom_color, Özel renk
+timeline, Zaman çizelgesi
+match_notes_size_to_timeline, Not boyutunu zaman çizelgesinin genisligine göre eslestir
+lane_width, Yol genisligi
+notes_height, Not yüksekligi
+scrolling, Kaydirma
+scroll_speed_normal, Kaydirma Hizi
+scroll_speed_shift, Kaydirma Hizi (Shift)
+use_smooth_scroll, Yumusak kaydirmayi kullan
+smooth_scroll_time, Yumusak kaydirma süresi
+return_to_last_tick, Duraklatildiginda Son Tikiye Dön
+cursor_auto_scroll, Imleç Otomatik Kaydirma
+cursor_auto_scroll_amount, Imleç Otomatik Kaydirma Yüzdesi
+background, Arka plan
+background_image, Arka plan resmi
+draw_background, Arka plan resmini çiz
+background_brightnes, Arka Plan Parlakligi
+lanes_opacity, Yol Opakligi
+waveform_opacity,Waveform Opacity
+video, Video
+notes_se, Not SE
+show_tick_in_properties, Not Özellikleri Penceresinde Tik Göster
+hold_extension_max_measure_count,How Many Measures Below Should Look For Hold Extension
+hold_extension_beat_weight,Beat Weight When Choosing Which Hold to Extend
+hold_extension_lane_weight,Lane Weight When Choosing Which Hold to Extend
+hold_mid_npm_weight,Hold Mids Weight When Calculating the Notes per Minute Statistic
+translation_by, Çeviren: %s
+
+# score editor
+options, Seçenekler
+chart_properties, Grafik Özellikleri
+note_properties, Nota Özellikleri
+notes_timeline, Notalar Zaman Çizelgesi
+select, Seç
+tap, Dokun
+hold_start, Basili Tut
+hold_step, Ortasina Basili Tut
+flick, Firlat
+flick_up,Flick Up
+flick_down,Flick Down
+flick_left,Flick Left
+flick_right,Flick Right
+bpm, BPM
+time_signature, Zaman Imzasi
+none, Yok
+default, Varsayilan
+left, Sol
+right, Sag
+up,Up
+down,Down
+normal, Normal
+hidden, Gizli
+skip, Atlama
+linear, Lineer
+delete, Sil
+copy, Kopyala
+cut, Kes
+paste, Yapistir
+flip_paste, Çevir ve Yapistir
+duplicate, Kopyasini Olustur
+flip_duplicate, Çevir ve Kopyasini Olustur
+flip, Çevir
+mirror,Mirror
+clamp,Clamp
+spread,Spread
+align,Align
+group,Group
+ungroup,Ungroup
+double_bpm,Double BPM/Stretch Timeline
+halve_bpm,Halve BPM/Compress Timeline
+shrink_down, Küçült
+shrink_up, Büyüt
+connect_holds, Basili Tutma Bagla
+split_hold, Basili Tutmayi Böl
+lerp_speed_changes, Speed Change'leri Arastir
+repeat_hold_mids, Basili Tutma Ortalarini Tekrarla
+flick_type, Firlatma Türü
+hold_type, Basili Tutma Türü
+metadata, Meta veri
+title, Baslik
+designer, Tasarimci
+artist, Sanatçi
+jacket, Kapak
+audio, Ses
+music_file, Müzik Dosyasi
+music_offset, Müzik Kaydirma
+volume_master, Ana Ses
+volume_bgm, BGM Ses
+volume_se, SE Ses
+life,Hitpoints
+statistics, Istatistikler
+taps, Dokunuslar
+flicks, Firlatmalar
+holds, Basili Tutmalar
+steps, Basili Tutma Ortalari
+total, Toplam
+combo, Kombinasyon
+notes_per_minute,Notes per Minute
+average_difficulty,Average Difficulty
+hardest_segment,Hardest Segment
+easiest_segment,Easiest Segment
+goto_measure, Ölçüye Git
+division, %d Bölüm
+division_affix, %d Bölüm
+custom, Özellestir
+custom_division, Özellestirilmis Bölüm
+snap_mode, Snap
+snap_mode_relative, Göreceli Snap
+snap_mode_absolute, Mutlak Snap
+snap_mode_individual_absolute, Bireysel Mutlak Snap
+zoom, Yakinlastir
+show_step_outlines, Basili Tutma Ortasi Çizgilerini Göster
+draw_waveform, Dalga Formunu Göster
+draw_hitboxes,Show Timing And Hitbox For Selected Notes
+draw_note_overlap_glow,Highlight Overlapping Notes
+edit_bpm, BPM'i Düzenle
+tick, Tik
+remove, Kaldir
+edit_time_signature, Zaman Imzasini Düzenle
+measure, Ölçü
+speed_change, Speed Change
+speed_changes, Speed Changes
+edit_speed_change, Speed Change Düzenle
+speed_change_speed, Hiz
+layer, Katman
+edit_event, Olayi Düzenle
+beat, Vurus
+lane, Yol
+width, Genislik
+advanced, Gelismis
+note_properties_note, Nota Özellikleri
+note_properties_speed_change, Speed Changes Özellikleri
+note_properties_hold_note, Basili Tutma Nota Özellikleri
+note_properties_not_selected, Speed Change'ler veya notalar seçilmedi
+note_properties_many_hold_notes, Birden fazla basili tutma notasi seçildi
+translated_by, Çeviren: %s
+zoom_tooltip, Ctrl-tiklayarak degeri düzenleyin
+shorten_early_window,Shorten Early Window
+perfect,Perfect
+great,Great
+good,Good
+
+# preset manager
+presets, Ön Ayarlar
+no_presets, Ön ayar mevcut degil
+name, Isim
+description, Açiklama
+create_preset, Ön Ayar Olustur
+search, Ara...
+confirm, Onayla
+
+# layer manager
+layers, Katmanlar
+name, Isim
+note_speed,Note speed
+create_layer, Katman Olustur
+confirm, Onayla
+show_all_layers, Tüm Katmanlari Göster
+layer_properties,Layer Properties
+layer_up, Yukari Tasi
+layer_down, Asagi Tasi
+layer_merge, Katmani Birlestir
+layer_delete, Katmani Sil
+layer_hide, Katmani Gizle
+layer_show, Katmani Göster
+
+# waypoint manager
+waypoints, Noktalar
+create_waypoint, Nokta Olustur
+edit_waypoint, Noktayi Düzenle
+waypoint_name, Isim
+
+# commands
+action, Eylem
+keys, Tuslar
+add, Ekle
+cmd_key_listen, Girdi bekleniyor...
+new_chart, Yeni Grafik
+toggle_playback, Oynat / Duraklat
+cancel_paste, Yapistirmayi Iptal Et
+stop, Durdur
+previous_tick, Önceki Tik
+next_tick, Sonraki Tik
+timeline_select, Zaman Çizelgesi - Seç
+timeline_tap, Zaman Çizelgesi - Dokunus Ekle
+timeline_hold, Zaman Çizelgesi - Basili Tut Ekle
+timeline_hold_step, Zaman Çizelgesi - Basili Tut Orta Ekle
+timeline_flick_left,Timeline - Insert Flick Left
+timeline_flick_right,Timeline - Insert Flick Right
+timeline_flick_up,Timeline - Insert Flick Up
+timeline_flick_down,Timeline - Insert Flick Down
+timeline_bpm, Zaman Çizelgesi - BPM Ekle
+timeline_time_signature, Zaman Çizelgesi - Zaman Imzasi Ekle
+timeline_speed_change, Zaman Çizelgesi - Speed Degisikligi Ekle
+make_flick_left,Timeline - Make note a flick left
+make_flick_right,Timeline - Make note a flick right
+make_flick_up,Timeline - Make note a flick up
+make_flick_down,Timeline - Make note a flick down
+make_hold_note_hidden,Timeline - Make hold note hidden
+make_mid_skipped,Timeline - Make hold mid skipped
+shorten_to_window_perfect,Timeline - Shorten To Perfect Early Window
+shorten_to_window_great,Timeline - Shorten To Great Early Window
+shorten_to_window_good,Timeline - Shorten To Good Early Window
+reset_note,Timeline - Reset note properties
+reset_note_sfx,Timeline - Reset note SFX
+speed_change_enable_easing,Enable speed change easing
+speed_change_bi,Increase speed change by 1
+speed_change_bd,Decrease speed change by 1
+speed_change_si,Increase speed change by 0.1
+speed_change_sd,Decrease speed change by 0.1
+zoom_in, Yakinlastir
+zoom_out, Uzaklastir

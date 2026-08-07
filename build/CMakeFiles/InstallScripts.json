@@ -1,0 +1,13 @@
+{
+	"InstallScripts" : 
+	[
+		"D:/Fiverr/MMW4A_v4.3.1_src/build/cmake_install.cmake",
+		"D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/glfw-build/cmake_install.cmake",
+		"D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/glfw-build/src/cmake_install.cmake",
+		"D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/portable-file-dialogs-build/cmake_install.cmake",
+		"D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/ogg-build/cmake_install.cmake",
+		"D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/opus-build/cmake_install.cmake",
+		"D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/opusfile-build/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

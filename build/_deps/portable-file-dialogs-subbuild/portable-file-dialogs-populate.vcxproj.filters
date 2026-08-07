@@ -1,0 +1,44 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="17.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <CustomBuild Include="D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\portable-file-dialogs-subbuild\CMakeFiles\796b48846c5ef11caff431508b703cf3\portable-file-dialogs-populate-mkdir.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\portable-file-dialogs-subbuild\CMakeFiles\796b48846c5ef11caff431508b703cf3\portable-file-dialogs-populate-download.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\portable-file-dialogs-subbuild\CMakeFiles\796b48846c5ef11caff431508b703cf3\portable-file-dialogs-populate-update.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\portable-file-dialogs-subbuild\CMakeFiles\796b48846c5ef11caff431508b703cf3\portable-file-dialogs-populate-patch.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\portable-file-dialogs-subbuild\CMakeFiles\796b48846c5ef11caff431508b703cf3\portable-file-dialogs-populate-configure.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\portable-file-dialogs-subbuild\CMakeFiles\796b48846c5ef11caff431508b703cf3\portable-file-dialogs-populate-build.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\portable-file-dialogs-subbuild\CMakeFiles\796b48846c5ef11caff431508b703cf3\portable-file-dialogs-populate-install.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\portable-file-dialogs-subbuild\CMakeFiles\796b48846c5ef11caff431508b703cf3\portable-file-dialogs-populate-test.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\portable-file-dialogs-subbuild\CMakeFiles\e6a6ea747d3a62a3b27e14f868460100\portable-file-dialogs-populate-complete.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\portable-file-dialogs-subbuild\CMakeFiles\1c91f2d451b6e14abef3ebe64ac8a3d2\portable-file-dialogs-populate.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\portable-file-dialogs-subbuild\CMakeLists.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\portable-file-dialogs-subbuild\CMakeFiles\portable-file-dialogs-populate" />
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="CMake Rules">
+      <UniqueIdentifier>{C5FA9521-F8BF-326E-950C-0BB5355F0858}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>

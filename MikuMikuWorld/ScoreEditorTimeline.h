@@ -165,6 +165,7 @@ namespace MikuMikuWorld
 			int editTimeSignatureDenominator = 4;
 
 			float editSpeedChange = 1.f;
+			bool editInterpolation = false;
 
 			std::string editWaypointName;
 		} eventEdit{};

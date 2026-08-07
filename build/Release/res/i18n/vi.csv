@@ -1,0 +1,280 @@
+# code: vi
+# key, value
+
+language_name, Tiếng Việt
+translator,N/A
+
+# menu bar
+file,File
+new,Mới
+open,Mở
+open_recent,Mở tệp gần đây
+clear,Xóa
+save,Lưu
+save_as,Lưu như
+exit,Thoát
+edit,Sửa
+undo,Hoàn tác
+redo,Làm lại
+select_all,Chọn tất cả
+view,Xem
+settings,Cài đặt
+window,Cửa sổ
+vsync,VSync
+show_fps,Hiện FPS
+debug,Debug
+create_auto_save,Tạo tự động sao lưu
+help,Trợ giúp
+about,About
+
+# dialogs
+file_not_found,File không được tìm thấy
+file_not_found_msg1,File
+file_not_found_msg2,không được tìm thấy
+remove_recent_file_not_found,Bạn có muốn xóa khỏi danh sách file gần đây không?
+yes,Có
+no,Không
+unsaved_changes,Thay đổi chưa được lưu
+ask_save,Bạn có muốn thay đổi gần đây không?
+warn_unsaved,Bất kì thay đổi chưa lưu sẽ bị mất.
+save_changes,Lưu thay đổi
+discard_changes,Hủy bỏ thay đổi
+score_file,Score file
+error,Lỗi
+error_load_score_file,Một lỗi đã xuất hiện khi đang đọc score file
+error_load_music_file,Không thể mở file nhạc
+cancel,Hủy
+general,Chung
+key_config,Key Config
+language,Ngôn ngữ
+auto,Tự động
+auto_save,Tự động lưu
+auto_save_enable,Tự động lưu được bật
+auto_save_interval,Tự động lưu sau (phút)
+auto_save_count,Số lần lưu tối đa
+accent_color,Màu chủ đạo
+accent_color_help,Chọn một màu chủ đạo để áp dụng. Ô đầu tiên có thể chỉnh sửa từ bảng màu phía dưới
+select_accent_color,Chọn một màu chủ đạo.
+select_lane_color,Select a lane color.
+select_sublane_color,Select a sublane color.
+select_mainlane_color,Select a main lane color.
+select_measure_and_beat_color,Select a measure/beat color.
+select_divider_color,Select a divider color.
+select_waveform_color,Select a waveform color.
+display_mode,Chế độ hiển thị
+theme,Chủ đề
+base_theme,Cơ bản
+theme_light,Sáng
+theme_dark,Tối
+custom_color,Màu tự chọn
+timeline,Timeline
+match_notes_size_to_timeline,Kết hợp kích thước note với độ rộng của timeline
+lane_width,Độ rộng lane
+notes_height,Độ cao của note
+scrolling,Cuộn
+scroll_speed_normal,Tốc độ cuộn
+scroll_speed_shift,Tốc độ cuộn (Shift)
+use_smooth_scroll,Sử dụng Smooth Scrolling
+smooth_scroll_time,Thời gian Smooth Scrolling
+return_to_last_tick,Quay lại tick cuối khi dừng
+cursor_auto_scroll,Cursor Auto Scroll
+cursor_auto_scroll_amount,Cursor Auto Scroll Percentage From Timeline
+background,Hình nền
+background_image,Ảnh hình nền
+draw_background,Vẽ ảnh hình nền
+background_brightnes,Độ sáng hình nền
+lanes_opacity,Độ mờ đục của lane
+waveform_opacity,Waveform Opacity
+video,Video
+notes_se,Notes SE
+show_tick_in_properties,Show Tick in Note Properties Window
+hold_extension_max_measure_count,How Many Measures Below Should Look For Hold Extension
+hold_extension_beat_weight,Beat Weight When Choosing Which Hold to Extend
+hold_extension_lane_weight,Lane Weight When Choosing Which Hold to Extend
+hold_mid_npm_weight,Hold Mids Weight When Calculating the Notes per Minute Statistic
+translation_by,Translation by %s
+
+# score editor
+options,Cài đặt
+chart_properties,Thông tin Chart
+note_properties,Thông tin Note
+notes_timeline,Notes Timeline
+select,Chọn
+tap,Tap
+hold_start,Hold
+hold_step,Hold Mid
+flick,Flick
+flick_up,Flick Up
+flick_down,Flick Down
+flick_left,Flick Left
+flick_right,Flick Right
+bpm,BPM
+time_signature,Time Signature
+none,Không
+default,Theo con trỏ chuột
+left,Trái
+right,Phải
+up,Up
+down,Down
+normal,Bình thường
+hidden,Hidden
+skip,Skip
+linear,Linear
+delete,Xóa
+copy,Sao chép
+cut,Cắt
+paste,Dán
+flip_paste,Dán và lật ngược
+duplicate,Nhân bản
+flip_duplicate,Nhân bản và lật ngược
+flip,Lật ngược
+mirror,Mirror
+clamp,Clamp
+spread,Spread
+align,Align
+group,Group
+ungroup,Ungroup
+double_bpm,Double BPM/Stretch Timeline
+halve_bpm,Halve BPM/Compress Timeline
+shrink_down,Co xuống
+shrink_up,Co lên
+connect_holds,Nối Holds
+split_hold,Tách Hold
+lerp_speed_changes,Thêm Speed Changes
+repeat_hold_mids,Lặp Hold Mids
+flick_type,Loại Flick
+hold_type,Loại Hold
+metadata,Metadata
+title,Tiêu đề
+designer,Designer
+artist,Nghệ sĩ
+jacket,Jacket
+audio,Audio
+music_file,File nhạc
+music_offset,Offset nhạc
+volume_master,Âm thanh tổng
+volume_bgm,Nhạc
+volume_se,Hiệu ứng
+life,Hitpoints
+statistics,Thông số
+taps,Taps
+flicks,Flicks
+holds,Holds
+steps,Steps
+total,Tổng
+combo,Combo
+notes_per_minute,Notes per Minute
+average_difficulty,Average Difficulty
+hardest_segment,Hardest Segment
+easiest_segment,Easiest Segment
+goto_measure,Đi đến Measure
+division,%d Division
+division_affix,%d Division
+custom,Tự chỉnh 
+custom_division,Tự chỉnh Division
+snap_mode,Snapping
+snap_mode_relative,Relative Snap
+snap_mode_absolute,Absolute Snap
+snap_mode_individual_absolute,Individual Absolute Snap
+zoom,Zoom
+show_step_outlines,Hiện Step Outlines
+draw_waveform,Hiện Waveform
+draw_hitboxes,Show Timing And Hitbox For Selected Notes
+draw_note_overlap_glow,Highlight Overlapping Notes
+edit_bpm,Chỉnh sử Tempo
+tick,Tick
+remove,Xóa
+edit_time_signature,Sửa Time Signature
+measure,Measure
+speed_change,Speed Change
+speed_changes,Speed Changes
+edit_speed_change,Chỉnh sửa Speed Change
+speed_change_speed,Tốc độ
+layer,Layer
+edit_event,Chỉnh sửa Event
+beat,Nhịp
+lane,Lane
+width,Độ rộng
+advanced,Nâng cao
+note_properties_note,Thông tin note
+note_properties_speed_change,Thông tin Speed Changes
+note_properties_hold_note,Thông tin Hold Notes
+note_properties_not_selected,Không có note hoặc speed changes nào được chọn
+note_properties_many_hold_notes,More than one hold note is selected
+translated_by,Translated by: %s
+zoom_tooltip,Ctrl-click to edit value
+shorten_early_window,Shorten Early Window
+perfect,Perfect
+great,Great
+good,Good
+
+# preset manager
+presets,Presets
+no_presets,Không có Preset nào có sẵn
+name,Tên
+description,Mô tả
+create_preset,Tạo Preset
+search,Tìm kiếm...
+confirm,Xác nhận
+
+# layer manager
+layers,Layers
+name,Tên
+note_speed,Note speed
+create_layer,Tạo Layer
+confirm,Xác nhận
+show_all_layers,Hiện tất cả Layer
+layer_properties,Layer Properties
+layer_up,Chuyển lên trên
+layer_down,Chuyển xuống dưới
+layer_merge,Hợp lại Layer
+layer_delete,Xóa Layer
+layer_hide,Hide Layer
+layer_show,Show Layer
+
+# waypoint manager
+waypoints,Waypoints
+create_waypoint,Tạo Waypoint
+edit_waypoint,Sửa Waypoint
+waypoint_name,Tên
+
+# commands
+action,Hành động
+keys,Phím
+add,Tạo
+cmd_key_listen,Đang chờ tín hiệu đầu vào...
+new_chart,Chart mới
+toggle_playback,Phát / Dừng
+cancel_paste,Hủy dán
+stop,Dừng
+previous_tick,Tick trước
+next_tick,Tick tiếp theo
+timeline_select,Timeline - Chọn
+timeline_tap,Timeline - Chèn Tap
+timeline_hold,Timeline - Chèn Hold
+timeline_hold_step,Timeline - Chèn Hold Mid
+timeline_flick_left,Timeline - Insert Flick Left
+timeline_flick_right,Timeline - Insert Flick Right
+timeline_flick_up,Timeline - Insert Flick Up
+timeline_flick_down,Timeline - Insert Flick Down
+timeline_bpm,Timeline - Chèn BPM
+timeline_time_signature,Timeline - Chèn Time Signature
+timeline_speed_change,Timeline - Chèn Speed Change
+make_flick_left,Timeline - Make note a flick left
+make_flick_right,Timeline - Make note a flick right
+make_flick_up,Timeline - Make note a flick up
+make_flick_down,Timeline - Make note a flick down
+make_hold_note_hidden,Timeline - Make hold note hidden
+make_mid_skipped,Timeline - Make hold mid skipped
+shorten_to_window_perfect,Timeline - Shorten To Perfect Early Window
+shorten_to_window_great,Timeline - Shorten To Great Early Window
+shorten_to_window_good,Timeline - Shorten To Good Early Window
+reset_note,Timeline - Reset note properties
+reset_note_sfx,Timeline - Reset note SFX
+speed_change_enable_easing,Enable speed change easing
+speed_change_bi,Increase speed change by 1
+speed_change_bd,Decrease speed change by 1
+speed_change_si,Increase speed change by 0.1
+speed_change_sd,Decrease speed change by 0.1
+zoom_in,Phóng to
+zoom_out,Thu nhỏ

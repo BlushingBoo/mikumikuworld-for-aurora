@@ -1,0 +1,14 @@
+# Target labels
+ portable-file-dialogs-populate
+# Source files and their labels
+D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/portable-file-dialogs-subbuild/CMakeFiles/portable-file-dialogs-populate
+D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/portable-file-dialogs-subbuild/CMakeFiles/1c91f2d451b6e14abef3ebe64ac8a3d2/portable-file-dialogs-populate.rule
+D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/portable-file-dialogs-subbuild/CMakeFiles/e6a6ea747d3a62a3b27e14f868460100/portable-file-dialogs-populate-complete.rule
+D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/portable-file-dialogs-subbuild/CMakeFiles/796b48846c5ef11caff431508b703cf3/portable-file-dialogs-populate-build.rule
+D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/portable-file-dialogs-subbuild/CMakeFiles/796b48846c5ef11caff431508b703cf3/portable-file-dialogs-populate-configure.rule
+D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/portable-file-dialogs-subbuild/CMakeFiles/796b48846c5ef11caff431508b703cf3/portable-file-dialogs-populate-download.rule
+D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/portable-file-dialogs-subbuild/CMakeFiles/796b48846c5ef11caff431508b703cf3/portable-file-dialogs-populate-install.rule
+D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/portable-file-dialogs-subbuild/CMakeFiles/796b48846c5ef11caff431508b703cf3/portable-file-dialogs-populate-mkdir.rule
+D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/portable-file-dialogs-subbuild/CMakeFiles/796b48846c5ef11caff431508b703cf3/portable-file-dialogs-populate-patch.rule
+D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/portable-file-dialogs-subbuild/CMakeFiles/796b48846c5ef11caff431508b703cf3/portable-file-dialogs-populate-test.rule
+D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/portable-file-dialogs-subbuild/CMakeFiles/796b48846c5ef11caff431508b703cf3/portable-file-dialogs-populate-update.rule

@@ -1,0 +1,22 @@
+# CMake generation dependency list for this directory.
+C:/Program Files/CMake/share/cmake-4.4/Modules/BasicConfigVersion-SameMajorVersion.cmake.in
+C:/Program Files/CMake/share/cmake-4.4/Modules/CMakePackageConfigHelpers.cmake
+C:/Program Files/CMake/share/cmake-4.4/Modules/CPack.cmake
+C:/Program Files/CMake/share/cmake-4.4/Modules/CPackComponent.cmake
+C:/Program Files/CMake/share/cmake-4.4/Modules/CTest.cmake
+C:/Program Files/CMake/share/cmake-4.4/Modules/CTestTargets.cmake
+C:/Program Files/CMake/share/cmake-4.4/Modules/CTestUseLaunchers.cmake
+C:/Program Files/CMake/share/cmake-4.4/Modules/CheckIncludeFile.cmake
+C:/Program Files/CMake/share/cmake-4.4/Modules/CheckIncludeFileCXX.cmake
+C:/Program Files/CMake/share/cmake-4.4/Modules/CheckIncludeFiles.cmake
+C:/Program Files/CMake/share/cmake-4.4/Modules/CheckTypeSize.cmake
+C:/Program Files/CMake/share/cmake-4.4/Modules/DartConfiguration.tcl.in
+C:/Program Files/CMake/share/cmake-4.4/Modules/GNUInstallDirs.cmake
+C:/Program Files/CMake/share/cmake-4.4/Modules/WriteBasicConfigVersionFile.cmake
+C:/Program Files/CMake/share/cmake-4.4/Templates/CPackConfig.cmake.in
+C:/Program Files/CMake/share/cmake-4.4/Templates/CTestScript.cmake.in
+D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/ogg-src/CMakeLists.txt
+D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/ogg-src/cmake/CheckSizes.cmake
+D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/ogg-src/cmake/OggConfig.cmake.in
+D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/ogg-src/include/ogg/config_types.h.in
+D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/ogg-src/ogg.pc.in

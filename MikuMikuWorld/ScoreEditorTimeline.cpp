@@ -1539,6 +1539,7 @@ namespace MikuMikuWorld
 				{
 					eventEdit.editIndex = id;
 					eventEdit.editSpeedChange = speedChange.speed;
+					eventEdit.editInterpolation = speedChange.interpolation;
 					eventEdit.editEventType = EventType::SpeedChange;
 					ImGui::OpenPopup("edit_event");
 				}
@@ -1954,6 +1955,9 @@ namespace MikuMikuWorld
 			}
 		}
 
+		const float minLane = MIN_LANE - scoreContext.score.metadata.laneExtension;
+		const float maxLane = MAX_LANE + scoreContext.score.metadata.laneExtension;
+
 		for (auto& [id, sc] : scoreContext.score.speedChanges)
 		{
 			if (sc.isLayerStart)
@@ -1970,7 +1974,7 @@ namespace MikuMikuWorld
 			if (yPos < 0.f || yPos > size.y + position.y + 100.f)
 				continue;
 
-			if (sc.lane < -4.0f || sc.lane > 18.0f)
+			if (sc.lane < minLane || sc.lane > maxLane)
 				continue;
 
 			updateSpeedChange(sc, edit);
@@ -1988,7 +1992,7 @@ namespace MikuMikuWorld
 			if (yPos < 0.f || yPos > size.y + position.y + 100.f)
 				continue;
 
-			if (ts.lane < -4.0f || ts.lane > 18.0f)
+			if (ts.lane < minLane || ts.lane > maxLane)
 				continue;
 
 			updateTimeSkip(ts, edit);
@@ -2196,6 +2200,14 @@ namespace MikuMikuWorld
 				if (yPos < 0.f || yPos > size.y + position.y + 100.f) continue;
 
 				drawSpeedChangeText(sc, hoverTick, scoreContext.pasteData.offsetLane);
+			}
+
+			for (const auto& [_, ts] : scoreContext.pasteData.timeSkips)
+			{
+				float yPos = getNoteYPosFromTick(ts.tick + hoverTick);
+				if (yPos < 0.f || yPos > size.y + position.y + 100.f) continue;
+
+				drawTimeSkipText(ts, hoverTint, hoverTick, scoreContext.pasteData.offsetLane, true, true);
 			}
 		}
 
@@ -3476,6 +3488,7 @@ namespace MikuMikuWorld
 			{
 				eventEdit.editIndex = speedChange.ID;
 				eventEdit.editSpeedChange = speedChange.speed;
+				eventEdit.editInterpolation = speedChange.interpolation;
 				eventEdit.editEventType = EventType::SpeedChange;
 				isHoldingNote = false;
 				isMovingNote = false;
@@ -5455,6 +5468,16 @@ namespace MikuMikuWorld
 					scoreContext.pushHistory("Change speed", prev, scoreContext.score);
 				}
 				UI::endPropertyColumns();
+
+				if (!speedChange.isLayerStart)
+				{
+					if (UI::addCheckboxProperty(getString("interpolation"), eventEdit.editInterpolation))
+					{
+						Score prev = scoreContext.score;
+						speedChange.interpolation = eventEdit.editInterpolation;
+						scoreContext.pushHistory("Change speed change interpolation", prev, scoreContext.score);
+					}
+				}
 
 				// Cannot remove the fixed layer-start speed change
 				if (!speedChange.isLayerStart)

@@ -1,0 +1,16 @@
+# CMake generation dependency list for this directory.
+C:/Program Files/CMake/share/cmake-4.4/Modules/BasicConfigVersion-AnyNewerVersion.cmake.in
+C:/Program Files/CMake/share/cmake-4.4/Modules/CMakePackageConfigHelpers.cmake
+C:/Program Files/CMake/share/cmake-4.4/Modules/CMakePushCheckState.cmake
+C:/Program Files/CMake/share/cmake-4.4/Modules/CheckLibraryExists.cmake
+C:/Program Files/CMake/share/cmake-4.4/Modules/CheckSymbolExists.cmake
+C:/Program Files/CMake/share/cmake-4.4/Modules/FindGit.cmake
+C:/Program Files/CMake/share/cmake-4.4/Modules/FindPackageHandleStandardArgs.cmake
+C:/Program Files/CMake/share/cmake-4.4/Modules/FindPackageMessage.cmake
+C:/Program Files/CMake/share/cmake-4.4/Modules/GNUInstallDirs.cmake
+C:/Program Files/CMake/share/cmake-4.4/Modules/WriteBasicConfigVersionFile.cmake
+D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/opusfile-src/CMakeLists.txt
+D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/opusfile-src/cmake/FindOgg.cmake
+D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/opusfile-src/cmake/FindOpus.cmake
+D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/opusfile-src/cmake/OpusFileConfig.cmake.in
+D:/Fiverr/MMW4A_v4.3.1_src/build/_deps/opusfile-src/cmake/OpusFilePackageVersion.cmake
