@@ -1252,9 +1252,6 @@ namespace MikuMikuWorld
 						entityData.push_back({{"name", "lane"},
 											  {"value", (ts.lane - NUM_LANES / 2) / 2.0f},
 											 });
-						entityData.push_back({{"name", "width"},
-											  {"value", ts.width},
-											 });
 
 						if (ts.speedProduct)
 						{
@@ -1314,7 +1311,6 @@ namespace MikuMikuWorld
 			tsData.push_back({{"name", "#BEAT"}, {"value", static_cast<float>(timeSkip.tick) / TICKS_PER_BEAT}});
 			tsData.push_back({{"name", "skip"}, {"value", timeSkip.skip}});
 			tsData.push_back({{"name", "lane"}, {"value", (timeSkip.lane - NUM_LANES / 2) / 2.0f}});
-			tsData.push_back({{"name", "width"}, {"value", timeSkip.width}});
 			if (timeSkip.speedProduct)
 			{
 				tsData.push_back({{"name", "originalSkip"}, {"value", timeSkip.skip}});
