@@ -969,9 +969,6 @@ namespace MikuMikuWorld
 						entityData.push_back({{"name", "originalSkip"},
 											  {"value", ts.skip},
 											 });
-						entityData.push_back({{"name", "speed_product"},
-											  {"value", 1.0f},
-											 });
 					}
 
 					if (!nextRef.empty())
@@ -982,7 +979,7 @@ namespace MikuMikuWorld
 					}
 
 					nlohmann::json entity;
-					entity["name"] = std::to_string(ts.ID);
+					entity["name"] = "t" + std::to_string(ts.ID);
 					entity["archetype"] = "TimeSkip";
 					if (ts.marker > 0)
 					{
@@ -1270,7 +1267,7 @@ namespace MikuMikuWorld
 				for (const auto &ts : sublayerTimeSkips)
 				{
 					CombinedTimescaleItem item;
-					item.name = std::to_string(ts.ID);
+					item.name = "t" + std::to_string(ts.ID);
 					item.tick = ts.tick;
 					item.lane = (ts.lane - NUM_LANES / 2) / 2.0f;
 					item.isTimeSkip = true;
@@ -1471,7 +1468,7 @@ namespace MikuMikuWorld
 				continue;
 			}
 			nlohmann::json entity;
-			entity["name"] = std::to_string(timeSkip.ID);
+			entity["name"] = "t" + std::to_string(timeSkip.ID);
 			entity["archetype"] = "TimeSkip";
 			if (timeSkip.marker > 0)
 			{
@@ -1485,7 +1482,6 @@ namespace MikuMikuWorld
 			if (timeSkip.speedProduct)
 			{
 				tsData.push_back({{"name", "originalSkip"}, {"value", timeSkip.skip}});
-				tsData.push_back({{"name", "speed_product"}, {"value", 1.0f}});
 			}
 			entity["data"] = tsData;
 			entities.push_back(entity);
@@ -1508,9 +1504,6 @@ namespace MikuMikuWorld
 							     });
 			entityData.push_back({{"name", "lane"},
 							      {"value", (note.lane - NUM_LANES / 2) / 2},
-							     });
-			entityData.push_back({{"name", "width"},
-							      {"value", note.width},
 							     });
 			if (note.sublayer_id)
 			{
@@ -1632,12 +1625,6 @@ namespace MikuMikuWorld
 					{
 						{"name", "lane"},
 						{"value", outlineLane},
-					};
-					// The width is always the 3rd element in the data array
-					entityData[2] =
-					{
-						{"name", "width"},
-						{"value", outlineWidth},
 					};
 
 					// This stores the lane of the note, not the lane of the outline (which don't coincide for tilted holds)

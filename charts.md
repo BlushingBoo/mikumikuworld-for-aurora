@@ -165,8 +165,7 @@ The evaluated skip distance $S_{\text{eval}}$ depends on the `speed_product` mod
   - `#BEAT`: Tick position converted to beats ($T / 480$).
   - `skip`: Actual visual distance offset in beats. (Evaluated as $S_{\text{eval}}$).
   - `lane`: Horizontal lane center coordinate.
-  - `speed_product`: Optional boolean flag (represented as `{"name": "speed_product", "value": 1.0f}`) specifying if the jump distance scales by the current speed.
-  - `originalSkip`: Optional original jump distance stored by the editor, present when `speed_product` is true.
+  - `originalSkip`: Optional original uncalculated jump distance stored by the editor. Its presence indicates that the jump distance scales by the current speed (speed product skip).
   - `next`: Reference to the next chronological entity in the group (`TimeScaleChange` or `TimeSkip`).
 
 ### Entity Graph Linking Attributes
