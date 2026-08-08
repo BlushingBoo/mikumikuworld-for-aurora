@@ -2203,7 +2203,7 @@ namespace MikuMikuWorld
 			for (const auto& [_, sc] : scoreContext.pasteData.speedChanges)
 			{
 				float yPos = getNoteYPosFromTick(sc.tick + hoverTick);
-				if (yPos < 0.f || yPos > size.y + position.y + 100.f) continue;
+				if (yPos < position.y || yPos > position.y + size.y) continue;
 
 				drawSpeedChangeText(sc, hoverTick, scoreContext.pasteData.offsetLane);
 			}
@@ -2211,7 +2211,7 @@ namespace MikuMikuWorld
 			for (const auto& [_, ts] : scoreContext.pasteData.timeSkips)
 			{
 				float yPos = getNoteYPosFromTick(ts.tick + hoverTick);
-				if (yPos < 0.f || yPos > size.y + position.y + 100.f) continue;
+				if (yPos < position.y || yPos > position.y + size.y) continue;
 
 				drawTimeSkipText(ts, hoverTint, hoverTick, scoreContext.pasteData.offsetLane, true, true);
 			}
@@ -2243,6 +2243,34 @@ namespace MikuMikuWorld
 				scPreview.interpolation = edit.speedChangeInterpolation;
 
 				drawSpeedChangeText(scPreview);
+			}
+		}
+
+		if (currentMode == TimelineMode::InsertTimeSkip && mouseInTimeline && !playing && !pasting && !isHoldingNote && !UI::isAnyPopupOpen())
+		{
+			int snappedHoverLane = std::floor(positionToLane(mousePos.x));
+			float previewLane = (float)speedChangeLaneFromCenterPosition(scoreContext.score, snappedHoverLane, edit.noteWidth);
+			bool exists = false;
+			for (const auto& [_, ts] : scoreContext.score.timeSkips)
+			{
+				if (ts.tick == hoverTick && ts.lane == previewLane && ts.layer_id == scoreContext.selectedLayer)
+				{
+					exists = true;
+					break;
+				}
+			}
+
+			if (!exists)
+			{
+				TimeSkip tsPreview{};
+				tsPreview.ID = -1;
+				tsPreview.tick = hoverTick;
+				tsPreview.lane = previewLane;
+				tsPreview.width = edit.noteWidth;
+				tsPreview.skip = edit.timeSkipValue;
+				tsPreview.layer_id = scoreContext.selectedLayer;
+
+				drawTimeSkipText(tsPreview, hoverTint, 0, 0, true, true);
 			}
 		}
 
@@ -2573,7 +2601,6 @@ namespace MikuMikuWorld
 				tsPreview.skip = edit.timeSkipValue;
 				tsPreview.layer_id = scoreContext.selectedLayer;
 				drawTimeSkipNote(tsPreview, hoverTint, 0, 0, true, true);
-				drawTimeSkipText(tsPreview, hoverTint, 0, 0, true, true);
 			}
 			break;
 		}

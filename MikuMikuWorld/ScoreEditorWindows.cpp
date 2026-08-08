@@ -2448,20 +2448,16 @@ namespace MikuMikuWorld
 				context.pushHistory("Change Layer Order", prev, context.score);
 			}
 
-			if (mergedLayerIndex != -1 && mergedLayerIndex > 0)
+			if (mergedLayerIndex != -1 && mergedLayerIndex < (int)context.score.layers.size() - 1)
 			{
 				Score prev = context.score;
-				const int targetLayerIndex = mergedLayerIndex - 1;
+				const int targetLayerIndex = mergedLayerIndex + 1;
 
 				for (auto &[_, note] : context.score.notes)
 				{
 					if (note.layer_id == mergedLayerIndex)
 					{
 						note.layer_id = targetLayerIndex;
-					}
-					else if (note.layer_id > mergedLayerIndex)
-					{
-						note.layer_id -= 1;
 					}
 				}
 
@@ -2495,11 +2491,6 @@ namespace MikuMikuWorld
 							}
 						}
 					}
-					else if (sc_it->second.layer_id > mergedLayerIndex)
-					{
-						sc_it->second.layer_id -= 1;
-						++sc_it;
-					}
 					else
 					{
 						++sc_it;
@@ -2529,11 +2520,6 @@ namespace MikuMikuWorld
 							++ts_it;
 						}
 					}
-					else if (ts_it->second.layer_id > mergedLayerIndex)
-					{
-						ts_it->second.layer_id -= 1;
-						++ts_it;
-					}
 					else
 					{
 						++ts_it;
@@ -2541,10 +2527,40 @@ namespace MikuMikuWorld
 				}
 
 				context.score.layers.erase(context.score.layers.begin() + mergedLayerIndex);
-				if (context.selectedLayer >= mergedLayerIndex && context.selectedLayer > 0)
+
+				for (auto &[_, note] : context.score.notes)
+				{
+					if (note.layer_id > mergedLayerIndex)
+					{
+						note.layer_id -= 1;
+					}
+				}
+
+				for (auto &[_, sc] : context.score.speedChanges)
+				{
+					if (sc.layer_id > mergedLayerIndex)
+					{
+						sc.layer_id -= 1;
+					}
+				}
+
+				for (auto &[_, ts] : context.score.timeSkips)
+				{
+					if (ts.layer_id > mergedLayerIndex)
+					{
+						ts.layer_id -= 1;
+					}
+				}
+
+				if (context.selectedLayer > mergedLayerIndex)
 				{
 					context.selectedLayer -= 1;
 				}
+				else if (context.selectedLayer == mergedLayerIndex)
+				{
+					context.selectedLayer = std::min(mergedLayerIndex, (int)context.score.layers.size() - 1);
+				}
+
 				context.pushHistory("Merge Layer", prev, context.score);
 			}
 
@@ -2588,6 +2604,7 @@ namespace MikuMikuWorld
 					0,
 					0.0f,
 					1.0f,
+					false,
 					false,
 					true
 				};
