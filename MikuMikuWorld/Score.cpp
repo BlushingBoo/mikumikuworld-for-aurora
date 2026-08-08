@@ -830,13 +830,16 @@ namespace MikuMikuWorld
 			// Serialize the layer's sublayers
 			for (const auto sublayerID : std::as_const(score.sublayers))
 			{
-				if (!std::ranges::any_of(score.speedChanges, [layerID, sublayerID](const auto &speedChange)
+				bool hasSpeedChanges = std::ranges::any_of(score.speedChanges, [layerID, sublayerID](const auto &speedChange) {
+					return speedChange.second.layer_id == layerID && speedChange.second.sublayer_id == sublayerID;
+				});
+				bool hasTimeSkips = std::ranges::any_of(score.timeSkips, [layerID, sublayerID](const auto &timeSkip) {
+					return timeSkip.second.layer_id == layerID && timeSkip.second.sublayer_id == sublayerID;
+				});
+
+				if (!hasSpeedChanges && !hasTimeSkips)
 				{
-					return speedChange.second.layer_id == layerID &&
-						speedChange.second.sublayer_id == sublayerID;
-				}))
-				{
-					// This is the sublayer of a different layer
+					// This is the sublayer of a different layer or it is empty
 					continue;
 				}
 
