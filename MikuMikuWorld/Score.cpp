@@ -1207,6 +1207,13 @@ namespace MikuMikuWorld
 											  {"value", ts.width},
 											 });
 
+						if (ts.speedProduct)
+						{
+							entityData.push_back({{"name", "speed_product"},
+												  {"value", 1.0f},
+												 });
+						}
+
 						if (!nextRef.empty())
 						{
 							entityData.push_back({{"name", "next"},
@@ -1256,6 +1263,10 @@ namespace MikuMikuWorld
 			tsData.push_back({{"name", "skip"}, {"value", timeSkip.skip}});
 			tsData.push_back({{"name", "lane"}, {"value", (timeSkip.lane - NUM_LANES / 2) / 2.0f}});
 			tsData.push_back({{"name", "width"}, {"value", timeSkip.width}});
+			if (timeSkip.speedProduct)
+			{
+				tsData.push_back({{"name", "speed_product"}, {"value", 1.0f}});
+			}
 			entity["data"] = tsData;
 			entities.push_back(entity);
 		}
