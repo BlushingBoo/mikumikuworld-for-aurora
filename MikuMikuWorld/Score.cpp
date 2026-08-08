@@ -818,6 +818,13 @@ namespace MikuMikuWorld
 				return a.lane < b.lane;
 			});
 
+			// Assign a unified naming index to avoid collisions between SpeedChanges and TimeSkips
+			int namingIndex = 0;
+			for (auto &item : combinedLayerItems)
+			{
+				item.name = "t" + std::to_string(namingIndex++);
+			}
+
 			// Only serialize the notes' speed if it's set
 			if (layer.note_speed.size())
 			{
@@ -979,7 +986,7 @@ namespace MikuMikuWorld
 					}
 
 					nlohmann::json entity;
-					entity["name"] = "t" + std::to_string(ts.ID);
+					entity["name"] = item.name;
 					entity["archetype"] = "TimeSkip";
 					if (ts.marker > 0)
 					{
