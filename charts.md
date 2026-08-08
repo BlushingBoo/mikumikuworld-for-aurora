@@ -132,32 +132,47 @@ The visual distance / position $Y(T)$ of a note or timeline tick $T$ is computed
   $$\Delta Y = \left(\frac{v_{\text{start}} + v_{\text{end}}}{2}\right) \times (t_{\text{end}} - t_{\text{start}})$$
 *(Trapezoidal integration representing the exact area under the linear speed curve).*
 
-#### 4. TimeSkip & Scaled Time Integration
-Fundamentally, **TimeSkip** adds a discrete amount of scaled time (measured in beats) directly to the distance-over-time calculation without altering the scroll speed:
+---
+
+### 3.4 TimeSkip Engine
+
+While `SpeedChange` alters the velocity of the timeline, **TimeSkip** allows charters to instantly jump forward or backward in visual space without affecting the underlying speed curve.
+
+#### 1. TimeSkip Attributes & Modes
+- **`skip` / `originalSkip`**: The distance to jump, measured in beats. A positive value jumps ahead (skipping visual space), while a negative value jumps backward (overlapping visual space).
+- **`speed_product`**: A mode flag toggled with shortcut key **Y**.
+  - When `false` (Absolute Mode): The `skip` distance is purely absolute in terms of beats, independent of the current timeline speed.
+  - When `true` (Speed Product Mode): The visual `skip` distance is scaled proportionally by the current timeline speed at the exact moment the skip occurs.
+
+#### 2. Scaled Time Integration
+Fundamentally, TimeSkips add discrete amounts of scaled time directly to the distance-over-time calculation:
 
 $$\text{Final Scaled Time}(T) = \text{ScaledTime}_{\text{SpeedChanges}}(T) + \text{ScaledTime}_{\text{TimeSkips}}(T)$$
 
-Where:
-- $\text{ScaledTime}_{\text{SpeedChanges}}(T)$ is the integrated area under the speed curve ($\int_0^T \text{speed}(t) \, dt$).
-- $\text{ScaledTime}_{\text{TimeSkips}}(T)$ is the step summation of all TimeSkips up to tick $T$:
-  $$\text{ScaledTime}_{\text{TimeSkips}}(T) = \sum_{T_{\text{skip}} \le T} S_{\text{skip}}(T_{\text{skip}}) \times \text{TICKS\_PER\_BEAT}$$
+Where $\text{ScaledTime}_{\text{TimeSkips}}(T)$ is the step summation of all TimeSkips up to tick $T$:
+
+$$\text{ScaledTime}_{\text{TimeSkips}}(T) = \sum_{T_{\text{skip}} \le T} S_{\text{eval}}(T_{\text{skip}}) \times \text{TICKS\_PER\_BEAT}$$
+
+The evaluated skip distance $S_{\text{eval}}$ depends on the `speed_product` mode:
+- **Absolute Mode**: $S_{\text{eval}} = \text{originalSkip}$
+- **Speed Product Mode**: $S_{\text{eval}} = \text{originalSkip} \times \text{speed}(T_{\text{skip}})$ *(using the exact evaluated speed at $T_{\text{skip}}$ after interpolation).*
 
 ### 🏛️ Sonolus Entity Archetype: `TimeSkip`
 - **Archetype**: `"TimeSkip"`
 - **Data Attributes**:
   - `group`: Reference to the `TimeScaleGroup` (layer or sublayer) the TimeSkip belongs to (e.g., `s1`).
   - `#BEAT`: Tick position converted to beats ($T / 480$).
-  - `skip`: Actual visual distance offset in beats. If `speed_product` is true, this is the product of `originalSkip` and the current scroll speed at this exact tick.
+  - `skip`: Actual visual distance offset in beats. (Evaluated as $S_{\text{eval}}$).
   - `lane`: Horizontal lane center coordinate.
   - `width`: Note width in lanes.
-  - `speed_product`: Optional boolean flag (represented as `{"name": "speed_product", "value": 1.0f}`) specifying if the skip distance should scale by the current speed.
+  - `speed_product`: Optional boolean flag (represented as `{"name": "speed_product", "value": 1.0f}`) specifying if the jump distance scales by the current speed.
   - `originalSkip`: Optional original jump distance stored by the editor, present when `speed_product` is true.
   - `next`: Reference to the next chronological entity in the group (`TimeScaleChange` or `TimeSkip`).
 
-### Entity Graph Linking & Speed Product Attributes
+### Entity Graph Linking Attributes
 - **`next`**: Sequential link to the immediately next entity in chronological order on the `TimeScaleGroup`.
 - **`nextTimeScaleChange`**: Reference on `TimeScaleChange` entities pointing directly to the next `TimeScaleChange` entity in the group, skipping any intermediate `TimeSkip` entities for speed interpolation performance.
-- **`speed_product`**: Boolean flag on both `SpeedChange` and `TimeSkip` (represented as `{"name": "speed_product", "value": 1.0f}`) toggled with shortcut key **Y** to specify speed product calculation mode. For `TimeSkip`, this scales the actual exported `skip` property by multiplying the user's `originalSkip` input by the evaluated, interpolated speed at that exact moment.
+- **`speed_product`**: Boolean flag on both `SpeedChange` and `TimeSkip` (represented as `{"name": "speed_product", "value": 1.0f}`) toggled with shortcut key **Y**.
 
 ---
 
