@@ -2471,24 +2471,8 @@ namespace MikuMikuWorld
 						}
 						else
 						{
-							bool duplicate = false;
-							for (const auto &[id, existingSc] : context.score.speedChanges)
-							{
-								if (existingSc.layer_id == targetLayerIndex && existingSc.tick == sc_it->second.tick && existingSc.ID != sc_it->second.ID)
-								{
-									duplicate = true;
-									break;
-								}
-							}
-							if (duplicate)
-							{
-								sc_it = context.score.speedChanges.erase(sc_it);
-							}
-							else
-							{
-								sc_it->second.layer_id = targetLayerIndex;
-								++sc_it;
-							}
+							sc_it->second.layer_id = targetLayerIndex;
+							++sc_it;
 						}
 					}
 					else
@@ -2501,24 +2485,8 @@ namespace MikuMikuWorld
 				{
 					if (ts_it->second.layer_id == mergedLayerIndex)
 					{
-						bool duplicate = false;
-						for (const auto &[id, existingTs] : context.score.timeSkips)
-						{
-							if (existingTs.layer_id == targetLayerIndex && existingTs.tick == ts_it->second.tick && existingTs.ID != ts_it->second.ID)
-							{
-								duplicate = true;
-								break;
-							}
-						}
-						if (duplicate)
-						{
-							ts_it = context.score.timeSkips.erase(ts_it);
-						}
-						else
-						{
-							ts_it->second.layer_id = targetLayerIndex;
-							++ts_it;
-						}
+						ts_it->second.layer_id = targetLayerIndex;
+						++ts_it;
 					}
 					else
 					{
