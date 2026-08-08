@@ -748,12 +748,24 @@ namespace MikuMikuWorld
 		{
 			const auto layerID = &layer - &score.layers[0];
 
-			// Extract the layer's ungrouped speed changes into a vector because that's sortable
+			// Extract the layer's ungrouped speed changes and time skips into a combined list
+			struct CombinedLayerItem
+			{
+				std::string name;
+				int tick{0};
+				float lane{0.0f};
+				bool isTimeSkip{false};
+				SpeedChange speedChange{};
+				TimeSkip timeSkip{};
+			};
+
+			std::vector<CombinedLayerItem> combinedLayerItems;
+
+			// We need ungroupedLayerSpeedChanges for sublayer serialization interpolation against the base layer
 			std::vector<decltype(score.speedChanges)::mapped_type> ungroupedLayerSpeedChanges;
 			std::ranges::for_each(std::as_const(score.speedChanges), [&ungroupedLayerSpeedChanges, layerID](const auto &elem)
 			{
-				if (elem.second.layer_id == layerID &&
-					!elem.second.sublayer_id)
+				if (elem.second.layer_id == layerID && !elem.second.sublayer_id)
 				{
 					ungroupedLayerSpeedChanges.push_back(elem.second);
 				}
@@ -768,6 +780,44 @@ namespace MikuMikuWorld
 			// Sort the layer's ungrouped speed changes ascendingly by tick and then lane
 			std::ranges::sort(ungroupedLayerSpeedChanges, speedChangeCompare);
 
+			std::ranges::for_each(std::as_const(score.speedChanges), [&combinedLayerItems, layerID](const auto &elem)
+			{
+				if (elem.second.layer_id == layerID && !elem.second.sublayer_id)
+				{
+					CombinedLayerItem item;
+					item.name = "t" + std::to_string(elem.second.ID);
+					item.tick = elem.second.tick;
+					item.lane = elem.second.lane;
+					item.isTimeSkip = false;
+					item.speedChange = elem.second;
+					combinedLayerItems.push_back(item);
+				}
+			});
+
+			std::ranges::for_each(std::as_const(score.timeSkips), [&combinedLayerItems, layerID, &serializedTimeSkipIDs](const auto &elem)
+			{
+				if (elem.second.layer_id == layerID && !elem.second.sublayer_id)
+				{
+					CombinedLayerItem item;
+					item.name = std::to_string(elem.second.ID);
+					item.tick = elem.second.tick;
+					item.lane = elem.second.lane;
+					item.isTimeSkip = true;
+					item.timeSkip = elem.second;
+					combinedLayerItems.push_back(item);
+					
+					// Mark as serialized so it doesn't fall through to the standalone loop
+					serializedTimeSkipIDs.insert(elem.second.ID);
+				}
+			});
+
+			// Sort combined items chronologically by tick, then by lane
+			std::ranges::sort(combinedLayerItems, [](const CombinedLayerItem &a, const CombinedLayerItem &b) {
+				if (a.tick != b.tick) return a.tick < b.tick;
+				if (a.isTimeSkip != b.isTimeSkip) return !a.isTimeSkip;
+				return a.lane < b.lane;
+			});
+
 			// Only serialize the notes' speed if it's set
 			if (layer.note_speed.size())
 			{
@@ -776,11 +826,11 @@ namespace MikuMikuWorld
 									 });
 			}
 
-			// Serialize the layer
-			if (ungroupedLayerSpeedChanges.size())
+			// Serialize the layer group head
+			if (combinedLayerItems.size())
 			{
 				entityData.push_back({{"name", "head"},
-									  {"ref", "t" + std::to_string(ungroupedLayerSpeedChanges[0].ID)},
+									  {"ref", combinedLayerItems[0].name},
 									 });
 				entities.push_back({{"name", "g" + layer.layer_name},
 									{"archetype", "TimeScaleGroup"},
@@ -795,40 +845,155 @@ namespace MikuMikuWorld
 			}
 			entityData.clear();
 
-			// Serialize the layer's ungrouped speed changes
-			for (const auto &ungroupedSpeedChange : ungroupedLayerSpeedChanges)
+			// Serialize each item in the layer's ungrouped combined chain
+			for (size_t i = 0; i < combinedLayerItems.size(); ++i)
 			{
-				entityData.push_back({{"name", "group"},
-									  {"ref", "g" + layer.layer_name},
-									 });
-				entityData.push_back({{"name", "#BEAT"},
-									  {"value", ungroupedSpeedChange.tick / static_cast<float>(TICKS_PER_BEAT)},
-									 });
-				entityData.push_back({{"name", "#TIMESCALE"},
-									  {"value", ungroupedSpeedChange.speed},
-									 });
-				entityData.push_back({{"name", "lane"}, {"value", (ungroupedSpeedChange.lane - NUM_LANES / 2) / 2.0f}});
-				if (ungroupedSpeedChange.width != 1.0f)
-					entityData.push_back({{"name", "width"}, {"value", ungroupedSpeedChange.width}});
-				if (ungroupedSpeedChange.interpolation)
-					entityData.push_back({{"name", "ease"}, {"value", 1.0f}});
-				if (&ungroupedSpeedChange != &ungroupedLayerSpeedChanges.back())
+				const auto &item = combinedLayerItems[i];
+				std::string nextRef = (i + 1 < combinedLayerItems.size()) ? combinedLayerItems[i + 1].name : "";
+
+				if (!item.isTimeSkip)
 				{
-					// Set the reference of an intermediate speed change to the next speed change
-					const auto nextSpeedChange = std::next(&ungroupedSpeedChange);
-					entityData.push_back({{"name", "next"},
-										  {"ref", "t" + std::to_string(nextSpeedChange->ID)},
+					const auto &ungroupedSpeedChange = item.speedChange;
+					entityData.push_back({{"name", "group"},
+										  {"ref", "g" + layer.layer_name},
 										 });
-					entityData.push_back({{"name", "nextTimeScaleChange"},
-										  {"ref", "t" + std::to_string(nextSpeedChange->ID)},
+					entityData.push_back({{"name", "#BEAT"},
+										  {"value", ungroupedSpeedChange.tick / static_cast<float>(TICKS_PER_BEAT)},
 										 });
+					entityData.push_back({{"name", "#TIMESCALE"},
+										  {"value", ungroupedSpeedChange.speed},
+										 });
+					entityData.push_back({{"name", "lane"}, {"value", (ungroupedSpeedChange.lane - NUM_LANES / 2) / 2.0f}});
+					if (ungroupedSpeedChange.width != 1.0f)
+						entityData.push_back({{"name", "width"}, {"value", ungroupedSpeedChange.width}});
+					if (ungroupedSpeedChange.interpolation)
+						entityData.push_back({{"name", "ease"}, {"value", 1.0f}});
+
+					if (!nextRef.empty())
+					{
+						entityData.push_back({{"name", "next"},
+											  {"ref", nextRef},
+											 });
+					}
+
+					// Direct link to next TimeScaleChange entity (skipping intermediate TimeSkips)
+					std::string nextTSC;
+					for (size_t j = i + 1; j < combinedLayerItems.size(); ++j)
+					{
+						if (!combinedLayerItems[j].isTimeSkip)
+						{
+							nextTSC = combinedLayerItems[j].name;
+							break;
+						}
+					}
+					if (!nextTSC.empty())
+					{
+						entityData.push_back({{"name", "nextTimeScaleChange"},
+											  {"ref", nextTSC},
+											 });
+					}
+
+					entities.push_back({{"name", item.name},
+										{"archetype", "TimeScaleChange"},
+										{"data", entityData}
+									   });
+					entityData.clear();
 				}
-				entities.push_back({{"name", "t" + std::to_string(ungroupedSpeedChange.ID)},
-									{"archetype", "TimeScaleChange"},
-									{"data", entityData}
-								   });
-				entityData.clear();
-			} // End of loop over the ungrouped speed changes
+				else
+				{
+					const auto &ts = item.timeSkip;
+					entityData.push_back({{"name", "group"},
+										  {"ref", "g" + layer.layer_name},
+										 });
+					entityData.push_back({{"name", "#BEAT"},
+										  {"value", static_cast<float>(ts.tick) / TICKS_PER_BEAT},
+										 });
+					
+					// For ungrouped TimeSkips, the current speed is evaluated against ungrouped speed changes only
+					float currentSpeed = 1.0f;
+					if (ts.speedProduct)
+					{
+						const SpeedChange *curr = nullptr;
+						const SpeedChange *next = nullptr;
+						for (size_t k = 0; k < combinedLayerItems.size(); ++k)
+						{
+							if (!combinedLayerItems[k].isTimeSkip && combinedLayerItems[k].speedChange.tick <= ts.tick)
+							{
+								curr = &combinedLayerItems[k].speedChange;
+								
+								// Find next speed change
+								next = nullptr;
+								for (size_t l = k + 1; l < combinedLayerItems.size(); ++l)
+								{
+									if (!combinedLayerItems[l].isTimeSkip)
+									{
+										next = &combinedLayerItems[l].speedChange;
+										break;
+									}
+								}
+							}
+						}
+						
+						if (!curr)
+						{
+							// Find first speed change
+							for (const auto &clItem : combinedLayerItems)
+							{
+								if (!clItem.isTimeSkip)
+								{
+									currentSpeed = clItem.speedChange.speed;
+									break;
+								}
+							}
+						}
+						else if (curr->interpolation && next)
+						{
+							float ratio = (float)(ts.tick - curr->tick) / (float)(next->tick - curr->tick);
+							currentSpeed = std::lerp(curr->speed, next->speed, ratio);
+						}
+						else
+						{
+							currentSpeed = curr->speed;
+						}
+					}
+
+					entityData.push_back({{"name", "skip"},
+										  {"value", ts.speedProduct ? (ts.skip * currentSpeed) : ts.skip},
+										 });
+					entityData.push_back({{"name", "lane"},
+										  {"value", (ts.lane - NUM_LANES / 2) / 2.0f},
+										 });
+
+					if (ts.speedProduct)
+					{
+						entityData.push_back({{"name", "originalSkip"},
+											  {"value", ts.skip},
+											 });
+						entityData.push_back({{"name", "speed_product"},
+											  {"value", 1.0f},
+											 });
+					}
+
+					if (!nextRef.empty())
+					{
+						entityData.push_back({{"name", "next"},
+											  {"ref", nextRef},
+											 });
+					}
+
+					nlohmann::json entity;
+					entity["name"] = std::to_string(ts.ID);
+					entity["archetype"] = "TimeSkip";
+					if (ts.marker > 0)
+					{
+						entity["marker"] = ts.marker;
+						entity["comment"] = ts.comment;
+					}
+					entity["data"] = entityData;
+					entities.push_back(entity);
+					entityData.clear();
+				}
+			} // End of loop over the combined layer items
 
 			// Serialize the layer's sublayers
 			for (const auto sublayerID : std::as_const(score.sublayers))
