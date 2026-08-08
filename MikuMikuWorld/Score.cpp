@@ -277,12 +277,25 @@ namespace MikuMikuWorld
 					int marker = entity.contains("marker") ? entity["marker"].template get<int>() : 0;
 					std::string comment = entity.contains("comment") ? entity["comment"].template get<std::string>() : "";
 					bool speedProd = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "speed_product", 0.0f) != 0.0f;
+					
+					if (speedProd)
+					{
+						skip = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "originalSkip", skip);
+					}
+
+					uint8_t sublayer_id = 0;
+					std::string groupRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "group", "");
+					if (groupRef.size() > 1 && groupRef[0] == 's')
+					{
+						try { sublayer_id = static_cast<uint8_t>(std::stoi(groupRef.substr(1))); } catch (...) {}
+					}
+
 					score.timeSkips[tsIndex] = TimeSkip{
 						tsIndex,
 						static_cast<int>(TICKS_PER_BEAT * beat),
 						skip,
 						currentLayer,
-						0,
+						sublayer_id,
 						2.0f * lane + NUM_LANES / 2,
 						width,
 						speedProd,
@@ -1197,8 +1210,44 @@ namespace MikuMikuWorld
 						entityData.push_back({{"name", "#BEAT"},
 											  {"value", static_cast<float>(ts.tick) / TICKS_PER_BEAT},
 											 });
+
+						float currentSpeed = 1.0f;
+						if (ts.speedProduct)
+						{
+							const SerializedSpeedChange *curr = nullptr;
+							const SerializedSpeedChange *next = nullptr;
+							for (size_t i = 0; i < emitted.size(); ++i)
+							{
+								if (emitted[i].tick <= ts.tick)
+								{
+									curr = &emitted[i];
+									if (i + 1 < emitted.size())
+									{
+										next = &emitted[i + 1];
+									}
+									else
+									{
+										next = nullptr;
+									}
+								}
+							}
+							if (!curr)
+							{
+								currentSpeed = emitted.empty() ? 1.0f : emitted[0].speed;
+							}
+							else if (curr->interpolation && next)
+							{
+								float ratio = (float)(ts.tick - curr->tick) / (float)(next->tick - curr->tick);
+								currentSpeed = std::lerp(curr->speed, next->speed, ratio);
+							}
+							else
+							{
+								currentSpeed = curr->speed;
+							}
+						}
+
 						entityData.push_back({{"name", "skip"},
-											  {"value", ts.skip},
+											  {"value", ts.speedProduct ? (ts.skip * currentSpeed) : ts.skip},
 											 });
 						entityData.push_back({{"name", "lane"},
 											  {"value", (ts.lane - NUM_LANES / 2) / 2.0f},
@@ -1209,6 +1258,9 @@ namespace MikuMikuWorld
 
 						if (ts.speedProduct)
 						{
+							entityData.push_back({{"name", "originalSkip"},
+												  {"value", ts.skip},
+												 });
 							entityData.push_back({{"name", "speed_product"},
 												  {"value", 1.0f},
 												 });
@@ -1265,6 +1317,7 @@ namespace MikuMikuWorld
 			tsData.push_back({{"name", "width"}, {"value", timeSkip.width}});
 			if (timeSkip.speedProduct)
 			{
+				tsData.push_back({{"name", "originalSkip"}, {"value", timeSkip.skip}});
 				tsData.push_back({{"name", "speed_product"}, {"value", 1.0f}});
 			}
 			entity["data"] = tsData;
