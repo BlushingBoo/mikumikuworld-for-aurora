@@ -107,6 +107,7 @@ Speed changes (`SpeedChange` entities / HI-SPEED multipliers) control the visual
 - **`#BEAT` / `tick`**: The starting beat / tick position of the speed event.
 - **`speed`**: The target HI-SPEED multiplier value at that position (e.g. `1.0` = 100% normal speed, `2.0` = 200% speed, `0.5` = 50% speed, negative values for reverse scroll).
 - **`interpolation` / `ease`**: Boolean flag specifying the transition mode to the next speed change.
+- **`nextTimeScaleChange`**: Reference to the next `TimeScaleChange` entity in chronological order, required for interpolation purposes to determine the end target speed.
 
 #### 2. Transition Modes
 

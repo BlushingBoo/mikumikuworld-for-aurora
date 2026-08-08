@@ -819,6 +819,9 @@ namespace MikuMikuWorld
 					entityData.push_back({{"name", "next"},
 										  {"ref", "t" + std::to_string(nextSpeedChange->ID)},
 										 });
+					entityData.push_back({{"name", "nextTimeScaleChange"},
+										  {"ref", "t" + std::to_string(nextSpeedChange->ID)},
+										 });
 				}
 				entities.push_back({{"name", "t" + std::to_string(ungroupedSpeedChange.ID)},
 									{"archetype", "TimeScaleChange"},
