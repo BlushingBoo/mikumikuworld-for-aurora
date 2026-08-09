@@ -258,7 +258,7 @@ namespace MikuMikuWorld
 						static_cast<uint8_t>(std::stoi(sublayer.substr(1))),
 						2 * jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "lane", defaultLaneVal) + NUM_LANES / 2,
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", 1.0f),
-						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "interpolation", 0.0f) != 0.0f,
+						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "ease", 0.0f) != 0.0f,
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "speed_product", 0.0f) != 0.0f,
 						false,
 						0,
@@ -292,7 +292,7 @@ namespace MikuMikuWorld
 						0, // sublayer_id
 						2 * jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "lane", defaultLaneVal) + NUM_LANES / 2,
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", 1.0f),
-						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "interpolation", 0.0f) != 0.0f,
+						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "ease", 0.0f) != 0.0f,
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "speed_product", 0.0f) != 0.0f,
 						layerHeadSpeedChanges.contains(currentLayer) && layerHeadSpeedChanges.at(currentLayer) == tscIndex,
 						0,
