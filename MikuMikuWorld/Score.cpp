@@ -249,6 +249,9 @@ namespace MikuMikuWorld
 					float beat = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT");
 					float defaultLaneVal = (hasLane || std::abs(beat) < 1e-4) ? 0.0f : 5.0f;
 
+					int marker = entity.contains("marker") ? entity["marker"].template get<int>() : 0;
+					std::string comment = entity.contains("comment") ? entity["comment"].template get<std::string>() : "";
+
 					score.speedChanges[tscIndex] = SpeedChange
 					{
 						tscIndex,
@@ -261,8 +264,8 @@ namespace MikuMikuWorld
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "ease", 0.0f) != 0.0f,
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "speed_product", 0.0f) != 0.0f,
 						false,
-						0,
-						""
+						marker,
+						comment
 					};
 					// The reference to the layer name is not used in this application, so we're ignoring it completely
 					// The reference to the next speed change is not used in this application, so we're ignoring it completely
@@ -283,6 +286,9 @@ namespace MikuMikuWorld
 					float beat = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT");
 					float defaultLaneVal = (hasLane || std::abs(beat) < 1e-4) ? 0.0f : 5.0f;
 
+					int marker = entity.contains("marker") ? entity["marker"].template get<int>() : 0;
+					std::string comment = entity.contains("comment") ? entity["comment"].template get<std::string>() : "";
+
 					score.speedChanges[tscIndex] = SpeedChange
 					{
 						tscIndex,
@@ -295,8 +301,8 @@ namespace MikuMikuWorld
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "ease", 0.0f) != 0.0f,
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "speed_product", 0.0f) != 0.0f,
 						layerHeadSpeedChanges.contains(currentLayer) && layerHeadSpeedChanges.at(currentLayer) == tscIndex,
-						0,
-						""
+						marker,
+						comment
 					};
 					// The reference to the layer name is not used in this application, so we're ignoring it completely
 					// The reference to the next speed change is not used in this application, so we're ignoring it completely
