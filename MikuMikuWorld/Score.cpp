@@ -232,41 +232,7 @@ namespace MikuMikuWorld
 			// Deserialize speed changes and time skips
 			if (sEntityArchetype == "TimeScaleChange")
 			{
-				if (sEntityName[0] == 't')
-				{
-					// Ungrouped speed change
-					const auto tscIndex = std::stoi(sEntityName.substr(1));
-					bool hasLane = false;
-					for (const auto &element : jEntityData)
-					{
-						if (element.contains("name") && element["name"] == "lane")
-						{
-							hasLane = true;
-							break;
-						}
-					}
-					float beat = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT");
-					float defaultLaneVal = (hasLane || std::abs(beat) < 1e-4) ? 0.0f : 5.0f;
-
-					score.speedChanges[tscIndex] = SpeedChange
-					{
-						tscIndex,
-						static_cast<int>(TICKS_PER_BEAT * beat),
-						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#TIMESCALE"),
-						currentLayer,
-						0, // sublayer_id
-						2 * jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "lane", defaultLaneVal) + NUM_LANES / 2,
-						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", 1.0f),
-						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "interpolation", 0.0f) != 0.0f,
-						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "speed_product", 0.0f) != 0.0f,
-						layerHeadSpeedChanges.contains(currentLayer) && layerHeadSpeedChanges.at(currentLayer) == tscIndex,
-						0,
-						""
-					};
-					// The reference to the layer name is not used in this application, so we're ignoring it completely
-					// The reference to the next speed change is not used in this application, so we're ignoring it completely
-				}
-				else if (sEntityName.find('e') != std::string::npos)
+				if (sEntityName.find('e') != std::string::npos)
 				{
 					// Grouped speed change
 					const auto tscIndex = std::stoi(sEntityName.substr(sEntityName.find('e') + 1));
@@ -295,6 +261,40 @@ namespace MikuMikuWorld
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "interpolation", 0.0f) != 0.0f,
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "speed_product", 0.0f) != 0.0f,
 						false,
+						0,
+						""
+					};
+					// The reference to the layer name is not used in this application, so we're ignoring it completely
+					// The reference to the next speed change is not used in this application, so we're ignoring it completely
+				}
+				else if (sEntityName[0] == 't' || std::isdigit(sEntityName[0]))
+				{
+					// Ungrouped speed change
+					const auto tscIndex = std::stoi(sEntityName[0] == 't' ? sEntityName.substr(1) : sEntityName);
+					bool hasLane = false;
+					for (const auto &element : jEntityData)
+					{
+						if (element.contains("name") && element["name"] == "lane")
+						{
+							hasLane = true;
+							break;
+						}
+					}
+					float beat = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT");
+					float defaultLaneVal = (hasLane || std::abs(beat) < 1e-4) ? 0.0f : 5.0f;
+
+					score.speedChanges[tscIndex] = SpeedChange
+					{
+						tscIndex,
+						static_cast<int>(TICKS_PER_BEAT * beat),
+						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#TIMESCALE"),
+						currentLayer,
+						0, // sublayer_id
+						2 * jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "lane", defaultLaneVal) + NUM_LANES / 2,
+						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", 1.0f),
+						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "interpolation", 0.0f) != 0.0f,
+						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "speed_product", 0.0f) != 0.0f,
+						layerHeadSpeedChanges.contains(currentLayer) && layerHeadSpeedChanges.at(currentLayer) == tscIndex,
 						0,
 						""
 					};
