@@ -1238,18 +1238,7 @@ namespace MikuMikuWorld
 				};
 				std::ranges::sort(emitted, emittedCompare);
 
-				// Assign unique entity names
-				for (size_t i = 0; i < emitted.size(); ++i)
-				{
-					if (emitted[i].isExplicit)
-					{
-						emitted[i].name = "s" + std::to_string(sublayerID) + "e" + std::to_string(emitted[i].originalID);
-					}
-					else
-					{
-						emitted[i].name = "s" + std::to_string(sublayerID) + "i" + std::to_string(i);
-					}
-				}
+				// Names will be assigned after combining and sorting with TimeSkips
 
 				// Collect all TimeSkips for this sublayer group, including parent layer TimeSkips
 				std::vector<TimeSkip> sublayerTimeSkips;
@@ -1277,7 +1266,6 @@ namespace MikuMikuWorld
 				for (size_t i = 0; i < emitted.size(); ++i)
 				{
 					CombinedTimescaleItem item;
-					item.name = emitted[i].name;
 					item.tick = emitted[i].tick;
 					item.lane = emitted[i].lane;
 					item.isTimeSkip = false;
@@ -1285,11 +1273,9 @@ namespace MikuMikuWorld
 					combinedItems.push_back(item);
 				}
 
-				int sublayerTimeSkipCounter = 0;
 				for (const auto &ts : sublayerTimeSkips)
 				{
 					CombinedTimescaleItem item;
-					item.name = "s" + std::to_string(sublayerID) + "t" + std::to_string(sublayerTimeSkipCounter++);
 					item.tick = ts.tick;
 					item.lane = (ts.lane - NUM_LANES / 2) / 2.0f;
 					item.isTimeSkip = true;
@@ -1303,6 +1289,28 @@ namespace MikuMikuWorld
 					if (a.isTimeSkip != b.isTimeSkip) return !a.isTimeSkip;
 					return a.lane < b.lane;
 				});
+
+				// Assign unified naming index for 'e' (explicit) and 'i' (implicit)
+				int sublayerNamingIndex = 0;
+				for (auto &item : combinedItems)
+				{
+					bool isExplicit = false;
+					if (item.isTimeSkip)
+					{
+						isExplicit = (item.timeSkip.sublayer_id == sublayerID);
+					}
+					else
+					{
+						isExplicit = emitted[item.emittedIndex].isExplicit;
+					}
+					item.name = "s" + std::to_string(sublayerID) + (isExplicit ? "e" : "i") + std::to_string(sublayerNamingIndex++);
+					
+					// Also update the emitted array so the TimeScaleChange serialization uses the correct name
+					if (!item.isTimeSkip)
+					{
+						emitted[item.emittedIndex].name = item.name;
+					}
+				}
 
 				// Serialize the sublayer group head
 				entityData.push_back({{"name", "head"},
@@ -1404,35 +1412,59 @@ namespace MikuMikuWorld
 						float currentSpeed = 1.0f;
 						if (ts.speedProduct)
 						{
-							const SerializedSpeedChange *curr = nullptr;
-							const SerializedSpeedChange *next = nullptr;
-							for (size_t i = 0; i < emitted.size(); ++i)
+							if (ts.sublayer_id == 0) // Implicit (inherited from base layer)
 							{
-								if (emitted[i].tick <= ts.tick)
+								const SpeedChange *curr = nullptr;
+								const SpeedChange *next = nullptr;
+								for (size_t k = 0; k < parentScs.size(); ++k)
 								{
-									curr = &emitted[i];
-									if (i + 1 < emitted.size())
+									if (parentScs[k].tick <= ts.tick)
+										curr = &parentScs[k];
+									if (parentScs[k].tick > ts.tick && (!next || parentScs[k].tick < next->tick))
+										next = &parentScs[k];
+								}
+								if (curr)
+								{
+									currentSpeed = curr->speed;
+									if (curr->interpolation && next)
 									{
-										next = &emitted[i + 1];
-									}
-									else
-									{
-										next = nullptr;
+										float ratio = (float)(ts.tick - curr->tick) / (float)(next->tick - curr->tick);
+										currentSpeed = std::lerp(curr->speed, next->speed, ratio);
 									}
 								}
 							}
-							if (!curr)
+							else // Explicit (sublayer placed)
 							{
-								currentSpeed = emitted.empty() ? 1.0f : emitted[0].speed;
-							}
-							else if (curr->interpolation && next)
-							{
-								float ratio = (float)(ts.tick - curr->tick) / (float)(next->tick - curr->tick);
-								currentSpeed = std::lerp(curr->speed, next->speed, ratio);
-							}
-							else
-							{
-								currentSpeed = curr->speed;
+								const SerializedSpeedChange *curr = nullptr;
+								const SerializedSpeedChange *next = nullptr;
+								for (size_t k = 0; k < emitted.size(); ++k)
+								{
+									if (emitted[k].tick <= ts.tick)
+									{
+										curr = &emitted[k];
+										if (k + 1 < emitted.size())
+										{
+											next = &emitted[k + 1];
+										}
+										else
+										{
+											next = nullptr;
+										}
+									}
+								}
+								if (!curr)
+								{
+									currentSpeed = emitted.empty() ? 1.0f : emitted[0].speed;
+								}
+								else if (curr->interpolation && next)
+								{
+									float ratio = (float)(ts.tick - curr->tick) / (float)(next->tick - curr->tick);
+									currentSpeed = std::lerp(curr->speed, next->speed, ratio);
+								}
+								else
+								{
+									currentSpeed = curr->speed;
+								}
 							}
 						}
 
