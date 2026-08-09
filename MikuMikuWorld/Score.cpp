@@ -237,8 +237,16 @@ namespace MikuMikuWorld
 				if (sEntityName.find('e') != std::string::npos)
 				{
 					// Grouped speed change
-					const auto tscIndex = std::stoi(sEntityName.substr(sEntityName.find('e') + 1));
-					const auto sublayer = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "group");
+					int tscIndex = 0;
+					try { tscIndex = std::stoi(sEntityName.substr(sEntityName.find('e') + 1)); } catch (...) {}
+					
+					std::string sublayerStr = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "group", "");
+					uint8_t sublayer_id = 0;
+					if (sublayerStr.size() > 1 && sublayerStr[0] == 's')
+					{
+						try { sublayer_id = static_cast<uint8_t>(std::stoi(sublayerStr.substr(1))); } catch (...) {}
+					}
+
 					bool hasLane = false;
 					for (const auto &element : jEntityData)
 					{
@@ -248,8 +256,47 @@ namespace MikuMikuWorld
 							break;
 						}
 					}
-					float beat = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT");
+					float beat = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT", 0.0f);
 					float defaultLaneVal = (hasLane || std::abs(beat) < 1e-4) ? 0.0f : 5.0f;
+
+					float speedVal = 1.0f;
+					bool hasOriginalTimescale = false;
+					for (const auto &element : jEntityData)
+					{
+						if (element.contains("name") && element["name"] == "original_timescale" && element.contains("value") && element["value"].is_number())
+						{
+							speedVal = element["value"].get<float>();
+							hasOriginalTimescale = true;
+							break;
+						}
+					}
+					if (!hasOriginalTimescale)
+					{
+						speedVal = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#TIMESCALE", 1.0f);
+					}
+
+					bool easeFlag = false;
+					bool speedProd = false;
+					for (const auto &element : jEntityData)
+					{
+						if (element.contains("name"))
+						{
+							if (element["name"] == "ease" || element["name"] == "interpolation")
+							{
+								if (element.contains("value"))
+								{
+									if (element["value"].is_boolean()) easeFlag = element["value"].get<bool>();
+									else if (element["value"].is_number()) easeFlag = (element["value"].get<float>() != 0.0f);
+									else easeFlag = true;
+								}
+								else easeFlag = true;
+							}
+							if (element["name"] == "speed_product")
+							{
+								speedProd = true;
+							}
+						}
+					}
 
 					int marker = entity.contains("marker") ? entity["marker"].template get<int>() : 0;
 					std::string comment = entity.contains("comment") ? entity["comment"].template get<std::string>() : "";
@@ -258,24 +305,24 @@ namespace MikuMikuWorld
 					{
 						tscIndex,
 						static_cast<int>(TICKS_PER_BEAT * beat),
-						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "original_timescale"),
+						speedVal,
 						currentLayer,
-						static_cast<uint8_t>(std::stoi(sublayer.substr(1))),
+						sublayer_id,
 						2 * jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "lane", defaultLaneVal) + NUM_LANES / 2,
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", 1.0f),
-						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "ease", 0.0f) != 0.0f,
-						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "speed_product", 0.0f) != 0.0f,
+						easeFlag,
+						speedProd,
 						false,
 						marker,
 						comment
 					};
-					// The reference to the layer name is not used in this application, so we're ignoring it completely
-					// The reference to the next speed change is not used in this application, so we're ignoring it completely
 				}
 				else if (sEntityName[0] == 't' || std::isdigit(sEntityName[0]))
 				{
 					// Ungrouped speed change
-					const auto tscIndex = std::stoi(sEntityName[0] == 't' ? sEntityName.substr(1) : sEntityName);
+					int tscIndex = 0;
+					try { tscIndex = std::stoi(sEntityName[0] == 't' ? sEntityName.substr(1) : sEntityName); } catch (...) {}
+
 					bool hasLane = false;
 					for (const auto &element : jEntityData)
 					{
@@ -285,8 +332,31 @@ namespace MikuMikuWorld
 							break;
 						}
 					}
-					float beat = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT");
+					float beat = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT", 0.0f);
 					float defaultLaneVal = (hasLane || std::abs(beat) < 1e-4) ? 0.0f : 5.0f;
+
+					bool easeFlag = false;
+					bool speedProd = false;
+					for (const auto &element : jEntityData)
+					{
+						if (element.contains("name"))
+						{
+							if (element["name"] == "ease" || element["name"] == "interpolation")
+							{
+								if (element.contains("value"))
+								{
+									if (element["value"].is_boolean()) easeFlag = element["value"].get<bool>();
+									else if (element["value"].is_number()) easeFlag = (element["value"].get<float>() != 0.0f);
+									else easeFlag = true;
+								}
+								else easeFlag = true;
+							}
+							if (element["name"] == "speed_product")
+							{
+								speedProd = true;
+							}
+						}
+					}
 
 					int marker = entity.contains("marker") ? entity["marker"].template get<int>() : 0;
 					std::string comment = entity.contains("comment") ? entity["comment"].template get<std::string>() : "";
@@ -295,19 +365,17 @@ namespace MikuMikuWorld
 					{
 						tscIndex,
 						static_cast<int>(TICKS_PER_BEAT * beat),
-						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#TIMESCALE"),
+						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#TIMESCALE", 1.0f),
 						currentLayer,
 						0, // sublayer_id
 						2 * jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "lane", defaultLaneVal) + NUM_LANES / 2,
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", 1.0f),
-						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "ease", 0.0f) != 0.0f,
-						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "speed_product", 0.0f) != 0.0f,
+						easeFlag,
+						speedProd,
 						layerHeadSpeedChanges.contains(currentLayer) && layerHeadSpeedChanges.at(currentLayer) == tscIndex,
 						marker,
 						comment
 					};
-					// The reference to the layer name is not used in this application, so we're ignoring it completely
-					// The reference to the next speed change is not used in this application, so we're ignoring it completely
 				}
 				else
 				{
