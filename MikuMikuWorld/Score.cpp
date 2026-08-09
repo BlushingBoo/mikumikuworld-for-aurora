@@ -1238,14 +1238,15 @@ namespace MikuMikuWorld
 					}
 				}
 
-				// Collect all TimeSkips for this sublayer group
+				// Collect all TimeSkips for this sublayer group, including parent layer TimeSkips
 				std::vector<TimeSkip> sublayerTimeSkips;
 				for (const auto &[id, ts] : score.timeSkips)
 				{
-					if (ts.layer_id == layerID && ts.sublayer_id == sublayerID)
+					if (ts.layer_id == layerID && (ts.sublayer_id == sublayerID || ts.sublayer_id == 0))
 					{
 						sublayerTimeSkips.push_back(ts);
-						serializedTimeSkipIDs.insert(ts.ID);
+						if (ts.sublayer_id == sublayerID)
+							serializedTimeSkipIDs.insert(ts.ID);
 					}
 				}
 
@@ -1271,10 +1272,11 @@ namespace MikuMikuWorld
 					combinedItems.push_back(item);
 				}
 
+				int sublayerTimeSkipCounter = 0;
 				for (const auto &ts : sublayerTimeSkips)
 				{
 					CombinedTimescaleItem item;
-					item.name = "t" + std::to_string(ts.ID);
+					item.name = "s" + std::to_string(sublayerID) + "t" + std::to_string(sublayerTimeSkipCounter++);
 					item.tick = ts.tick;
 					item.lane = (ts.lane - NUM_LANES / 2) / 2.0f;
 					item.isTimeSkip = true;
@@ -1288,13 +1290,6 @@ namespace MikuMikuWorld
 					if (a.isTimeSkip != b.isTimeSkip) return !a.isTimeSkip;
 					return a.lane < b.lane;
 				});
-
-				// Assign a unified naming index to avoid collisions and allow proper next references
-				int sublayerNamingIndex = 0;
-				for (auto &item : combinedItems)
-				{
-					item.name = "s" + std::to_string(sublayerID) + "_" + std::to_string(sublayerNamingIndex++);
-				}
 
 				// Serialize the sublayer group head
 				entityData.push_back({{"name", "head"},
