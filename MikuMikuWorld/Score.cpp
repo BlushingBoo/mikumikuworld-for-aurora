@@ -237,8 +237,9 @@ namespace MikuMikuWorld
 				if (sEntityName.find('e') != std::string::npos)
 				{
 					// Grouped speed change
-					int tscIndex = 0;
-					try { tscIndex = std::stoi(sEntityName.substr(sEntityName.find('e') + 1)); } catch (...) {}
+					int parsedID = 0;
+					try { parsedID = std::stoi(sEntityName.substr(sEntityName.find('e') + 1)); } catch (...) {}
+					int tscIndex = nextSpeedChangeID++;
 					
 					std::string sublayerStr = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "group", "");
 					uint8_t sublayer_id = 0;
@@ -320,8 +321,9 @@ namespace MikuMikuWorld
 				else if (sEntityName[0] == 't' || std::isdigit(sEntityName[0]))
 				{
 					// Ungrouped speed change
-					int tscIndex = 0;
-					try { tscIndex = std::stoi(sEntityName[0] == 't' ? sEntityName.substr(1) : sEntityName); } catch (...) {}
+					int parsedID = 0;
+					try { parsedID = std::stoi(sEntityName[0] == 't' ? sEntityName.substr(1) : sEntityName); } catch (...) {}
+					int tscIndex = nextSpeedChangeID++;
 
 					bool hasLane = false;
 					for (const auto &element : jEntityData)
@@ -372,7 +374,7 @@ namespace MikuMikuWorld
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", 1.0f),
 						easeFlag,
 						speedProd,
-						layerHeadSpeedChanges.contains(currentLayer) && layerHeadSpeedChanges.at(currentLayer) == tscIndex,
+						layerHeadSpeedChanges.contains(currentLayer) && layerHeadSpeedChanges.at(currentLayer) == parsedID,
 						marker,
 						comment
 					};
@@ -388,8 +390,7 @@ namespace MikuMikuWorld
 				// Only load base layer TimeSkips (they start with 't' or a number)
 				if (sEntityName[0] == 't' || std::isdigit(sEntityName[0]))
 				{
-					int tsIndex = 0;
-					try { tsIndex = std::stoi(sEntityName[0] == 't' ? sEntityName.substr(1) : sEntityName); } catch (...) {}
+					int tsIndex = nextTimeSkipID++;
 					float beat = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT");
 					float skip = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "skip", 1.0f);
 					float lane = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "lane", 0.0f);
@@ -428,7 +429,7 @@ namespace MikuMikuWorld
 				else if (sEntityName.find('e') != std::string::npos)
 				{
 					// Explicit Sublayer TimeSkip
-					const auto tsIndex = std::stoi(sEntityName.substr(sEntityName.find('e') + 1));
+					int tsIndex = nextTimeSkipID++;
 					const auto sublayer = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "group");
 					
 					float beat = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT");
