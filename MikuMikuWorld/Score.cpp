@@ -1289,6 +1289,13 @@ namespace MikuMikuWorld
 					return a.lane < b.lane;
 				});
 
+				// Assign a unified naming index to avoid collisions and allow proper next references
+				int sublayerNamingIndex = 0;
+				for (auto &item : combinedItems)
+				{
+					item.name = "s" + std::to_string(sublayerID) + "_" + std::to_string(sublayerNamingIndex++);
+				}
+
 				// Serialize the sublayer group head
 				entityData.push_back({{"name", "head"},
 									  {"ref", combinedItems.empty() ? emitted[0].name : combinedItems[0].name},
@@ -1433,9 +1440,6 @@ namespace MikuMikuWorld
 							entityData.push_back({{"name", "originalSkip"},
 												  {"value", ts.skip},
 												 });
-							entityData.push_back({{"name", "speed_product"},
-												  {"value", 1.0f},
-												 });
 						}
 
 						if (!nextRef.empty())
@@ -1446,7 +1450,7 @@ namespace MikuMikuWorld
 						}
 
 						nlohmann::json entity;
-						entity["name"] = std::to_string(ts.ID);
+						entity["name"] = item.name;
 						entity["archetype"] = "TimeSkip";
 						if (ts.marker > 0)
 						{

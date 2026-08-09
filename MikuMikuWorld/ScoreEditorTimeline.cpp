@@ -2600,6 +2600,7 @@ namespace MikuMikuWorld
 				tsPreview.width = edit.noteWidth;
 				tsPreview.skip = edit.timeSkipValue;
 				tsPreview.layer_id = scoreContext.selectedLayer;
+				tsPreview.speedProduct = edit.speedChangeSpeedProduct;
 				drawTimeSkipNote(tsPreview, hoverTint, 0, 0, true, true);
 			}
 			break;
