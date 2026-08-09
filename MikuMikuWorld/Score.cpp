@@ -30,6 +30,8 @@ namespace MikuMikuWorld
 		float lane{0.0f};
 		float width{1.0f};
 		float originalTimescale{1.0f};
+		int marker{0};
+		std::string comment;
 		std::string name;
 	};
 
@@ -959,10 +961,16 @@ namespace MikuMikuWorld
 											 });
 					}
 
-					entities.push_back({{"name", item.name},
-										{"archetype", "TimeScaleChange"},
-										{"data", entityData}
-									   });
+					nlohmann::json entity;
+					entity["name"] = item.name;
+					entity["archetype"] = "TimeScaleChange";
+					if (ungroupedSpeedChange.marker > 0)
+					{
+						entity["marker"] = ungroupedSpeedChange.marker;
+						entity["comment"] = ungroupedSpeedChange.comment;
+					}
+					entity["data"] = entityData;
+					entities.push_back(entity);
 					entityData.clear();
 				}
 				else
@@ -1249,6 +1257,8 @@ namespace MikuMikuWorld
 						sscExpl.originalID = sublayerScIt->ID;
 						sscExpl.width = sublayerScIt->width;
 						sscExpl.originalTimescale = sublayerScIt->speed;
+						sscExpl.marker = sublayerScIt->marker;
+						sscExpl.comment = sublayerScIt->comment;
 						emitted.push_back(sscExpl);
 
 						// If the explicit change does not interpolate but the next segment does,
@@ -1439,10 +1449,16 @@ namespace MikuMikuWorld
 												 });
 						}
 
-						entities.push_back({{"name", ssc.name},
-											{"archetype", "TimeScaleChange"},
-											{"data", entityData}
-										   });
+						nlohmann::json entity;
+						entity["name"] = ssc.name;
+						entity["archetype"] = "TimeScaleChange";
+						if (ssc.marker > 0)
+						{
+							entity["marker"] = ssc.marker;
+							entity["comment"] = ssc.comment;
+						}
+						entity["data"] = entityData;
+						entities.push_back(entity);
 						entityData.clear();
 					}
 					else
