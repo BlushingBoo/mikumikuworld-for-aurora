@@ -336,11 +336,51 @@ namespace MikuMikuWorld
 						skip = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "originalSkip", skip);
 					}
 
-					uint8_t sublayer_id = 0;
-					std::string groupRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "group", "");
-					if (groupRef.size() > 1 && groupRef[0] == 's')
+					score.timeSkips[tsIndex] = TimeSkip{
+						tsIndex,
+						static_cast<int>(TICKS_PER_BEAT * beat),
+						skip,
+						currentLayer,
+						0, // Base layer TimeSkips have sublayer_id 0
+						2.0f * lane + NUM_LANES / 2,
+						width,
+						speedProd,
+						marker,
+						comment
+					};
+				}
+				else if (sEntityName.find('e') != std::string::npos)
+				{
+					// Explicit Sublayer TimeSkip
+					const auto tsIndex = std::stoi(sEntityName.substr(sEntityName.find('e') + 1));
+					const auto sublayer = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "group");
+					
+					float beat = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT");
+					float skip = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "skip", 1.0f);
+					float lane = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "lane", 0.0f);
+					float width = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", 1.0f);
+					int marker = entity.contains("marker") ? entity["marker"].template get<int>() : 0;
+					std::string comment = entity.contains("comment") ? entity["comment"].template get<std::string>() : "";
+					
+					bool speedProd = false;
+					for (const auto &element : jEntityData)
 					{
-						try { sublayer_id = static_cast<uint8_t>(std::stoi(groupRef.substr(1))); } catch (...) {}
+						if (element.contains("name") && (element["name"] == "originalSkip" || element["name"] == "speed_product"))
+						{
+							speedProd = true;
+							break;
+						}
+					}
+					
+					if (speedProd)
+					{
+						skip = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "originalSkip", skip);
+					}
+
+					uint8_t sublayer_id = 0;
+					if (sublayer.size() > 1 && sublayer[0] == 's')
+					{
+						try { sublayer_id = static_cast<uint8_t>(std::stoi(sublayer.substr(1))); } catch (...) {}
 					}
 
 					score.timeSkips[tsIndex] = TimeSkip{
