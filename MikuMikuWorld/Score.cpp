@@ -744,6 +744,7 @@ namespace MikuMikuWorld
 		}
 
 		// Serialize layers, sublayers and speed changes
+		int namingIndex = 0;
 		for (const auto &layer : score.layers)
 		{
 			const auto layerID = &layer - &score.layers[0];
@@ -819,7 +820,6 @@ namespace MikuMikuWorld
 			});
 
 			// Assign a unified naming index to avoid collisions between SpeedChanges and TimeSkips
-			int namingIndex = 0;
 			for (auto &item : combinedLayerItems)
 			{
 				item.name = "t" + std::to_string(namingIndex++);
