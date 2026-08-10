@@ -240,7 +240,7 @@ namespace MikuMikuWorld
 
 	void ScoreNotePropertiesWindow::update(ScoreContext &context)
 	{
-		if (!context.selectedNotes.size() && !context.selectedSpeedChanges.size() && !context.selectedTimeSkips.size())
+		if (!context.selectedNotes.size() && !context.selectedSpeedChanges.size() && !context.selectedTimeSkips.size() && !context.selectedHiders.size())
 		{
 			ImGui::Text("%s", getString("note_properties_not_selected"));
 			return;
@@ -288,6 +288,18 @@ namespace MikuMikuWorld
 			selectedLayer = it->second.layer_id;
 			selectedLane = it->second.lane;
 		}
+		else if (context.selectedHiders.size() >= 1)
+		{
+			const auto it = context.score.hiders.find(*context.selectedHiders.begin());
+			if (it == context.score.hiders.end())
+			{
+				ImGui::Text("%s", getString("note_properties_not_selected"));
+				return;
+			}
+			selectedTick = it->second.tick;
+			selectedLayer = it->second.layer_id;
+			selectedLane = it->second.lane;
+		}
 		else
 		{
 			ImGui::Text("%s", getString("note_properties_not_selected"));
@@ -326,6 +338,12 @@ namespace MikuMikuWorld
 					if (tsIt != context.score.timeSkips.end())
 						tsIt->second.tick = newTick;
 				}
+				for (auto &id : context.selectedHiders)
+				{
+					const auto hIt = context.score.hiders.find(id);
+					if (hIt != context.score.hiders.end())
+						hIt->second.tick = newTick;
+				}
 				edited = true;
 			}
 
@@ -350,6 +368,12 @@ namespace MikuMikuWorld
 						const auto tsIt = context.score.timeSkips.find(id);
 						if (tsIt != context.score.timeSkips.end())
 							tsIt->second.tick = selectedTick;
+					}
+					for (const auto &id : context.selectedHiders)
+					{
+						const auto hIt = context.score.hiders.find(id);
+						if (hIt != context.score.hiders.end())
+							hIt->second.tick = selectedTick;
 					}
 					edited = true;
 				}
@@ -383,6 +407,12 @@ namespace MikuMikuWorld
 							if (tsIt != context.score.timeSkips.end())
 								tsIt->second.layer_id = i;
 						}
+						for (auto &id : context.selectedHiders)
+						{
+							const auto hIt = context.score.hiders.find(id);
+							if (hIt != context.score.hiders.end())
+								hIt->second.layer_id = i;
+						}
 						edited = true;
 					}
 				}
@@ -415,6 +445,12 @@ namespace MikuMikuWorld
 				{
 					const auto it = context.score.timeSkips.find(id);
 					if (it != context.score.timeSkips.end())
+						it->second.lane = std::clamp(newLane, minL, maxL - it->second.width + 1.f);
+				}
+				for (const auto &id : context.selectedHiders)
+				{
+					const auto it = context.score.hiders.find(id);
+					if (it != context.score.hiders.end())
 						it->second.lane = std::clamp(newLane, minL, maxL - it->second.width + 1.f);
 				}
 				edited = true;
@@ -885,6 +921,100 @@ namespace MikuMikuWorld
 			ImGui::PopID();
 		}
 
+		if (context.selectedHiders.size())
+		{
+			ImGui::PushID("hiders");
+			const auto firstHIt = context.score.hiders.find(*context.selectedHiders.begin());
+			if (firstHIt == context.score.hiders.end())
+			{
+				ImGui::PopID();
+				return;
+			}
+			Hider &hider = firstHIt->second;
+			if (ImGui::CollapsingHeader(
+				IO::concat(ICON_FA_EYE_SLASH, getString("hider"), " ").c_str(),
+				ImGuiTreeNodeFlags_DefaultOpen))
+			{
+				UI::beginPropertyColumns("note_properties_hider");
+
+				if (UI::addIntProperty(getString("opacity"), hider.opacity, "%d", 0, 100))
+				{
+					for (auto id : context.selectedHiders)
+					{
+						const auto it = context.score.hiders.find(id);
+						if (it != context.score.hiders.end())
+							it->second.opacity = std::clamp(hider.opacity, 0, 100);
+					}
+					edited = true;
+				}
+
+				if (UI::addCheckboxProperty(getString("interpolation"), hider.interpolation))
+				{
+					for (auto id : context.selectedHiders)
+					{
+						const auto it = context.score.hiders.find(id);
+						if (it != context.score.hiders.end())
+							it->second.interpolation = hider.interpolation;
+					}
+					edited = true;
+				}
+
+				if (UI::addCheckboxProperty("Is Connector", hider.isConnector))
+				{
+					for (auto id : context.selectedHiders)
+					{
+						const auto it = context.score.hiders.find(id);
+						if (it != context.score.hiders.end())
+							it->second.isConnector = hider.isConnector;
+					}
+					edited = true;
+				}
+
+				UI::endPropertyColumns();
+				UI::beginPropertyColumns("note_properties_hider_comment");
+
+				const char* markerTypes[] = {"None", "Mistake", "Question", "Info"};
+				auto markerChanged = UI::addSelectProperty(getString("note_marker"),
+														   hider.marker,
+														   markerTypes,
+														   arrayLength(markerTypes));
+				if (markerChanged)
+				{
+					for (const auto id : context.selectedHiders)
+					{
+						const auto it = context.score.hiders.find(id);
+						if (it == context.score.hiders.end()) continue;
+						it->second.marker = hider.marker;
+						if (hider.marker == 0)
+						{
+							it->second.comment = "";
+						}
+					}
+					edited = true;
+				}
+				if (hider.marker > 0)
+				{
+					UI::propertyLabel(getString("note_comment"));
+					char commentBuffer[2048];
+					strcpy_s(commentBuffer, sizeof(commentBuffer), hider.comment.c_str());
+					if (ImGui::InputTextMultiline(UI::labelID("note_comment"), commentBuffer, sizeof(commentBuffer), ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 4)))
+					{
+						for (const auto id : context.selectedHiders)
+						{
+							const auto it = context.score.hiders.find(id);
+							if (it != context.score.hiders.end())
+								it->second.comment = commentBuffer;
+						}
+						edited = true;
+					}
+					ImGui::NextColumn();
+				}
+
+				UI::endPropertyColumns();
+			}
+			ImGui::PopID();
+		}
+
 		ImGui::EndDisabled();
 
 		if (edited)
@@ -955,7 +1085,7 @@ namespace MikuMikuWorld
 			ImGui::Separator();
 
 			const bool disable =
-				!(context.selectedNotes.size() + context.selectedSpeedChanges.size() + context.selectedTimeSkips.size());
+				!(context.selectedNotes.size() + context.selectedSpeedChanges.size() + context.selectedTimeSkips.size() + context.selectedHiders.size());
 			ImGui::PushItemFlag(ImGuiItemFlags_Disabled, disable);
 			ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 1 - (0.5f * disable));
 			if (ImGui::Button(getString("create_preset"), ImVec2(-1, presetButtonHeight)))

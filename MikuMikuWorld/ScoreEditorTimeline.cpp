@@ -294,14 +294,15 @@ namespace MikuMikuWorld
 		// The BeginPopupContextWindow function displays the context menu on right click *release*
 		if (ImGui::BeginPopupContextWindow(IMGUI_TITLE(ICON_FA_MUSIC, "notes_timeline")))
 		{
-			bool hasSelection = !scoreContext.selectedNotes.empty() || !scoreContext.selectedSpeedChanges.empty() || !scoreContext.selectedTimeSkips.empty();
+			bool hasSelection = !scoreContext.selectedNotes.empty() || !scoreContext.selectedSpeedChanges.empty() || !scoreContext.selectedTimeSkips.empty() || !scoreContext.selectedHiders.empty();
 
 			if (ImGui::MenuItem(getString("delete"), ToShortcutString(config.input.deleteSelection),
 			                    false, hasSelection))
 			{
 				scoreContext.deleteSelection(scoreContext.selectedNotes,
 				                             scoreContext.selectedSpeedChanges,
-				                             scoreContext.selectedTimeSkips);
+				                             scoreContext.selectedTimeSkips,
+				                             scoreContext.selectedHiders);
 			}
 
 			ImGui::Separator();
@@ -1253,6 +1254,7 @@ namespace MikuMikuWorld
 					context.selectedNotes.clear();
 					context.selectedSpeedChanges.clear();
 					context.selectedTimeSkips.clear();
+					context.selectedHiders.clear();
 				}
 			}
 
@@ -1281,6 +1283,7 @@ namespace MikuMikuWorld
 				context.selectedNotes.clear();
 				context.selectedSpeedChanges.clear();
 				context.selectedTimeSkips.clear();
+				context.selectedHiders.clear();
 			}
 
 			const float yThreshold = (notesHeight * .5f) + 2.f;
@@ -1358,6 +1361,23 @@ namespace MikuMikuWorld
 						context.selectedTimeSkips.erase(id);
 					else
 						context.selectedTimeSkips.insert(id);
+				}
+			}
+
+			for (const auto& [id, h] : context.score.hiders)
+			{
+				const float lx = laneToPosition(h.lane);
+				const float rx = laneToPosition(h.lane + h.width);
+				const float y = -tickToPosition(h.tick);
+
+				if (right > lx && left < rx &&
+				    (h.layer_id == context.selectedLayer || context.showAllLayers) &&
+				    isWithinRange(y, top - yThreshold, bottom + yThreshold))
+				{
+					if (io.KeyAlt)
+						context.selectedHiders.erase(id);
+					else
+						context.selectedHiders.insert(id);
 				}
 			}
 
@@ -1681,7 +1701,7 @@ namespace MikuMikuWorld
 					}
 				}
 			}
-			else if (hoveredNoteID <= -10000)
+			else if (hoveredNoteID <= -10000 && hoveredNoteID > -20000)
 			{
 				int actualTSID = -hoveredNoteID - 10000;
 				if (const auto tsIt = context.score.timeSkips.find(actualTSID);
@@ -1691,6 +1711,19 @@ namespace MikuMikuWorld
 					if (hoverTS.marker > 0 && !hoverTS.comment.empty())
 					{
 						ImGui::SetTooltip("%s", hoverTS.comment.c_str());
+					}
+				}
+			}
+			else if (hoveredNoteID <= -20000)
+			{
+				int actualHiderID = -hoveredNoteID - 20000;
+				if (const auto hIt = context.score.hiders.find(actualHiderID);
+				    hIt != context.score.hiders.end())
+				{
+					const auto& hoverH = hIt->second;
+					if (hoverH.marker > 0 && !hoverH.comment.empty())
+					{
+						ImGui::SetTooltip("%s", hoverH.comment.c_str());
 					}
 				}
 			}
@@ -1709,10 +1742,15 @@ namespace MikuMikuWorld
 				int actualSCID = -hoveredNoteID - 2;
 				context.deleteSelection({}, { actualSCID });
 			}
-			else if (hoveredNoteID <= -10000)
+			else if (hoveredNoteID <= -10000 && hoveredNoteID > -20000)
 			{
 				int actualTSID = -hoveredNoteID - 10000;
 				context.deleteSelection({}, {}, { actualTSID });
+			}
+			else if (hoveredNoteID <= -20000)
+			{
+				int actualHiderID = -hoveredNoteID - 20000;
+				context.deleteSelection({}, {}, {}, { actualHiderID });
 			}
 		}
 		else
@@ -2002,6 +2040,24 @@ namespace MikuMikuWorld
 			updateTimeSkip(ts, edit);
 		}
 
+		for (auto& [id, h] : scoreContext.score.hiders)
+		{
+			const bool layerHidden = scoreContext.score.layers.at(h.layer_id).hidden;
+			if (layerHidden && !scoreContext.showAllLayers)
+			{
+				continue;
+			}
+
+			float yPos = getNoteYPosFromTick(h.tick);
+			if (yPos < 0.f || yPos > size.y + position.y + 100.f)
+				continue;
+
+			if (h.lane < minModifierLane || h.lane > maxModifierLane)
+				continue;
+
+			updateHider(h, edit);
+		}
+
 
 		// 2. RENDER PASS - Unified Batch: Hold connectors (bottom), Previews (middle), Existing notes (top)
 		scoreRenderer->beginBatch();
@@ -2159,6 +2215,30 @@ namespace MikuMikuWorld
 			    0, 0, ts.layer_id == scoreContext.selectedLayer,
 			    false); // isPreview = false
 		}
+
+		for (auto& [id, h] : scoreContext.score.hiders)
+		{
+			const bool layerHidden = scoreContext.score.layers.at(h.layer_id).hidden;
+			if (layerHidden && !scoreContext.showAllLayers)
+			{
+				continue;
+			}
+
+			float yPos = getNoteYPosFromTick(h.tick);
+			if (yPos < 0.f || yPos > size.y + position.y + 100.f)
+				continue;
+
+			if (h.lane < minModifierLane || h.lane > maxModifierLane)
+				continue;
+
+			drawHiderNote(
+			    h,
+			    (scoreContext.showAllLayers || h.layer_id == scoreContext.selectedLayer)
+			        ? currentLayerTint
+			        : otherLayerTint,
+			    0, 0, h.layer_id == scoreContext.selectedLayer,
+			    false); // isPreview = false
+		}
 		skipUpdateAfterSortingSteps = false;
 
 		scoreRenderer->endBatch();
@@ -2198,6 +2278,21 @@ namespace MikuMikuWorld
 			Color tint = isOnSelectedLayer ? Color(1.0f, 1.0f, 1.0f, 1.0f) : Color(0.6f, 0.6f, 0.6f, 0.6f);
 			drawTimeSkipText(ts, tint);
 		}
+
+		// Draw hider texts on top of the OpenGL timeline image
+		for (const auto& [_, h] : scoreContext.score.hiders)
+		{
+			const bool layerHidden = scoreContext.score.layers.at(h.layer_id).hidden;
+			if (layerHidden && !scoreContext.showAllLayers) continue;
+
+			float yPos = getNoteYPosFromTick(h.tick);
+			if (yPos < 0.f || yPos > size.y + position.y + 100.f) continue;
+
+			bool isOnSelectedLayer = (h.layer_id == scoreContext.selectedLayer);
+			Color tint = isOnSelectedLayer ? Color(1.0f, 1.0f, 1.0f, 1.0f) : Color(0.6f, 0.6f, 0.6f, 0.6f);
+			drawHiderText(h, tint);
+		}
+
 
 		if (pasting)
 		{
@@ -2535,6 +2630,42 @@ namespace MikuMikuWorld
 
 			scoreContext.pushHistory("Insert time skip", prev, scoreContext.score);
 		}
+		else if (currentMode == TimelineMode::InsertHider)
+		{
+			const float insertLane =
+			    (float)speedChangeLaneFromCenterPosition(scoreContext.score, hoverLane, edit.noteWidth);
+
+			for (const auto& [_, hider] : scoreContext.score.hiders)
+			{
+				if (hider.tick == hoverTick && hider.lane == insertLane &&
+				    hider.layer_id == scoreContext.selectedLayer && hider.isConnector == edit.isConnectorHider)
+				{
+					return;
+				}
+			}
+
+			Score prev = scoreContext.score;
+
+			const auto id = nextHiderID++;
+			scoreContext.score.hiders[id] = Hider{
+				id,
+				hoverTick,
+				edit.hiderOpacity,
+				scoreContext.selectedLayer,
+				0,
+				insertLane,
+				(float)edit.noteWidth,
+				edit.speedChangeInterpolation || edit.hiderInterpolation,
+				edit.isConnectorHider,
+				0,
+				""
+			};
+
+			scoreContext.clearSelection();
+			scoreContext.selectedHiders.insert(id);
+
+			scoreContext.pushHistory("Insert hider", prev, scoreContext.score);
+		}
 	}
 
 	void ScoreEditorTimeline::previewInput(const EditArgs& edit)
@@ -2604,6 +2735,36 @@ namespace MikuMikuWorld
 				tsPreview.layer_id = scoreContext.selectedLayer;
 				tsPreview.speedProduct = edit.speedChangeInterpolation || edit.speedChangeSpeedProduct;
 				drawTimeSkipNote(tsPreview, hoverTint, 0, 0, true, true);
+			}
+			break;
+		}
+
+		case TimelineMode::InsertHider:
+		{
+			float previewLane = (float)speedChangeLaneFromCenterPosition(scoreContext.score, hoverLane, edit.noteWidth);
+
+			bool exists = false;
+			for (const auto& [_, h] : scoreContext.score.hiders)
+			{
+				if (h.tick == hoverTick && h.lane == previewLane && h.layer_id == scoreContext.selectedLayer && h.isConnector == edit.isConnectorHider)
+				{
+					exists = true;
+					break;
+				}
+			}
+
+			if (!exists)
+			{
+				Hider hPreview{};
+				hPreview.ID = -1;
+				hPreview.tick = hoverTick;
+				hPreview.lane = previewLane;
+				hPreview.width = edit.noteWidth;
+				hPreview.opacity = edit.hiderOpacity;
+				hPreview.layer_id = scoreContext.selectedLayer;
+				hPreview.isConnector = edit.isConnectorHider;
+				hPreview.interpolation = edit.speedChangeInterpolation || edit.hiderInterpolation;
+				drawHiderNote(hPreview, hoverTint, 0, 0, true, true);
 			}
 			break;
 		}
@@ -2705,6 +2866,7 @@ namespace MikuMikuWorld
 		case TimelineMode::InsertTimeSkip:
 		case TimelineMode::InsertTimeSign:
 		case TimelineMode::InsertSpeedChange:
+		case TimelineMode::InsertHider:
 			insertEvent(edit);
 			break;
 
@@ -4116,7 +4278,10 @@ namespace MikuMikuWorld
 			                      n2.layer_id == selectedLayer ? currentLayerTint : otherLayerTint,
 			                      percent1);
 
-			localTint.a = tint.a * std::lerp(0.7, 1, std::lerp(startAlpha, endAlpha, percent1));
+			const float tick1 = std::lerp((float)(n1.tick + offsetTick), (float)(n2.tick + offsetTick), percent1);
+			const float alpha1 = getHiderOpacityAt(tick1, true, selectedLayer) / 100.0f;
+
+			localTint.a = tint.a * std::lerp(0.7f, 1.0f, std::lerp(startAlpha, endAlpha, percent1)) * alpha1;
 
 			Vector2 p1{ xl1, y1 };
 			Vector2 p2{ xl1 + HOLD_SLICE_SIZE, y1 };
@@ -4334,7 +4499,7 @@ namespace MikuMikuWorld
 		}
 	}
 
-	void ScoreEditorTimeline::drawNote(Note& note, const Color& tint, const int offsetTick,
+	void ScoreEditorTimeline::drawNote(Note& note, const Color& tint_, const int offsetTick,
 	                                   const int offsetLane, const bool isOnSelectedLayer,
 	                                   bool isPreview) const
 	{
@@ -4342,6 +4507,9 @@ namespace MikuMikuWorld
 		{
 			return;
 		}
+
+		Color tint = tint_;
+		tint.a *= getHiderOpacityAt(note.tick + offsetTick, false, scoreContext.showAllLayers ? -1 : note.layer_id) / 100.0f;
 
 		Vector2 notePosition{ laneToPosition(note.lane + offsetLane),
 			                  getNoteYPosFromTick(note.tick + offsetTick) };
@@ -4545,6 +4713,118 @@ namespace MikuMikuWorld
 		if (!interpolatesFromPrev && interpolatesToNext)
 			return EaseState::Start;
 		return EaseState::None;
+	}
+
+	float ScoreEditorTimeline::getHiderOpacityAt(const int tick, bool isConnector, const int selectedLayer) const
+	{
+		std::vector<Hider> currentLayerHiders;
+		for (const auto &[i, h] : scoreContext.score.hiders)
+		{
+			if (selectedLayer != -1 && h.layer_id != selectedLayer)
+			{
+				continue;
+			}
+			if (h.sublayer_id != 0)
+			{
+				continue;
+			}
+			if (h.isConnector != isConnector)
+			{
+				continue;
+			}
+			currentLayerHiders.push_back(h);
+		}
+
+		if (currentLayerHiders.empty())
+		{
+			return 100.0f;
+		}
+
+		std::ranges::sort(currentLayerHiders, [](const auto &a, const auto &b) {
+			return a.tick < b.tick;
+		});
+
+		const Hider *curr = nullptr;
+		const Hider *next = nullptr;
+		for (size_t i = 0; i < currentLayerHiders.size(); ++i)
+		{
+			if (currentLayerHiders[i].tick <= tick)
+			{
+				curr = &currentLayerHiders[i];
+				if (i + 1 < currentLayerHiders.size())
+				{
+					next = &currentLayerHiders[i + 1];
+				}
+				else
+				{
+					next = nullptr;
+				}
+			}
+		}
+
+		if (!curr)
+		{
+			return currentLayerHiders[0].opacity;
+		}
+
+		if (curr->interpolation && next)
+		{
+			float ratio = (float)(tick - curr->tick) / (float)(next->tick - curr->tick);
+			return std::lerp((float)curr->opacity, (float)next->opacity, ratio);
+		}
+
+		return curr->opacity;
+	}
+
+	const char* ScoreEditorTimeline::getHiderTextureName(const Hider& hider) const
+	{
+		std::vector<Hider> matchingHiders;
+		for (const auto& [_, h] : scoreContext.score.hiders)
+		{
+			if (h.layer_id == hider.layer_id && h.sublayer_id == hider.sublayer_id && h.isConnector == hider.isConnector)
+			{
+				matchingHiders.push_back(h);
+			}
+		}
+
+		if (hider.ID == -1)
+		{
+			matchingHiders.push_back(hider);
+		}
+
+		if (matchingHiders.size() <= 1)
+		{
+			return hider.isConnector ? "hider_connector" : "hider_note";
+		}
+
+		std::ranges::sort(matchingHiders, [](const Hider& a, const Hider& b) {
+			if (a.tick != b.tick) return a.tick < b.tick;
+			return a.lane < b.lane;
+		});
+
+		size_t idx = 0;
+		for (size_t i = 0; i < matchingHiders.size(); ++i)
+		{
+			if ((hider.ID != -1 && matchingHiders[i].ID == hider.ID) ||
+			    (hider.ID == -1 && matchingHiders[i].tick == hider.tick && matchingHiders[i].lane == hider.lane))
+			{
+				idx = i;
+				break;
+			}
+		}
+
+		if (idx == 0)
+		{
+			return hider.isConnector ? "hider_connector_start" : "hider_note_start";
+		}
+		else if (idx == matchingHiders.size() - 1)
+		{
+			return hider.isConnector ? "hider_connector_end" : "hider_note_end";
+		}
+		else
+		{
+			return hider.isConnector ? "hider_connector_mid" : "hider_note_mid";
+		}
 	}
 
 	void ScoreEditorTimeline::drawSpeedChangeNote(const SpeedChange& speedChange, const Color& tint,
@@ -5579,6 +5859,51 @@ namespace MikuMikuWorld
 					scoreContext.pushHistory("Remove time skip", prev, scoreContext.score);
 				}
 			}
+			else if (eventEdit.editEventType == EventType::Hider)
+			{
+				const auto hider_it = scoreContext.score.hiders.find(eventEdit.editIndex);
+				if (hider_it == scoreContext.score.hiders.end() ||
+				    hider_it->second.sublayer_id)
+				{
+					ImGui::CloseCurrentPopup();
+					ImGui::EndPopup();
+					return;
+				}
+
+				UI::beginPropertyColumns("hider_opacity");
+				UI::addIntProperty(getString("opacity"), eventEdit.editHiderOpacity, "%d", 0, 100);
+				Hider& hider = hider_it->second;
+				if (ImGui::IsItemDeactivatedAfterEdit())
+				{
+					Score prev = scoreContext.score;
+					hider.opacity = std::clamp(eventEdit.editHiderOpacity, 0, 100);
+					scoreContext.pushHistory("Change hider opacity", prev, scoreContext.score);
+				}
+				
+				if (UI::addCheckboxProperty(getString("interpolation"), eventEdit.editInterpolation))
+				{
+					Score prev = scoreContext.score;
+					hider.interpolation = eventEdit.editInterpolation;
+					scoreContext.pushHistory("Change hider interpolation", prev, scoreContext.score);
+				}
+
+				if (UI::addCheckboxProperty("Is Connector", eventEdit.editIsConnectorHider))
+				{
+					Score prev = scoreContext.score;
+					hider.isConnector = eventEdit.editIsConnectorHider;
+					scoreContext.pushHistory("Change hider connector", prev, scoreContext.score);
+				}
+				UI::endPropertyColumns();
+
+				ImGui::Separator();
+				if (ImGui::Button(getString("remove"), ImVec2(-1, UI::btnSmall.y + 2)))
+				{
+					ImGui::CloseCurrentPopup();
+					Score prev = scoreContext.score;
+					scoreContext.score.hiders.erase(eventEdit.editIndex);
+					scoreContext.pushHistory("Remove hider", prev, scoreContext.score);
+				}
+			}
 			else if (eventEdit.editEventType == EventType::Waypoint)
 			{
 				if (eventEdit.editIndex >= scoreContext.score.waypoints.size())
@@ -6303,4 +6628,650 @@ namespace MikuMikuWorld
 	{
 		return tick == note.tick && lane == note.lane && width == note.width;
 	}
+
+	void ScoreEditorTimeline::drawHiderNote(const Hider& hider, const Color& tint,
+	                                           const int offsetTick, const int offsetLane,
+	                                           const bool isOnSelectedLayer, bool isPreview) const
+	{
+		Vector2 notePosition{ laneToPosition(hider.lane + offsetLane),
+			                  getNoteYPosFromTick(hider.tick + offsetTick) };
+		if (notePosition.y < 0.f || notePosition.y > size.y + position.y + 100.f)
+			return;
+
+		const int baseZ = isPreview ? 50 : (isOnSelectedLayer ? 70 : 30);
+		const auto z = baseZ + (int)ZIndex::Note;
+
+		const char* texName = getHiderTextureName(hider);
+
+		float actualWidth = laneToPosition(hider.lane + hider.width) - laneToPosition(hider.lane);
+		float drawX = notePosition.x;
+
+		float spriteSize = laneWidth * 1.75f;
+		scoreRenderer->drawSprite(
+		    { drawX + actualWidth * 0.5f - spriteSize * 0.5f, notePosition.y },
+		    { spriteSize, spriteSize }, texName, tint, z);
+
+		if (hider.sublayer_id)
+		{
+			scoreRenderer->drawSprite(
+			    { drawX + actualWidth - laneWidth / 6.0f, notePosition.y - laneWidth / 2 },
+			    { laneWidth / 3.0f, laneWidth / 2.5f }, "note_grouped_marker", tint, z);
+		}
+
+		if (hider.marker > 0)
+		{
+			const char* markerTex = hider.marker == 1   ? "timeline_mistake_comment"
+			                        : hider.marker == 2 ? "timeline_question_comment"
+			                                               : "timeline_info_comment";
+
+			float markerSize = laneWidth * 0.35f;
+			float markerX = drawX + actualWidth * 0.5f - spriteSize * 0.5f + laneWidth * 0.1f;
+			float markerY = notePosition.y + spriteSize * 0.5f - laneWidth * 0.1f;
+			scoreRenderer->drawSprite({ markerX, markerY }, { markerSize, markerSize },
+			                          markerTex, tint, z + 1);
+		}
+	}
+
+	void ScoreEditorTimeline::drawHiderText(const Hider& hider, const Color& tint,
+	                                           const int offsetTick, const int offsetLane,
+	                                           const bool isOnSelectedLayer, bool isPreview) const
+	{
+		float yPos = getNoteYPosFromTick(hider.tick + offsetTick);
+		if (yPos < position.y || yPos > position.y + size.y)
+			return;
+
+		Vector2 notePosition{ laneToPosition(hider.lane + offsetLane),
+			                  yPos };
+
+		float actualWidth = laneToPosition(hider.lane + hider.width) - laneToPosition(hider.lane);
+		float drawX = laneToPosition(hider.lane + offsetLane);
+
+		std::string str = std::to_string(hider.opacity) + "%";
+
+		ImFont* font = ImGui::GetFont();
+		float largeSize = laneWidth * 0.55f;
+
+		ImVec2 textSize = font->CalcTextSizeA(largeSize, FLT_MAX, 0.0f, str.c_str());
+
+		float centerScreenX = position.x + drawX + actualWidth * 0.5f;
+		float centerScreenY = position.y - tickToPosition(hider.tick + offsetTick) + visualOffset;
+
+		float startX = centerScreenX - textSize.x * 0.5f;
+		float intY = centerScreenY - textSize.y * 0.5f;
+
+		ImU32 textColor = ImGui::ColorConvertFloat4ToU32(ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+
+		ImGui::GetWindowDrawList()->AddText(font, largeSize, { startX, intY }, textColor, str.c_str());
+	}
+
+	bool ScoreEditorTimeline::hiderNoteControl(const Hider& hider, const ImVec2& pos,
+	                                              const ImVec2& noteSz, const char* id,
+	                                              ImGuiMouseCursor cursor, EditArgs& edit)
+	{
+		if (!mouseInTimeline && !isHoldingNote)
+		{
+			return false;
+		}
+
+		if (playing)
+		{
+			return false;
+		}
+
+		ImGui::SetCursorScreenPos(pos);
+		ImGui::InvisibleButton(id, noteSz);
+
+		if (ImGui::IsItemHovered() && !dragging)
+		{
+			ImGui::SetMouseCursor(cursor);
+			if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+			{
+				eventEdit.editIndex = hider.ID;
+				eventEdit.editHiderOpacity = hider.opacity;
+				eventEdit.editInterpolation = hider.interpolation;
+				eventEdit.editIsConnectorHider = hider.isConnector;
+				eventEdit.editEventType = EventType::Hider;
+				isHoldingNote = false;
+				isMovingNote = false;
+				holdingNote = 0;
+				ImGui::ClearActiveID();
+				ImGui::PopID();
+				ImGui::OpenPopup("edit_event");
+				ImGui::PushID(IO::formatString("h_%d", hider.ID).c_str());
+				return false;
+			}
+		}
+
+		if (ImGui::IsItemActivated())
+		{
+			bool YKeyActive = ImGui::IsKeyDown(ImGuiKey_Y);
+			bool ZKeyActive = ImGui::IsKeyDown(ImGuiKey_Z);
+
+			if (YKeyActive || ZKeyActive)
+			{
+				Score prev = scoreContext.score;
+				bool edited = false;
+
+				const auto concerned = scoreContext.selectedHiders.find(hider.ID) != scoreContext.selectedHiders.end()
+					? scoreContext.selectedHiders
+					: std::unordered_set<int>{ hider.ID };
+
+				for (int id : concerned)
+				{
+					const auto it = scoreContext.score.hiders.find(id);
+					if (it != scoreContext.score.hiders.end())
+					{
+						if (YKeyActive) { it->second.interpolation = !it->second.interpolation; edited = true; }
+						if (ZKeyActive) { it->second.isConnector = !it->second.isConnector; edited = true; }
+					}
+				}
+
+				if (edited)
+				{
+					scoreContext.pushHistory("Update hiders", prev, scoreContext.score);
+				}
+			}
+		}
+
+		if (ImGui::IsItemDeactivated())
+		{
+			const auto& io = ImGui::GetIO();
+			bool noChange = false;
+			const auto it = scoreContext.score.hiders.find(hider.ID);
+			if (it != scoreContext.score.hiders.end())
+			{
+				noChange = noteTransformOrigin.tick == it->second.tick &&
+				           noteTransformOrigin.lane == it->second.lane &&
+				           noteTransformOrigin.width == it->second.width;
+			}
+
+			if (noChange && !io.KeyCtrl && !io.KeyAlt)
+			{
+				scoreContext.selectedNotes.clear();
+				scoreContext.selectedSpeedChanges.clear();
+				scoreContext.selectedTimeSkips.clear();
+				scoreContext.selectedHiders.clear();
+				
+				scoreContext.selectedHiders.insert(hider.ID);
+			}
+
+			isHoldingNote = false;
+			holdingNote = 0;
+
+			if (!noChange && !UI::isAnyPopupOpen())
+			{
+				scoreContext.pushHistory("Moved hider", prevUpdateScore, scoreContext.score);
+			}
+		}
+
+		if (ImGui::IsItemActive() && !UI::isAnyPopupOpen())
+		{
+			ImGui::SetMouseCursor(cursor);
+			isHoldingNote = true;
+
+			const auto& io = ImGui::GetIO();
+			int opDiff = 0;
+			if (ImGui::IsKeyPressed(ImGuiKey_W, true)) opDiff = 10;
+			else if (ImGui::IsKeyPressed(ImGuiKey_S, true)) opDiff = -10;
+			else if (ImGui::IsKeyPressed(ImGuiKey_D, true)) opDiff = 1;
+			else if (ImGui::IsKeyPressed(ImGuiKey_A, true)) opDiff = -1;
+			else if (io.MouseWheel != 0 && io.KeyShift) opDiff = io.MouseWheel > 0 ? 1 : -1;
+
+			if (opDiff != 0)
+			{
+				Score prev = scoreContext.score;
+				bool edited = false;
+
+				if (scoreContext.selectedHiders.find(hider.ID) != scoreContext.selectedHiders.end())
+				{
+					for (int hID : scoreContext.selectedHiders)
+					{
+						const auto it = scoreContext.score.hiders.find(hID);
+						if (it != scoreContext.score.hiders.end())
+						{
+							it->second.opacity = std::clamp(it->second.opacity + opDiff, 0, 100);
+							edited = true;
+						}
+					}
+				}
+				else
+				{
+					const auto it = scoreContext.score.hiders.find(hider.ID);
+					if (it != scoreContext.score.hiders.end())
+					{
+						it->second.opacity = std::clamp(it->second.opacity + opDiff, 0, 100);
+						edited = true;
+					}
+				}
+
+				if (edited)
+				{
+					scoreContext.pushHistory("Change hider opacity", prev, scoreContext.score);
+				}
+			}
+
+			if (ImGui::IsMouseDragging(ImGuiMouseButton_Left))
+			{
+				if (!isMovingNote)
+				{
+					prevUpdateScore = scoreContext.score;
+					dragStart = mousePos;
+					isMovingNote = true;
+				}
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	void ScoreEditorTimeline::updateHider(Hider& hider, EditArgs& edit)
+	{
+		if (!(scoreContext.showAllLayers || scoreContext.selectedLayer == hider.layer_id))
+			return;
+
+		const float minLane = MIN_LANE - 2 - scoreContext.score.metadata.laneExtension;
+		const float maxLane = MAX_LANE + 2 + scoreContext.score.metadata.laneExtension;
+
+		const float spriteSize = laneWidth * 1.75f;
+		const float hitboxHeight = notesHeight;
+		const float btnPosY =
+		    position.y - tickToPosition(hider.tick) + visualOffset - (hitboxHeight * 0.5f);
+		float btnPosX = laneToPosition(hider.lane) + position.x - 2.0f;
+		float hitboxWidth = laneToPosition(hider.lane + hider.width) -
+		                    laneToPosition(hider.lane) + 4.0f;
+
+		const ImVec2 pos{ btnPosX, btnPosY };
+		const ImVec2 noteSz{ hitboxWidth, hitboxHeight };
+
+		const auto& io = ImGui::GetIO();
+		if (ImGui::IsMouseHoveringRect(pos, pos + noteSz, false) && mouseInTimeline)
+		{
+			isHoveringNote = true;
+
+			const auto noteYDistance =
+			    std::abs((btnPosY + notesHeight / 2 - visualOffset - position.y) - mousePos.y);
+			if (noteYDistance < minNoteYDistance || io.KeyCtrl)
+			{
+				minNoteYDistance = noteYDistance;
+				hoveredNoteID = -hider.ID - 20000;
+
+				if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !UI::isAnyPopupOpen())
+				{
+					if (!io.KeyCtrl && !io.KeyAlt &&
+						scoreContext.selectedHiders.find(hider.ID) ==
+							scoreContext.selectedHiders.end())
+					{
+						scoreContext.selectedNotes.clear();
+						scoreContext.selectedSpeedChanges.clear();
+						scoreContext.selectedTimeSkips.clear();
+						scoreContext.selectedHiders.clear();
+					}
+
+					if (io.KeyCtrl)
+					{
+						if (hider.sublayer_id != 0)
+						{
+							bool isSelected = scoreContext.selectedHiders.find(hider.ID) != scoreContext.selectedHiders.end();
+							for (const auto& n : scoreContext.score.notes)
+							{
+								if (n.second.sublayer_id == hider.sublayer_id)
+								{
+									if (isSelected)
+										scoreContext.selectedNotes.erase(n.first);
+									else
+										scoreContext.selectedNotes.insert(n.first);
+								}
+							}
+							for (const auto& sc : scoreContext.score.speedChanges)
+							{
+								if (sc.second.sublayer_id == hider.sublayer_id)
+								{
+									if (isSelected)
+										scoreContext.selectedSpeedChanges.erase(sc.first);
+									else
+										scoreContext.selectedSpeedChanges.insert(sc.first);
+								}
+							}
+							for (const auto& ts : scoreContext.score.timeSkips)
+							{
+								if (ts.second.sublayer_id == hider.sublayer_id)
+								{
+									if (isSelected)
+										scoreContext.selectedTimeSkips.erase(ts.first);
+									else
+										scoreContext.selectedTimeSkips.insert(ts.first);
+								}
+							}
+							for (const auto& h : scoreContext.score.hiders)
+							{
+								if (h.second.sublayer_id == hider.sublayer_id)
+								{
+									if (isSelected)
+										scoreContext.selectedHiders.erase(h.first);
+									else
+										scoreContext.selectedHiders.insert(h.first);
+								}
+							}
+						}
+						else
+						{
+							if (scoreContext.selectedHiders.find(hider.ID) !=
+								scoreContext.selectedHiders.end())
+							{
+								scoreContext.selectedHiders.erase(hider.ID);
+							}
+							else
+							{
+								scoreContext.selectedHiders.insert(hider.ID);
+							}
+						}
+					}
+					else
+					{
+						scoreContext.selectedHiders.insert(hider.ID);
+					}
+
+					if (scoreContext.selectedHiders.find(hider.ID) !=
+						scoreContext.selectedHiders.end())
+					{
+						holdingNote = hider.ID;
+						Note TransformProxy;
+						TransformProxy.tick = hider.tick;
+						TransformProxy.lane = hider.lane;
+						TransformProxy.width = hider.width;
+						noteTransformOrigin = NoteTransform::fromNote(TransformProxy);
+					}
+				}
+			}
+		}
+
+		ImGui::PushID(IO::formatString("h_%d", hider.ID).c_str());
+		if (hiderNoteControl(hider, pos, noteSz, "hider_btn",
+		                        ImGuiMouseCursor_Hand, edit))
+		{
+			if (isMovingNote)
+			{
+				const float laneOffset = positionToLane(mousePos.x) - positionToLane(dragStart.x);
+				const float snappedLaneOffset = std::round(laneOffset);
+				const int tickDiff = snapTickFromPos(-mousePos.y) - snapTickFromPos(-dragStart.y);
+
+				float minLaneOffset = -9999.0f;
+				float maxLaneOffset = 9999.0f;
+				for (const auto id : scoreContext.selectedNotes)
+				{
+					const auto it = prevUpdateScore.notes.find(id);
+					if (it == prevUpdateScore.notes.end())
+						continue;
+					const auto& n = it->second;
+					float minL = minLane - n.lane;
+					float maxL = (maxLane - n.width + 1) - n.lane;
+					minLaneOffset = std::max(minLaneOffset, minL);
+					maxLaneOffset = std::min(maxLaneOffset, maxL);
+				}
+				for (const auto id : scoreContext.selectedSpeedChanges)
+				{
+					const auto it = prevUpdateScore.speedChanges.find(id);
+					if (it == prevUpdateScore.speedChanges.end())
+						continue;
+					const auto& sc = it->second;
+					float minL = minLane - sc.lane;
+					float maxL = (maxLane - sc.width + 1) - sc.lane;
+					minLaneOffset = std::max(minLaneOffset, minL);
+					maxLaneOffset = std::min(maxLaneOffset, maxL);
+				}
+				for (const auto id : scoreContext.selectedTimeSkips)
+				{
+					const auto it = prevUpdateScore.timeSkips.find(id);
+					if (it == prevUpdateScore.timeSkips.end())
+						continue;
+					const auto& ts = it->second;
+					float minL = minLane - ts.lane;
+					float maxL = (maxLane - ts.width + 1) - ts.lane;
+					minLaneOffset = std::max(minLaneOffset, minL);
+					maxLaneOffset = std::min(maxLaneOffset, maxL);
+				}
+				for (const auto id : scoreContext.selectedHiders)
+				{
+					const auto it = prevUpdateScore.hiders.find(id);
+					if (it == prevUpdateScore.hiders.end())
+						continue;
+					const auto& h = it->second;
+					float minL = minLane - h.lane;
+					float maxL = (maxLane - h.width + 1) - h.lane;
+					minLaneOffset = std::max(minLaneOffset, minL);
+					maxLaneOffset = std::min(maxLaneOffset, maxL);
+				}
+
+				int minTickDiff = -999999;
+				bool hasLayerStart = false;
+				for (const auto id : scoreContext.selectedNotes)
+				{
+					const auto it = prevUpdateScore.notes.find(id);
+					if (it == prevUpdateScore.notes.end())
+						continue;
+					const auto& n = it->second;
+					minTickDiff = std::max(minTickDiff, -n.tick);
+				}
+				for (const auto id : scoreContext.selectedSpeedChanges)
+				{
+					const auto it = prevUpdateScore.speedChanges.find(id);
+					if (it == prevUpdateScore.speedChanges.end())
+						continue;
+					const auto& sc = it->second;
+					minTickDiff = std::max(minTickDiff, -sc.tick);
+					if (sc.isLayerStart)
+						hasLayerStart = true;
+				}
+				for (const auto id : scoreContext.selectedTimeSkips)
+				{
+					const auto it = prevUpdateScore.timeSkips.find(id);
+					if (it == prevUpdateScore.timeSkips.end())
+						continue;
+					const auto& ts = it->second;
+					minTickDiff = std::max(minTickDiff, -ts.tick);
+				}
+				for (const auto id : scoreContext.selectedHiders)
+				{
+					const auto it = prevUpdateScore.hiders.find(id);
+					if (it == prevUpdateScore.hiders.end())
+						continue;
+					const auto& h = it->second;
+					minTickDiff = std::max(minTickDiff, -h.tick);
+				}
+
+				const float effectiveLaneOffset = std::clamp(snappedLaneOffset, minLaneOffset, maxLaneOffset);
+				const int effectiveTickDiff = hasLayerStart ? 0 : std::max(tickDiff, minTickDiff);
+
+				if (true)
+				{
+					switch (snapMode)
+					{
+					case SnapMode::Relative:
+					{
+						for (const auto id : scoreContext.selectedSpeedChanges)
+						{
+							const auto curIt = scoreContext.score.speedChanges.find(id);
+							const auto prevIt = prevUpdateScore.speedChanges.find(id);
+							if (curIt == scoreContext.score.speedChanges.end() || prevIt == prevUpdateScore.speedChanges.end())
+								continue;
+							SpeedChange& sc = curIt->second;
+							const SpeedChange& prevSC = prevIt->second;
+							if (sc.isLayerStart)
+								continue;
+							sc.lane = std::clamp(prevSC.lane + effectiveLaneOffset, minLane,
+							                     maxLane - sc.width + 1);
+							sc.tick = std::max(prevSC.tick + effectiveTickDiff, 0);
+						}
+						for (const auto id : scoreContext.selectedNotes)
+						{
+							const auto curIt = scoreContext.score.notes.find(id);
+							const auto prevIt = prevUpdateScore.notes.find(id);
+							if (curIt == scoreContext.score.notes.end() || prevIt == prevUpdateScore.notes.end())
+								continue;
+							Note& n = curIt->second;
+							const Note& prevN = prevIt->second;
+							n.lane = std::clamp(prevN.lane + effectiveLaneOffset, minLane,
+							                    maxLane - n.width + 1);
+							n.tick = std::max(prevN.tick + effectiveTickDiff, 0);
+						}
+						for (const auto id : scoreContext.selectedTimeSkips)
+						{
+							const auto curIt = scoreContext.score.timeSkips.find(id);
+							const auto prevIt = prevUpdateScore.timeSkips.find(id);
+							if (curIt == scoreContext.score.timeSkips.end() || prevIt == prevUpdateScore.timeSkips.end())
+								continue;
+							TimeSkip& ts = curIt->second;
+							const TimeSkip& prevTS = prevIt->second;
+							ts.lane = std::clamp(prevTS.lane + effectiveLaneOffset, minLane,
+							                     maxLane - ts.width + 1);
+							ts.tick = std::max(prevTS.tick + effectiveTickDiff, 0);
+						}
+						for (const auto id : scoreContext.selectedHiders)
+						{
+							const auto curIt = scoreContext.score.hiders.find(id);
+							const auto prevIt = prevUpdateScore.hiders.find(id);
+							if (curIt == scoreContext.score.hiders.end() || prevIt == prevUpdateScore.hiders.end())
+								continue;
+							Hider& h = curIt->second;
+							const Hider& prevH = prevIt->second;
+							h.lane = std::clamp(prevH.lane + effectiveLaneOffset, minLane,
+							                     maxLane - h.width + 1);
+							h.tick = std::max(prevH.tick + effectiveTickDiff, 0);
+						}
+						break;
+					}
+					case SnapMode::Absolute:
+					{
+						const auto prevTSIt = prevUpdateScore.hiders.find(hider.ID);
+						if (prevTSIt != prevUpdateScore.hiders.end())
+						{
+							const auto grabbingTick = prevTSIt->second.tick;
+							const auto grabbingTickSnapped =
+							    roundTickDown(grabbingTick + effectiveTickDiff, division);
+							const auto actualDiff = effectiveTickDiff == 0 ? 0 : (grabbingTickSnapped - grabbingTick);
+
+							for (const auto id : scoreContext.selectedSpeedChanges)
+							{
+								const auto curIt = scoreContext.score.speedChanges.find(id);
+								const auto prevIt = prevUpdateScore.speedChanges.find(id);
+								if (curIt == scoreContext.score.speedChanges.end() || prevIt == prevUpdateScore.speedChanges.end())
+									continue;
+								SpeedChange& sc = curIt->second;
+								const SpeedChange& prevSC = prevIt->second;
+								if (sc.isLayerStart)
+									continue;
+								sc.lane = std::clamp(prevSC.lane + effectiveLaneOffset, minLane,
+								                     maxLane - sc.width + 1);
+								sc.tick = std::max(prevSC.tick + actualDiff, 0);
+							}
+							for (const auto id : scoreContext.selectedNotes)
+							{
+								const auto curIt = scoreContext.score.notes.find(id);
+								const auto prevIt = prevUpdateScore.notes.find(id);
+								if (curIt == scoreContext.score.notes.end() || prevIt == prevUpdateScore.notes.end())
+									continue;
+								Note& n = curIt->second;
+								const Note& prevN = prevIt->second;
+								n.lane = std::clamp(prevN.lane + effectiveLaneOffset, minLane,
+								                    maxLane - n.width + 1);
+								n.tick = std::max(prevN.tick + actualDiff, 0);
+							}
+							for (const auto id : scoreContext.selectedTimeSkips)
+							{
+								const auto curIt = scoreContext.score.timeSkips.find(id);
+								const auto prevIt = prevUpdateScore.timeSkips.find(id);
+								if (curIt == scoreContext.score.timeSkips.end() || prevIt == prevUpdateScore.timeSkips.end())
+									continue;
+								TimeSkip& ts = curIt->second;
+								const TimeSkip& prevTS = prevIt->second;
+								ts.lane = std::clamp(prevTS.lane + effectiveLaneOffset, minLane,
+								                     maxLane - ts.width + 1);
+								ts.tick = std::max(prevTS.tick + actualDiff, 0);
+							}
+							for (const auto id : scoreContext.selectedHiders)
+							{
+								const auto curIt = scoreContext.score.hiders.find(id);
+								const auto prevIt = prevUpdateScore.hiders.find(id);
+								if (curIt == scoreContext.score.hiders.end() || prevIt == prevUpdateScore.hiders.end())
+									continue;
+								Hider& h = curIt->second;
+								const Hider& prevH = prevIt->second;
+								h.lane = std::clamp(prevH.lane + effectiveLaneOffset, minLane,
+								                     maxLane - h.width + 1);
+								h.tick = std::max(prevH.tick + actualDiff, 0);
+							}
+						}
+						break;
+					}
+					case SnapMode::IndividualAbsolute:
+					{
+						for (const auto id : scoreContext.selectedNotes)
+						{
+							const auto curIt = scoreContext.score.notes.find(id);
+							const auto prevIt = prevUpdateScore.notes.find(id);
+							if (curIt == scoreContext.score.notes.end() || prevIt == prevUpdateScore.notes.end())
+								continue;
+							Note& n = curIt->second;
+							const Note& prevN = prevIt->second;
+							const auto shiftedTick = prevN.tick + effectiveTickDiff;
+							n.lane = std::clamp(prevN.lane + effectiveLaneOffset, minLane,
+							                    maxLane - n.width + 1);
+							n.tick = std::max(roundTickDown(shiftedTick, division), 0);
+						}
+						for (const auto id : scoreContext.selectedSpeedChanges)
+						{
+							const auto curIt = scoreContext.score.speedChanges.find(id);
+							const auto prevIt = prevUpdateScore.speedChanges.find(id);
+							if (curIt == scoreContext.score.speedChanges.end() || prevIt == prevUpdateScore.speedChanges.end())
+								continue;
+							SpeedChange& sc = curIt->second;
+							const SpeedChange& prevSC = prevIt->second;
+							if (sc.isLayerStart)
+								continue;
+							const auto shiftedTick = prevSC.tick + effectiveTickDiff;
+							sc.lane = std::clamp(prevSC.lane + effectiveLaneOffset, minLane,
+							                     maxLane - sc.width + 1);
+							sc.tick = std::max(roundTickDown(shiftedTick, division), 0);
+						}
+						for (const auto id : scoreContext.selectedTimeSkips)
+						{
+							const auto curIt = scoreContext.score.timeSkips.find(id);
+							const auto prevIt = prevUpdateScore.timeSkips.find(id);
+							if (curIt == scoreContext.score.timeSkips.end() || prevIt == prevUpdateScore.timeSkips.end())
+								continue;
+							TimeSkip& ts = curIt->second;
+							const TimeSkip& prevTS = prevIt->second;
+							const auto shiftedTick = prevTS.tick + effectiveTickDiff;
+							ts.lane = std::clamp(prevTS.lane + effectiveLaneOffset, minLane,
+							                     maxLane - ts.width + 1);
+							ts.tick = std::max(roundTickDown(shiftedTick, division), 0);
+						}
+						for (const auto id : scoreContext.selectedHiders)
+						{
+							const auto curIt = scoreContext.score.hiders.find(id);
+							const auto prevIt = prevUpdateScore.hiders.find(id);
+							if (curIt == scoreContext.score.hiders.end() || prevIt == prevUpdateScore.hiders.end())
+								continue;
+							Hider& h = curIt->second;
+							const Hider& prevH = prevIt->second;
+							const auto shiftedTick = prevH.tick + effectiveTickDiff;
+							h.lane = std::clamp(prevH.lane + effectiveLaneOffset, minLane,
+							                     maxLane - h.width + 1);
+							h.tick = std::max(roundTickDown(shiftedTick, division), 0);
+						}
+						break;
+					}
+					default:
+						break;
+					}
+				}
+			}
+		}
+
+		if (ImGui::IsItemDeactivated())
+			isMovingNote = false;
+		ImGui::PopID();
+	}
+
 } // namespace MikuMikuWorld

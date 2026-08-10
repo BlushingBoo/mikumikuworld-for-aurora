@@ -165,7 +165,9 @@ namespace MikuMikuWorld
 			int editTimeSignatureDenominator = 4;
 
 			float editSpeedChange = 1.f;
+			int editHiderOpacity = 100;
 			bool editInterpolation = false;
+			bool editIsConnectorHider = false;
 
 			std::string editWaypointName;
 		} eventEdit{};
@@ -189,6 +191,9 @@ namespace MikuMikuWorld
 
 		void drawSpeedChangeText(const SpeedChange& speedChange, const int offsetTick = 0,
 		                         const int offsetLane = 0) const;
+
+		float getHiderOpacityAt(const int tick, bool isConnector, const int selectedLayer) const;
+		const char* getHiderTextureName(const Hider& hider) const;
 
 		/// @brief Draw the line/curve connecting 2 consecutive notes in a hold
 		/// @param n1 
@@ -283,6 +288,11 @@ namespace MikuMikuWorld
 		void drawTimeSkipText(const TimeSkip &timeSkip, const Color &tint, const int offsetTick = 0, const int offsetLane = 0, const bool isOnSelectedLayer = true, bool isPreview = false) const;
 		void updateTimeSkip(TimeSkip &timeSkip, EditArgs &edit);
 		bool timeSkipNoteControl(const TimeSkip &timeSkip, const ImVec2 &pos, const ImVec2 &size, const char *id, ImGuiMouseCursor cursor, EditArgs &edit);
+		
+		void drawHiderNote(const Hider &hider, const Color &tint, const int offsetTick = 0, const int offsetLane = 0, const bool isOnSelectedLayer = true, bool isPreview = false) const;
+		void drawHiderText(const Hider &hider, const Color &tint, const int offsetTick = 0, const int offsetLane = 0, const bool isOnSelectedLayer = true, bool isPreview = false) const;
+		void updateHider(Hider &hider, EditArgs &edit);
+		bool hiderNoteControl(const Hider &hider, const ImVec2 &pos, const ImVec2 &size, const char *id, ImGuiMouseCursor cursor, EditArgs &edit);
 
 		/// @brief The waypoint graphical representation
 		/// @param score A reference to the score necessary for relative positioning
@@ -303,6 +313,7 @@ namespace MikuMikuWorld
 		void insertFlickRight(const EditArgs &edit) const;
 		void insertFlickUp(const EditArgs &edit) const;
 		void insertFlickDown(const EditArgs &edit) const;
+		void insertHider(const EditArgs &edit) const;
 		void insertEvent(const EditArgs &edit);
 		void updateNoteSE();
 		void contextMenu() const;

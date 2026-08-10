@@ -137,14 +137,19 @@ namespace jsonIO
 	nlohmann::json timeSkipToJson(const mmw::TimeSkip &timeSkip);
 	mmw::TimeSkip jsonToTimeSkip(const nlohmann::json &data);
 
+	nlohmann::json serializeHiders(const std::unordered_map<int, mmw::Hider> &hiders);
+	nlohmann::json hiderToJson(const mmw::Hider &hider);
+	mmw::Hider jsonToHider(const nlohmann::json &data);
+
 	nlohmann::json serializeSelection(const mmw::Score &score,
 									  const std::unordered_set<int> &selection,
 									  const std::unordered_set<int> &speedChangeSelection,
 									  int baseTick = 0);
 
 	nlohmann::json serializeSelection(const mmw::Score &score,
-									  const std::unordered_set<int> &selection,
+									  const std::unordered_set<int> &noteSelection,
 									  const std::unordered_set<int> &speedChangeSelection,
 									  const std::unordered_set<int> &timeSkipSelection,
-									  int baseTick = 0);
+									  const std::unordered_set<int> &hiderSelection,
+									  const int baseTick = 0);
 }

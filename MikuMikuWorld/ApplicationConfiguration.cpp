@@ -164,6 +164,23 @@ namespace MikuMikuWorld
 					}
 				}
 			}
+
+			if (!bindingsJson.contains("timeline_hider") ||
+			    (bindingsJson.contains("timeline_bpm") && bindingsJson["timeline_bpm"].is_array() && bindingsJson["timeline_bpm"].size() > 0 && (bindingsJson["timeline_bpm"][0] == "6" || bindingsJson["timeline_bpm"][0] == "Keypad6")) ||
+			    (bindingsJson.contains("timeline_hider") && bindingsJson["timeline_hider"].is_array() && bindingsJson["timeline_hider"].size() > 0 && (bindingsJson["timeline_hider"][0] == "8" || bindingsJson["timeline_hider"][0] == "Keypad8")))
+			{
+				input.timelineHider.bindings[0] = ImGuiKey_6;
+				input.timelineHider.bindings[1] = ImGuiKey_Keypad6;
+				input.timelineHider.count = 2;
+
+				input.timelineBpm.bindings[0] = ImGuiKey_7;
+				input.timelineBpm.bindings[1] = ImGuiKey_Keypad7;
+				input.timelineBpm.count = 2;
+
+				input.timelineTimeSignature.bindings[0] = ImGuiKey_8;
+				input.timelineTimeSignature.bindings[1] = ImGuiKey_Keypad8;
+				input.timelineTimeSignature.count = 2;
+			}
 		}
 
 		if (jsonIO::arrayHasData(config, "recent_files"))

@@ -51,8 +51,9 @@ namespace MikuMikuWorld
 		MultiInputBinding timelineHoldMid = {"timeline_hold_step", { ImGuiKey_3 }, { ImGuiKey_Keypad3 }};
 		MultiInputBinding timelineSpeedChange = {"timeline_speed_change", { ImGuiKey_4 }, { ImGuiKey_Keypad4 }};
 		MultiInputBinding timelineTimeSkip = {"timeline_time_skip", { ImGuiKey_5 }, { ImGuiKey_Keypad5 }};
-		MultiInputBinding timelineBpm = {"timeline_bpm", { ImGuiKey_6 }, { ImGuiKey_Keypad6 }};
-		MultiInputBinding timelineTimeSignature = {"timeline_time_signature", { ImGuiKey_7 }, { ImGuiKey_Keypad7 }};
+		MultiInputBinding timelineHider = {"timeline_hider", { ImGuiKey_6 }, { ImGuiKey_Keypad6 }};
+		MultiInputBinding timelineBpm = {"timeline_bpm", { ImGuiKey_7 }, { ImGuiKey_Keypad7 }};
+		MultiInputBinding timelineTimeSignature = {"timeline_time_signature", { ImGuiKey_8 }, { ImGuiKey_Keypad8 }};
 
 		// Timeline note modifier keys
 		MultiInputBinding makeFlickLeft = {"make_flick_left", { ImGuiKey_A }};
@@ -238,6 +239,7 @@ namespace MikuMikuWorld
 		&config.input.timelineTimeSkip,
 		&config.input.timelineTimeSignature,
 		&config.input.timelineSpeedChange,
+		&config.input.timelineHider,
 
 		// Timeline note modifier keys
 		&config.input.makeFlickLeft,

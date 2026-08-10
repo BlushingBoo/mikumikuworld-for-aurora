@@ -21,7 +21,8 @@ namespace MikuMikuWorld
 		nullptr,                             nullptr,
 		nullptr,                             nullptr,
 		&config.input.timelineBpm,           &config.input.timelineTimeSkip,
-		&config.input.timelineTimeSignature, &config.input.timelineSpeedChange,
+		&config.input.timelineHider,         &config.input.timelineTimeSignature,
+		&config.input.timelineSpeedChange,
 	};
 
 	static constexpr const char *TOOLBAR_HOLD_STEP_NAMES[] = {"normal", "hidden", "skip"};
@@ -847,6 +848,7 @@ namespace MikuMikuWorld
 			TimelineMode::InsertHoldMid,
 			TimelineMode::InsertSpeedChange,
 			TimelineMode::InsertTimeSkip,
+			TimelineMode::InsertHider,
 			TimelineMode::InsertBPM,
 			TimelineMode::InsertTimeSign
 		};

@@ -93,13 +93,14 @@ namespace jsonIO
 							const std::unordered_set<int> &speedChangeSelection,
 							const int baseTick)
 	{
-		return serializeSelection(score, noteSelection, speedChangeSelection, {}, baseTick);
+		return serializeSelection(score, noteSelection, speedChangeSelection, {}, {}, baseTick);
 	}
 
 	json serializeSelection(const mmw::Score &score,
 							const std::unordered_set<int> &noteSelection,
 							const std::unordered_set<int> &speedChangeSelection,
 							const std::unordered_set<int> &timeSkipSelection,
+							const std::unordered_set<int> &hiderSelection,
 							const int baseTick)
 	{
 		json data, notes, holds, speedChanges;
@@ -246,6 +247,19 @@ namespace jsonIO
 		data["speedChanges"] = speedChanges;
 		data["timeSkips"] = timeSkips;
 
+		json hiders = json::array();
+		for (const int id : hiderSelection)
+		{
+			if (score.hiders.find(id) != score.hiders.end())
+			{
+				const mmw::Hider &hider = score.hiders.at(id);
+				json hData = hiderToJson(hider);
+				hData["tick"] = hider.tick - baseTick;
+				hiders.push_back(hData);
+			}
+		}
+		data["hiders"] = hiders;
+
 		return data;
 	}
 
@@ -285,12 +299,60 @@ namespace jsonIO
 		return ts;
 	}
 
+	json hiderToJson(const mmw::Hider &hider)
+	{
+		json data;
+		data["tick"] = hider.tick;
+		data["opacity"] = hider.opacity;
+		data["layer_id"] = hider.layer_id;
+		data["sublayer_id"] = hider.sublayer_id;
+		data["lane"] = hider.lane;
+		data["width"] = hider.width;
+		data["interpolation"] = hider.interpolation;
+		data["connector"] = hider.isConnector;
+		if (hider.marker > 0)
+		{
+			data["marker"] = hider.marker;
+		}
+		if (!hider.comment.empty())
+		{
+			data["comment"] = hider.comment;
+		}
+		return data;
+	}
+
+	mmw::Hider jsonToHider(const json &data)
+	{
+		mmw::Hider h;
+		h.tick = tryGetValue<int>(data, "tick", 0);
+		h.opacity = tryGetValue<int>(data, "opacity", 100);
+		h.layer_id = tryGetValue<int>(data, "layer_id", 0);
+		h.sublayer_id = tryGetValue<uint8_t>(data, "sublayer_id", 0);
+		h.lane = tryGetValue<float>(data, "lane", 0.0f);
+		h.width = tryGetValue<float>(data, "width", 1.0f);
+		h.interpolation = tryGetValue<bool>(data, "interpolation", false);
+		h.isConnector = tryGetValue<bool>(data, "connector", false);
+		h.marker = tryGetValue<int>(data, "marker", 0);
+		h.comment = tryGetValue<std::string>(data, "comment", "");
+		return h;
+	}
+
 	json serializeTimeSkips(const std::unordered_map<int, mmw::TimeSkip> &timeSkips)
 	{
 		json data = json::array();
 		for (const auto &[id, ts] : timeSkips)
 		{
 			data.push_back(timeSkipToJson(ts));
+		}
+		return data;
+	}
+
+	json serializeHiders(const std::unordered_map<int, mmw::Hider> &hiders)
+	{
+		json data = json::array();
+		for (const auto &[id, h] : hiders)
+		{
+			data.push_back(hiderToJson(h));
 		}
 		return data;
 	}

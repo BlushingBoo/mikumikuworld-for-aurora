@@ -135,9 +135,9 @@ namespace MikuMikuWorld
 		}
 	}
 
-	void ScoreContext::deleteSelection(const std::unordered_set<int> noteList, const std::unordered_set<int> highSpeedChangeList, const std::unordered_set<int> timeSkipList)
+	void ScoreContext::deleteSelection(const std::unordered_set<int> noteList, const std::unordered_set<int> highSpeedChangeList, const std::unordered_set<int> timeSkipList, const std::unordered_set<int> hiderList)
 	{
-		if (noteList.empty() && highSpeedChangeList.empty() && timeSkipList.empty())
+		if (noteList.empty() && highSpeedChangeList.empty() && timeSkipList.empty() && hiderList.empty())
 		{
 			return;
 		}
@@ -268,9 +268,17 @@ namespace MikuMikuWorld
 			edited = true;
 		}
 
+		for (const auto &id : hiderList)
+		{
+			score.hiders.erase(id);
+			selectedHiders.erase(id);
+
+			edited = true;
+		}
+
 		if (edited)
 		{
-			pushHistory("Delete notes/speed changes/time skips", prev, score);
+			pushHistory("Delete notes/speed changes/time skips/hiders", prev, score);
 		}
 	}
 
@@ -872,7 +880,7 @@ namespace MikuMikuWorld
 
 	void ScoreContext::copySelection()
 	{
-		if (selectedNotes.empty() && selectedSpeedChanges.empty() && selectedTimeSkips.empty())
+		if (selectedNotes.empty() && selectedSpeedChanges.empty() && selectedTimeSkips.empty() && selectedHiders.empty())
 		{
 			return;
 		}
@@ -924,7 +932,26 @@ namespace MikuMikuWorld
 			}
 		}
 
-		const auto data = jsonIO::serializeSelection(score, selectedNotes, copyableSpeedChanges, selectedTimeSkips, minTick);
+		if (!selectedHiders.empty())
+		{
+			// Filter to only valid IDs
+			std::vector<int> validHiderIds;
+			for (const int id : selectedHiders)
+			{
+				if (score.hiders.find(id) != score.hiders.end())
+					validHiderIds.push_back(id);
+			}
+			if (!validHiderIds.empty())
+			{
+				const int minHiderId = *std::ranges::min_element(validHiderIds, [this](const int id1, const int id2)
+				{
+					return score.hiders.at(id1).tick < score.hiders.at(id2).tick;
+				});
+				minTick = std::min(minTick, score.hiders.at(minHiderId).tick);
+			}
+		}
+
+		const auto data = jsonIO::serializeSelection(score, selectedNotes, copyableSpeedChanges, selectedTimeSkips, selectedHiders, minTick);
 
 		std::string clipboard{CLIPBOARD_SIGNATURE};
 		clipboard.append(data.dump());
@@ -1914,6 +1941,11 @@ namespace MikuMikuWorld
 		{
 			selectedTimeSkips.insert(it.first);
 		}
+		selectedHiders.clear();
+		for (auto &it : score.hiders)
+		{
+			selectedHiders.insert(it.first);
+		}
 	}
 
 	void ScoreContext::clearSelection()
@@ -1921,6 +1953,7 @@ namespace MikuMikuWorld
 		selectedNotes.clear();
 		selectedSpeedChanges.clear();
 		selectedTimeSkips.clear();
+		selectedHiders.clear();
 	}
 
 	ScoreMetadata EditorScoreData::toScoreMetadata() const

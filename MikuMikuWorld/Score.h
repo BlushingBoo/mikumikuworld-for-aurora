@@ -20,6 +20,7 @@ namespace MikuMikuWorld
 {
 	extern int nextSpeedChangeID;
 	extern int nextTimeSkipID;
+	extern int nextHiderID;
 
 	/// @brief Notes' layer
 	struct Layer
@@ -100,6 +101,21 @@ namespace MikuMikuWorld
 		std::string comment;
 	};
 
+	struct Hider
+	{
+		int ID{-1};
+		int tick{0};
+		int opacity{100};
+		int layer_id = 0;
+		uint8_t sublayer_id{0};
+		float lane{0.0f};
+		float width{1.0f};
+		bool interpolation{false};
+		bool isConnector{false};
+		int marker{0};
+		std::string comment;
+	};
+
 	struct ScoreMetadata
 	{
 		std::string musicFile;
@@ -124,6 +140,7 @@ namespace MikuMikuWorld
 		std::map<int, TimeSignature> timeSignatures;
 		std::unordered_map<int, SpeedChange> speedChanges;
 		std::unordered_map<int, TimeSkip> timeSkips;
+		std::unordered_map<int, Hider> hiders;
 		std::vector<Layer> layers;
 
 		// Needed because sublayers can be created and removed randomly and we need to serialize only those that exist at the time of saving

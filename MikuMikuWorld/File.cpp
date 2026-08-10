@@ -254,7 +254,13 @@ namespace IO
 			outputFilename = saveDlg.result();
 			if (!outputFilename.empty() && !defaultExtension.empty())
 			{
-				if (!outputFilename.ends_with(defaultExtension))
+				bool endsWithExt = false;
+				if (outputFilename.length() >= defaultExtension.length())
+				{
+					endsWithExt = (0 == outputFilename.compare(outputFilename.length() - defaultExtension.length(), defaultExtension.length(), defaultExtension));
+				}
+				
+				if (!endsWithExt)
 				{
 					outputFilename += defaultExtension;
 				}

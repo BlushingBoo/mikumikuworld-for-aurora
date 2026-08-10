@@ -474,6 +474,97 @@ namespace MikuMikuWorld
 					};
 				}
 			}
+			else if (sEntityArchetype == "NoteHider" || sEntityArchetype == "ConnectorHider")
+			{
+				// Only load base layer Hiders (they start with 'h' or a number)
+				if (sEntityName[0] == 'h' || std::isdigit(sEntityName[0]))
+				{
+					int hIndex = nextHiderID++;
+					float beat = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT");
+					float percentage = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "percentage", 1.0f);
+					float lane = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "lane", 0.0f);
+					float width = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", 1.0f);
+					int marker = entity.contains("marker") ? entity["marker"].template get<int>() : 0;
+					std::string comment = entity.contains("comment") ? entity["comment"].template get<std::string>() : "";
+					
+					bool easeFlag = false;
+					for (const auto &element : jEntityData)
+					{
+						if (element.contains("name") && (element["name"] == "ease" || element["name"] == "interpolation"))
+						{
+							if (element.contains("value"))
+							{
+								if (element["value"].is_boolean()) easeFlag = element["value"].get<bool>();
+								else if (element["value"].is_number()) easeFlag = (element["value"].get<float>() != 0.0f);
+								else easeFlag = true;
+							}
+							else easeFlag = true;
+						}
+					}
+					
+					score.hiders[hIndex] = Hider{
+						hIndex,
+						static_cast<int>(TICKS_PER_BEAT * beat),
+						static_cast<int>(std::round(percentage * 100.0f)),
+						currentLayer,
+						0, // Base layer Hiders have sublayer_id 0
+						2.0f * lane + NUM_LANES / 2,
+						width,
+						easeFlag,
+						sEntityArchetype == "ConnectorHider",
+						marker,
+						comment
+					};
+				}
+				else if (sEntityName.find('e') != std::string::npos)
+				{
+					// Explicit Sublayer Hider
+					int hIndex = nextHiderID++;
+					const auto sublayer = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "group");
+					
+					float beat = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT");
+					float percentage = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "percentage", 1.0f);
+					float lane = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "lane", 0.0f);
+					float width = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", 1.0f);
+					int marker = entity.contains("marker") ? entity["marker"].template get<int>() : 0;
+					std::string comment = entity.contains("comment") ? entity["comment"].template get<std::string>() : "";
+					
+					bool easeFlag = false;
+					for (const auto &element : jEntityData)
+					{
+						if (element.contains("name") && (element["name"] == "ease" || element["name"] == "interpolation"))
+						{
+							if (element.contains("value"))
+							{
+								if (element["value"].is_boolean()) easeFlag = element["value"].get<bool>();
+								else if (element["value"].is_number()) easeFlag = (element["value"].get<float>() != 0.0f);
+								else easeFlag = true;
+							}
+							else easeFlag = true;
+						}
+					}
+
+					uint8_t sublayer_id = 0;
+					if (sublayer.size() > 1 && sublayer[0] == 's')
+					{
+						try { sublayer_id = static_cast<uint8_t>(std::stoi(sublayer.substr(1))); } catch (...) {}
+					}
+
+					score.hiders[hIndex] = Hider{
+						hIndex,
+						static_cast<int>(TICKS_PER_BEAT * beat),
+						static_cast<int>(std::round(percentage * 100.0f)),
+						currentLayer,
+						sublayer_id,
+						2.0f * lane + NUM_LANES / 2,
+						width,
+						easeFlag,
+						sEntityArchetype == "ConnectorHider",
+						marker,
+						comment
+					};
+				}
+			}
 
 			// Deserialize waypoints
 			if (sEntityArchetype == "Waypoint")
@@ -1667,6 +1758,224 @@ namespace MikuMikuWorld
 			}
 			entity["data"] = tsData;
 			entities.push_back(entity);
+		}
+
+		// Serialize Hiders
+		int hiderNamingIndex = 0;
+		for (const auto &layer : score.layers)
+		{
+			const auto layerID = &layer - &score.layers[0];
+			for (int type = 0; type < 2; ++type) // 0 = NoteHider, 1 = ConnectorHider
+			{
+				bool isConnector = (type == 1);
+				std::string hiderArchetype = isConnector ? "ConnectorHider" : "NoteHider";
+				std::string hiderNextAttr = isConnector ? "nextConnectorHider" : "nextNoteHider";
+				
+				// Get base layer hiders
+				std::vector<Hider> parentHiders;
+				for (const auto &[id, h] : score.hiders)
+				{
+					if (h.layer_id == layerID && h.sublayer_id == 0 && h.isConnector == isConnector)
+						parentHiders.push_back(h);
+				}
+				std::ranges::sort(parentHiders, [](const Hider &a, const Hider &b) {
+					if (a.tick != b.tick) return a.tick < b.tick;
+					return a.lane < b.lane;
+				});
+
+				// Helper to get active opacity limit for double interpolation
+				auto getOpacityLimit = [](const std::vector<Hider>& hds, int tick, bool leftLimit) -> float {
+					if (hds.empty()) return 1.0f;
+					if (tick < hds.front().tick) return 1.0f;
+
+					auto it = std::upper_bound(hds.begin(), hds.end(), tick,
+						[](int t, const Hider& h) { return t < h.tick; });
+					auto active = std::prev(it);
+
+					if (leftLimit && it != hds.end() && it->tick == tick)
+					{
+						if (active != hds.begin() && active->tick == tick)
+						{
+							active = std::prev(active);
+						}
+					}
+
+					if (!active->interpolation || it == hds.end())
+						return active->opacity / 100.0f;
+
+					float t = static_cast<float>(tick - active->tick) / (it->tick - active->tick);
+					float v0 = active->opacity / 100.0f;
+					float v1 = it->opacity / 100.0f;
+					return v0 + t * (v1 - v0);
+				};
+
+				std::unordered_set<uint8_t> usedSublayers;
+				usedSublayers.insert(0);
+				for (const auto &[id, h] : score.hiders)
+				{
+					if (h.layer_id == layerID && h.isConnector == isConnector)
+						usedSublayers.insert(h.sublayer_id);
+				}
+
+				for (uint8_t sublayerID : usedSublayers)
+				{
+					std::vector<Hider> sublayerHiders;
+					for (const auto &[id, h] : score.hiders)
+					{
+						if (h.layer_id == layerID && h.sublayer_id == sublayerID && h.isConnector == isConnector)
+							sublayerHiders.push_back(h);
+					}
+					std::ranges::sort(sublayerHiders, [](const Hider &a, const Hider &b) {
+						if (a.tick != b.tick) return a.tick < b.tick;
+						return a.lane < b.lane;
+					});
+
+					struct SerializedHider
+					{
+						int tick;
+						float percentage;
+						float lane;
+						float width;
+						bool interpolation;
+						int marker;
+						std::string comment;
+						std::string name;
+					};
+					std::vector<SerializedHider> emitted;
+
+					if (sublayerID == 0)
+					{
+						for (const auto &h : parentHiders)
+						{
+							SerializedHider sh;
+							sh.tick = h.tick;
+							sh.percentage = h.opacity / 100.0f;
+							sh.lane = h.lane;
+							sh.width = h.width;
+							sh.interpolation = h.interpolation;
+							sh.marker = h.marker;
+							sh.comment = h.comment;
+							sh.name = "h" + std::to_string(hiderNamingIndex++);
+							emitted.push_back(sh);
+						}
+					}
+					else
+					{
+						std::vector<int> breakpoints;
+						for (const auto &h : parentHiders) breakpoints.push_back(h.tick);
+						for (const auto &h : sublayerHiders) breakpoints.push_back(h.tick);
+						
+						if (breakpoints.empty()) continue;
+						
+						std::ranges::sort(breakpoints);
+						breakpoints.erase(std::unique(breakpoints.begin(), breakpoints.end()), breakpoints.end());
+
+						for (size_t i = 0; i < breakpoints.size(); ++i)
+						{
+							int b = breakpoints[i];
+							
+							auto sIt = std::ranges::find_if(sublayerHiders, [b](const Hider& h) { return h.tick == b; });
+							bool hasExplicit = (sIt != sublayerHiders.end());
+
+							float parentVal = getOpacityLimit(parentHiders, b, false);
+							float sublayerVal = getOpacityLimit(sublayerHiders, b, false);
+							
+							SerializedHider sh;
+							sh.tick = b;
+							sh.percentage = parentVal * sublayerVal;
+							sh.lane = hasExplicit ? sIt->lane : 0.0f;
+							sh.width = hasExplicit ? sIt->width : 1.0f;
+							sh.marker = hasExplicit ? sIt->marker : 0;
+							sh.comment = hasExplicit ? sIt->comment : "";
+							sh.name = "he" + std::to_string(hiderNamingIndex++);
+							
+							bool parentInterpolates = false;
+							auto pActIt = std::upper_bound(parentHiders.begin(), parentHiders.end(), b,
+								[](int t, const Hider& h) { return t < h.tick; });
+							if (pActIt != parentHiders.begin())
+							{
+								auto pAct = std::prev(pActIt);
+								parentInterpolates = pAct->interpolation && pActIt != parentHiders.end();
+							}
+							
+							bool sublayerInterpolates = false;
+							auto sActIt = std::upper_bound(sublayerHiders.begin(), sublayerHiders.end(), b,
+								[](int t, const Hider& h) { return t < h.tick; });
+							if (sActIt != sublayerHiders.begin())
+							{
+								auto sAct = std::prev(sActIt);
+								sublayerInterpolates = sAct->interpolation && sActIt != sublayerHiders.end();
+							}
+
+							sh.interpolation = parentInterpolates || sublayerInterpolates;
+							emitted.push_back(sh);
+
+							if (parentInterpolates && sublayerInterpolates && i + 1 < breakpoints.size())
+							{
+								int nextB = breakpoints[i+1];
+								const int APPROXIMATION_STEP = std::max(1, config.doubleInterpolationDensity);
+								for (int t = b + APPROXIMATION_STEP; t < nextB; t += APPROXIMATION_STEP)
+								{
+									float pVal = getOpacityLimit(parentHiders, t, false);
+									float sVal = getOpacityLimit(sublayerHiders, t, false);
+									
+									SerializedHider intSh;
+									intSh.tick = t;
+									intSh.percentage = pVal * sVal;
+									intSh.lane = 0.0f;
+									intSh.width = 1.0f;
+									intSh.interpolation = true;
+									intSh.marker = 0;
+									intSh.name = "hi" + std::to_string(hiderNamingIndex++);
+									emitted.push_back(intSh);
+								}
+							}
+						}
+					}
+
+					for (size_t i = 0; i < emitted.size(); ++i)
+					{
+						const auto &sh = emitted[i];
+						std::string nextRef = (i + 1 < emitted.size()) ? emitted[i+1].name : "";
+
+						entityData.push_back({{"name", "#BEAT"},
+											  {"value", sh.tick / static_cast<float>(TICKS_PER_BEAT)}});
+						entityData.push_back({{"name", "percentage"},
+											  {"value", sh.percentage}});
+						entityData.push_back({{"name", "lane"},
+											  {"value", (sh.lane - NUM_LANES / 2) / 2.0f}});
+						if (sh.width != 1.0f)
+							entityData.push_back({{"name", "width"}, {"value", sh.width}});
+						if (sh.interpolation)
+							entityData.push_back({{"name", "ease"}, {"value", 1.0f}});
+						if (sublayerID > 0)
+						{
+							entityData.push_back({{"name", "group"}, {"ref", "s" + std::to_string(sublayerID)}});
+						}
+						else
+						{
+							entityData.push_back({{"name", "group"}, {"ref", "g" + layer.layer_name}});
+						}
+						if (!nextRef.empty())
+						{
+							entityData.push_back({{"name", "next"}, {"ref", nextRef}});
+							entityData.push_back({{"name", hiderNextAttr}, {"ref", nextRef}});
+						}
+
+						nlohmann::json entity;
+						entity["name"] = sh.name;
+						entity["archetype"] = hiderArchetype;
+						if (sh.marker > 0)
+						{
+							entity["marker"] = sh.marker;
+							entity["comment"] = sh.comment;
+						}
+						entity["data"] = entityData;
+						entities.push_back(entity);
+						entityData.clear();
+					}
+				}
+			}
 		}
 
 		// Extract the notes into a vector because that's sortable
