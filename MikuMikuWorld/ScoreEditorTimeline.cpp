@@ -1105,7 +1105,7 @@ namespace MikuMikuWorld
 				? std::initializer_list{ hoveredHiderID }
 				: scoreContext.selectedHiders;
 
-		bool ZKeyTriggered = ImGui::IsKeyPressed(ImGuiKey_Z, false);
+		bool ZKeyActive = ImGui::IsKeyDown(ImGuiKey_Z);
 
 		for (int id : concernedHiders)
 		{
@@ -1139,7 +1139,7 @@ namespace MikuMikuWorld
 				}
 			}
 
-			if (ZKeyTriggered)
+			if (ZKeyActive)
 			{
 				if (!hider.isConnector)
 				{
