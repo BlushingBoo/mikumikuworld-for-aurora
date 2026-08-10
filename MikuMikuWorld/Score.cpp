@@ -481,7 +481,20 @@ namespace MikuMikuWorld
 				{
 					int hIndex = nextHiderID++;
 					float beat = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT");
-					float percentage = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "percentage", 1.0f);
+					float opacityVal = 1.0f;
+					if (jsonIO::getIndexOfElemFromSonolusDataArray(jEntityData, "originalOpacity") != -1)
+					{
+						opacityVal = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "originalOpacity", 1.0f);
+					}
+					else if (jsonIO::getIndexOfElemFromSonolusDataArray(jEntityData, "opacity") != -1)
+					{
+						opacityVal = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "opacity", 1.0f);
+					}
+					else if (jsonIO::getIndexOfElemFromSonolusDataArray(jEntityData, "percentage") != -1)
+					{
+						opacityVal = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "percentage", 1.0f);
+					}
+
 					float lane = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "lane", 0.0f);
 					float width = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", 1.0f);
 					int marker = entity.contains("marker") ? entity["marker"].template get<int>() : 0;
@@ -505,7 +518,7 @@ namespace MikuMikuWorld
 					score.hiders[hIndex] = Hider{
 						hIndex,
 						static_cast<int>(TICKS_PER_BEAT * beat),
-						static_cast<int>(std::round(percentage * 100.0f)),
+						static_cast<int>(std::round(opacityVal * 100.0f)),
 						currentLayer,
 						0, // Base layer Hiders have sublayer_id 0
 						2.0f * lane + NUM_LANES / 2,
@@ -523,7 +536,20 @@ namespace MikuMikuWorld
 					const auto sublayer = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "group");
 					
 					float beat = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT");
-					float percentage = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "percentage", 1.0f);
+					float opacityVal = 1.0f;
+					if (jsonIO::getIndexOfElemFromSonolusDataArray(jEntityData, "originalOpacity") != -1)
+					{
+						opacityVal = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "originalOpacity", 1.0f);
+					}
+					else if (jsonIO::getIndexOfElemFromSonolusDataArray(jEntityData, "opacity") != -1)
+					{
+						opacityVal = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "opacity", 1.0f);
+					}
+					else if (jsonIO::getIndexOfElemFromSonolusDataArray(jEntityData, "percentage") != -1)
+					{
+						opacityVal = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "percentage", 1.0f);
+					}
+
 					float lane = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "lane", 0.0f);
 					float width = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", 1.0f);
 					int marker = entity.contains("marker") ? entity["marker"].template get<int>() : 0;
@@ -553,7 +579,7 @@ namespace MikuMikuWorld
 					score.hiders[hIndex] = Hider{
 						hIndex,
 						static_cast<int>(TICKS_PER_BEAT * beat),
-						static_cast<int>(std::round(percentage * 100.0f)),
+						static_cast<int>(std::round(opacityVal * 100.0f)),
 						currentLayer,
 						sublayer_id,
 						2.0f * lane + NUM_LANES / 2,
@@ -1769,7 +1795,6 @@ namespace MikuMikuWorld
 			{
 				bool isConnector = (type == 1);
 				std::string hiderArchetype = isConnector ? "ConnectorHider" : "NoteHider";
-				std::string hiderNextAttr = isConnector ? "nextConnectorHider" : "nextNoteHider";
 				
 				// Get base layer hiders
 				std::vector<Hider> parentHiders;
@@ -1832,12 +1857,14 @@ namespace MikuMikuWorld
 
 					struct SerializedHider
 					{
-						int tick;
-						float percentage;
-						float lane;
-						float width;
-						bool interpolation;
-						int marker;
+						int tick{0};
+						float opacity{1.0f};
+						float originalOpacity{1.0f};
+						float lane{0.0f};
+						float width{1.0f};
+						bool interpolation{false};
+						bool isExplicit{false};
+						int marker{0};
 						std::string comment;
 						std::string name;
 					};
@@ -1849,10 +1876,12 @@ namespace MikuMikuWorld
 						{
 							SerializedHider sh;
 							sh.tick = h.tick;
-							sh.percentage = h.opacity / 100.0f;
+							sh.opacity = h.opacity / 100.0f;
+							sh.originalOpacity = h.opacity / 100.0f;
 							sh.lane = h.lane;
 							sh.width = h.width;
 							sh.interpolation = h.interpolation;
+							sh.isExplicit = true;
 							sh.marker = h.marker;
 							sh.comment = h.comment;
 							sh.name = "h" + std::to_string(hiderNamingIndex++);
@@ -1861,87 +1890,204 @@ namespace MikuMikuWorld
 					}
 					else
 					{
+						std::vector<Hider> parentHidersWithZero = parentHiders;
+						std::vector<Hider> sublayerHidersWithZero = sublayerHiders;
+
+						if (parentHidersWithZero.empty() || parentHidersWithZero.front().tick > 0)
+						{
+							Hider h0{};
+							h0.ID = -1;
+							h0.tick = 0;
+							h0.opacity = 100;
+							h0.layer_id = layerID;
+							h0.sublayer_id = 0;
+							h0.isConnector = isConnector;
+							h0.interpolation = false;
+							parentHidersWithZero.insert(parentHidersWithZero.begin(), h0);
+						}
+
+						if (sublayerHidersWithZero.empty() || sublayerHidersWithZero.front().tick > 0)
+						{
+							Hider h0{};
+							h0.ID = -1;
+							h0.tick = 0;
+							h0.opacity = 100;
+							h0.layer_id = layerID;
+							h0.sublayer_id = sublayerID;
+							h0.isConnector = isConnector;
+							h0.interpolation = false;
+							sublayerHidersWithZero.insert(sublayerHidersWithZero.begin(), h0);
+						}
+
 						std::vector<int> breakpoints;
-						for (const auto &h : parentHiders) breakpoints.push_back(h.tick);
-						for (const auto &h : sublayerHiders) breakpoints.push_back(h.tick);
-						
-						if (breakpoints.empty()) continue;
+						for (const auto &h : parentHidersWithZero) breakpoints.push_back(h.tick);
+						for (const auto &h : sublayerHidersWithZero) breakpoints.push_back(h.tick);
 						
 						std::ranges::sort(breakpoints);
-						breakpoints.erase(std::unique(breakpoints.begin(), breakpoints.end()), breakpoints.end());
+						auto [bLast, bEnd] = std::ranges::unique(breakpoints);
+						breakpoints.erase(bLast, bEnd);
 
-						for (size_t i = 0; i < breakpoints.size(); ++i)
+						const int APPROXIMATION_STEP = std::max(1, config.doubleInterpolationDensity);
+
+						for (size_t j = 0; j + 1 < breakpoints.size(); ++j)
 						{
-							int b = breakpoints[i];
-							
-							auto sIt = std::ranges::find_if(sublayerHiders, [b](const Hider& h) { return h.tick == b; });
-							bool hasExplicit = (sIt != sublayerHiders.end());
+							int tStart = breakpoints[j];
+							int tEnd = breakpoints[j + 1];
 
-							float parentVal = getOpacityLimit(parentHiders, b, false);
-							float sublayerVal = getOpacityLimit(sublayerHiders, b, false);
-							
-							SerializedHider sh;
-							sh.tick = b;
-							sh.percentage = parentVal * sublayerVal;
-							sh.lane = hasExplicit ? sIt->lane : 0.0f;
-							sh.width = hasExplicit ? sIt->width : 1.0f;
-							sh.marker = hasExplicit ? sIt->marker : 0;
-							sh.comment = hasExplicit ? sIt->comment : "";
-							sh.name = "he" + std::to_string(hiderNamingIndex++);
-							
-							bool parentInterpolates = false;
-							auto pActIt = std::upper_bound(parentHiders.begin(), parentHiders.end(), b,
+							auto pIt = std::upper_bound(parentHidersWithZero.begin(), parentHidersWithZero.end(), tStart,
 								[](int t, const Hider& h) { return t < h.tick; });
-							if (pActIt != parentHiders.begin())
-							{
-								auto pAct = std::prev(pActIt);
-								parentInterpolates = pAct->interpolation && pActIt != parentHiders.end();
-							}
-							
-							bool sublayerInterpolates = false;
-							auto sActIt = std::upper_bound(sublayerHiders.begin(), sublayerHiders.end(), b,
+							auto activeP = std::prev(pIt);
+							bool parentInterpolates = activeP->interpolation && (pIt != parentHidersWithZero.end());
+
+							auto sIt = std::upper_bound(sublayerHidersWithZero.begin(), sublayerHidersWithZero.end(), tStart,
 								[](int t, const Hider& h) { return t < h.tick; });
-							if (sActIt != sublayerHiders.begin())
-							{
-								auto sAct = std::prev(sActIt);
-								sublayerInterpolates = sAct->interpolation && sActIt != sublayerHiders.end();
-							}
+							auto activeS = std::prev(sIt);
+							bool sublayerInterpolates = activeS->interpolation && (sIt != sublayerHidersWithZero.end());
 
-							sh.interpolation = parentInterpolates || sublayerInterpolates;
-							emitted.push_back(sh);
-
-							if (parentInterpolates && sublayerInterpolates && i + 1 < breakpoints.size())
+							if (parentInterpolates && sublayerInterpolates)
 							{
-								int nextB = breakpoints[i+1];
-								const int APPROXIMATION_STEP = std::max(1, config.doubleInterpolationDensity);
-								for (int t = b + APPROXIMATION_STEP; t < nextB; t += APPROXIMATION_STEP)
+								for (int t = tStart + APPROXIMATION_STEP; t < tEnd; t += APPROXIMATION_STEP)
 								{
-									float pVal = getOpacityLimit(parentHiders, t, false);
-									float sVal = getOpacityLimit(sublayerHiders, t, false);
+									float pVal = getOpacityLimit(parentHidersWithZero, t, false);
+									float sVal = getOpacityLimit(sublayerHidersWithZero, t, false);
 									
 									SerializedHider intSh;
 									intSh.tick = t;
-									intSh.percentage = pVal * sVal;
+									intSh.opacity = pVal * sVal;
+									intSh.originalOpacity = sVal;
 									intSh.lane = 0.0f;
 									intSh.width = 1.0f;
 									intSh.interpolation = true;
+									intSh.isExplicit = false;
 									intSh.marker = 0;
 									intSh.name = "hi" + std::to_string(hiderNamingIndex++);
 									emitted.push_back(intSh);
 								}
 							}
 						}
+
+						for (size_t i = 0; i < breakpoints.size(); ++i)
+						{
+							int b = breakpoints[i];
+
+							float parentLeft = getOpacityLimit(parentHidersWithZero, b, true);
+							float parentRight = getOpacityLimit(parentHidersWithZero, b, false);
+							float sublayerLeft = getOpacityLimit(sublayerHidersWithZero, b, true);
+							float sublayerRight = getOpacityLimit(sublayerHidersWithZero, b, false);
+
+							float leftProduct = parentLeft * sublayerLeft;
+							float rightProduct = parentRight * sublayerRight;
+
+							auto pIt = std::upper_bound(parentHidersWithZero.begin(), parentHidersWithZero.end(), b,
+								[](int t, const Hider& h) { return t < h.tick; });
+							auto activeP = std::prev(pIt);
+							bool parentInterpolates = activeP->interpolation && (pIt != parentHidersWithZero.end());
+
+							auto sIt = std::upper_bound(sublayerHidersWithZero.begin(), sublayerHidersWithZero.end(), b,
+								[](int t, const Hider& h) { return t < h.tick; });
+							auto activeS = std::prev(sIt);
+							bool sublayerInterpolates = activeS->interpolation && (sIt != sublayerHidersWithZero.end());
+
+							bool nextSegmentInterpolates = parentInterpolates || sublayerInterpolates;
+
+							auto sublayerHIt = std::ranges::find_if(sublayerHiders, [b](const Hider& h) { return h.tick == b; });
+							bool hasExplicit = (sublayerHIt != sublayerHiders.end());
+
+							bool isDiscontinuous = (leftProduct != rightProduct);
+
+							bool prevSegmentInterpolates = false;
+							if (b > breakpoints.front())
+							{
+								auto bIt = std::ranges::find(breakpoints, b);
+								int tStart = *std::prev(bIt);
+
+								auto activeP_prev = std::prev(std::upper_bound(parentHidersWithZero.begin(), parentHidersWithZero.end(), tStart,
+									[](int t, const Hider& h) { return t < h.tick; }));
+								auto pIt_prev = std::upper_bound(parentHidersWithZero.begin(), parentHidersWithZero.end(), tStart,
+									[](int t, const Hider& h) { return t < h.tick; });
+								bool parentInterpolates_prev = activeP_prev->interpolation && (pIt_prev != parentHidersWithZero.end());
+
+								auto activeS_prev = std::prev(std::upper_bound(sublayerHidersWithZero.begin(), sublayerHidersWithZero.end(), tStart,
+									[](int t, const Hider& h) { return t < h.tick; }));
+								auto sIt_prev = std::upper_bound(sublayerHidersWithZero.begin(), sublayerHidersWithZero.end(), tStart,
+									[](int t, const Hider& h) { return t < h.tick; });
+								bool sublayerInterpolates_prev = activeS_prev->interpolation && (sIt_prev != sublayerHidersWithZero.end());
+
+								prevSegmentInterpolates = parentInterpolates_prev || sublayerInterpolates_prev;
+							}
+
+							if (isDiscontinuous && prevSegmentInterpolates)
+							{
+								SerializedHider shPre{};
+								shPre.tick = b;
+								shPre.opacity = leftProduct;
+								shPre.originalOpacity = sublayerLeft;
+								shPre.interpolation = false;
+								shPre.lane = -1000.0f;
+								shPre.isExplicit = false;
+								shPre.name = "hi" + std::to_string(hiderNamingIndex++);
+								emitted.push_back(shPre);
+							}
+
+							if (hasExplicit)
+							{
+								SerializedHider shExpl{};
+								shExpl.tick = b;
+								shExpl.opacity = rightProduct;
+								shExpl.originalOpacity = sublayerHIt->opacity / 100.0f;
+								shExpl.lane = sublayerHIt->lane;
+								shExpl.width = sublayerHIt->width;
+								shExpl.interpolation = sublayerHIt->interpolation;
+								shExpl.isExplicit = true;
+								shExpl.marker = sublayerHIt->marker;
+								shExpl.comment = sublayerHIt->comment;
+								shExpl.name = "he" + std::to_string(hiderNamingIndex++);
+								emitted.push_back(shExpl);
+
+								if (!sublayerHIt->interpolation && nextSegmentInterpolates)
+								{
+									SerializedHider shPost{};
+									shPost.tick = b;
+									shPost.opacity = rightProduct;
+									shPost.originalOpacity = sublayerRight;
+									shPost.interpolation = true;
+									shPost.lane = 1000.0f;
+									shPost.isExplicit = false;
+									shPost.name = "hi" + std::to_string(hiderNamingIndex++);
+									emitted.push_back(shPost);
+								}
+							}
+							else
+							{
+								SerializedHider shImpl{};
+								shImpl.tick = b;
+								shImpl.opacity = rightProduct;
+								shImpl.originalOpacity = sublayerRight;
+								shImpl.interpolation = (b == breakpoints.back()) ? false : nextSegmentInterpolates;
+								shImpl.lane = 0.0f;
+								shImpl.isExplicit = false;
+								shImpl.name = "hi" + std::to_string(hiderNamingIndex++);
+								emitted.push_back(shImpl);
+							}
+						}
+
+						auto emittedCompare = [](const SerializedHider& a, const SerializedHider& b) {
+							if (a.tick != b.tick) return a.tick < b.tick;
+							return a.lane < b.lane;
+						};
+						std::ranges::sort(emitted, emittedCompare);
 					}
 
 					for (size_t i = 0; i < emitted.size(); ++i)
 					{
 						const auto &sh = emitted[i];
 						std::string nextRef = (i + 1 < emitted.size()) ? emitted[i+1].name : "";
+						std::string nextHiderRef = (i + 1 < emitted.size()) ? emitted[i+1].name : "";
 
 						entityData.push_back({{"name", "#BEAT"},
 											  {"value", sh.tick / static_cast<float>(TICKS_PER_BEAT)}});
-						entityData.push_back({{"name", "percentage"},
-											  {"value", sh.percentage}});
+						entityData.push_back({{"name", "opacity"},
+											  {"value", sh.opacity}});
 						entityData.push_back({{"name", "lane"},
 											  {"value", (sh.lane - NUM_LANES / 2) / 2.0f}});
 						if (sh.width != 1.0f)
@@ -1950,16 +2096,20 @@ namespace MikuMikuWorld
 							entityData.push_back({{"name", "ease"}, {"value", 1.0f}});
 						if (sublayerID > 0)
 						{
+							entityData.push_back({{"name", "originalOpacity"}, {"value", sh.originalOpacity}});
 							entityData.push_back({{"name", "group"}, {"ref", "s" + std::to_string(sublayerID)}});
 						}
 						else
 						{
 							entityData.push_back({{"name", "group"}, {"ref", "g" + layer.layer_name}});
 						}
+						if (!nextHiderRef.empty())
+						{
+							entityData.push_back({{"name", "nextHider"}, {"ref", nextHiderRef}});
+						}
 						if (!nextRef.empty())
 						{
 							entityData.push_back({{"name", "next"}, {"ref", nextRef}});
-							entityData.push_back({{"name", hiderNextAttr}, {"ref", nextRef}});
 						}
 
 						nlohmann::json entity;
