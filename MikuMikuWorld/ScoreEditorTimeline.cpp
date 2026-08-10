@@ -1160,6 +1160,7 @@ namespace MikuMikuWorld
 	void ScoreEditorTimeline::update(ScoreContext& context, EditArgs& edit)
 	{
 		edit.speedChangeInterpolation = ImGui::IsAnyDown(config.input.speedChangeEnableEasing);
+		edit.speedChangeSpeedProduct = edit.speedChangeInterpolation;
 
 		drawnOverlapPositions.clear();
 		prevSize = size;
@@ -2269,6 +2270,7 @@ namespace MikuMikuWorld
 				tsPreview.width = edit.noteWidth;
 				tsPreview.skip = edit.timeSkipValue;
 				tsPreview.layer_id = scoreContext.selectedLayer;
+				tsPreview.speedProduct = edit.speedChangeInterpolation || edit.speedChangeSpeedProduct;
 
 				drawTimeSkipText(tsPreview, hoverTint, 0, 0, true, true);
 			}
@@ -2518,12 +2520,12 @@ namespace MikuMikuWorld
 			scoreContext.score.timeSkips[id] = TimeSkip{
 				id,
 				hoverTick,
-				1.0f,
+				edit.timeSkipValue,
 				scoreContext.selectedLayer,
 				0,
 				insertLane,
 				(float)edit.noteWidth,
-				edit.speedChangeSpeedProduct,
+				edit.speedChangeInterpolation || edit.speedChangeSpeedProduct,
 				0,
 				""
 			};
@@ -2600,7 +2602,7 @@ namespace MikuMikuWorld
 				tsPreview.width = edit.noteWidth;
 				tsPreview.skip = edit.timeSkipValue;
 				tsPreview.layer_id = scoreContext.selectedLayer;
-				tsPreview.speedProduct = edit.speedChangeSpeedProduct;
+				tsPreview.speedProduct = edit.speedChangeInterpolation || edit.speedChangeSpeedProduct;
 				drawTimeSkipNote(tsPreview, hoverTint, 0, 0, true, true);
 			}
 			break;

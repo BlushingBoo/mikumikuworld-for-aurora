@@ -225,6 +225,7 @@ namespace MikuMikuWorld
 			float speedDiff = 0.0f;
 			bool speedChanged = false;
 			edit.speedChangeInterpolation = ImGui::IsAnyDown(config.input.speedChangeEnableEasing);
+			edit.speedChangeSpeedProduct = edit.speedChangeInterpolation;
 
 			if (speedChanged && !context.selectedSpeedChanges.empty())
 			{
