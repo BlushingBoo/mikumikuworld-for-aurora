@@ -1049,7 +1049,7 @@ namespace MikuMikuWorld
 			}
 		}
 
-		int hoveredTimeSkipID = (effectiveHoveredNoteID <= -10000) ? (-effectiveHoveredNoteID - 10000) : -1;
+		int hoveredTimeSkipID = (effectiveHoveredNoteID <= -10000 && effectiveHoveredNoteID > -20000) ? (-effectiveHoveredNoteID - 10000) : -1;
 		const auto concernedTimeSkips = (hoveredTimeSkipID >= 0 && scoreContext.selectedTimeSkips.find(hoveredTimeSkipID) != scoreContext.selectedTimeSkips.end())
 			? scoreContext.selectedTimeSkips
 			: (hoveredTimeSkipID >= 0)
@@ -1093,6 +1093,67 @@ namespace MikuMikuWorld
 				{
 					ts.skip = 1.0f;
 					ts.speedProduct = false;
+					edited = true;
+				}
+			}
+		}
+
+		int hoveredHiderID = (effectiveHoveredNoteID <= -20000) ? (-effectiveHoveredNoteID - 20000) : -1;
+		const auto concernedHiders = (hoveredHiderID >= 0 && scoreContext.selectedHiders.find(hoveredHiderID) != scoreContext.selectedHiders.end())
+			? scoreContext.selectedHiders
+			: (hoveredHiderID >= 0)
+				? std::initializer_list{ hoveredHiderID }
+				: scoreContext.selectedHiders;
+
+		bool ZKeyTriggered = ImGui::IsKeyPressed(ImGuiKey_Z, false);
+
+		for (int id : concernedHiders)
+		{
+			const auto hIt = scoreContext.score.hiders.find(id);
+			if (hIt == scoreContext.score.hiders.end())
+				continue;
+			auto& hider = hIt->second;
+
+			if (markNote)
+			{
+				hider.marker = (hider.marker % 3) + 1;
+				edited = true;
+			}
+
+			if (clearNoteMarker)
+			{
+				if (hider.marker != 0 || !hider.comment.empty())
+				{
+					hider.marker = 0;
+					hider.comment = "";
+					edited = true;
+				}
+			}
+
+			if (toggleInterpolation)
+			{
+				if (!hider.interpolation)
+				{
+					hider.interpolation = true;
+					edited = true;
+				}
+			}
+
+			if (ZKeyTriggered)
+			{
+				if (!hider.isConnector)
+				{
+					hider.isConnector = true;
+					edited = true;
+				}
+			}
+
+			if (resetProps)
+			{
+				if (hider.interpolation || hider.isConnector)
+				{
+					hider.interpolation = false;
+					hider.isConnector = false;
 					edited = true;
 				}
 			}
@@ -1160,8 +1221,17 @@ namespace MikuMikuWorld
 
 	void ScoreEditorTimeline::update(ScoreContext& context, EditArgs& edit)
 	{
-		edit.speedChangeInterpolation = ImGui::IsAnyDown(config.input.speedChangeEnableEasing);
+		edit.speedChangeInterpolation = ImGui::IsAnyDown(config.input.speedChangeEnableEasing) || ImGui::IsKeyDown(ImGuiKey_Y);
 		edit.speedChangeSpeedProduct = edit.speedChangeInterpolation;
+
+		edit.hiderInterpolation = ImGui::IsKeyDown(ImGuiKey_Y) || ImGui::IsAnyDown(config.input.speedChangeEnableEasing);
+		edit.isConnectorHider = ImGui::IsKeyDown(ImGuiKey_Z);
+
+		if (ImGui::IsKeyDown(ImGuiKey_Q) || ImGui::IsAnyDown(config.input.resetNoteProps))
+		{
+			edit.hiderInterpolation = false;
+			edit.isConnectorHider = false;
+		}
 
 		drawnOverlapPositions.clear();
 		prevSize = size;
@@ -6686,7 +6756,7 @@ namespace MikuMikuWorld
 		float actualWidth = laneToPosition(hider.lane + hider.width) - laneToPosition(hider.lane);
 		float drawX = laneToPosition(hider.lane + offsetLane);
 
-		std::string str = std::to_string(hider.opacity) + "%";
+		std::string str = std::to_string(hider.opacity);
 
 		ImFont* font = ImGui::GetFont();
 		float largeSize = laneWidth * 0.55f;
@@ -6746,8 +6816,9 @@ namespace MikuMikuWorld
 		{
 			bool YKeyActive = ImGui::IsKeyDown(ImGuiKey_Y);
 			bool ZKeyActive = ImGui::IsKeyDown(ImGuiKey_Z);
+			bool QKeyActive = ImGui::IsKeyDown(ImGuiKey_Q);
 
-			if (YKeyActive || ZKeyActive)
+			if (YKeyActive || ZKeyActive || QKeyActive)
 			{
 				Score prev = scoreContext.score;
 				bool edited = false;
@@ -6761,8 +6832,9 @@ namespace MikuMikuWorld
 					const auto it = scoreContext.score.hiders.find(id);
 					if (it != scoreContext.score.hiders.end())
 					{
-						if (YKeyActive) { it->second.interpolation = !it->second.interpolation; edited = true; }
-						if (ZKeyActive) { it->second.isConnector = !it->second.isConnector; edited = true; }
+						if (YKeyActive) { it->second.interpolation = true; edited = true; }
+						if (ZKeyActive) { it->second.isConnector = true; edited = true; }
+						if (QKeyActive) { it->second.interpolation = false; it->second.isConnector = false; edited = true; }
 					}
 				}
 
