@@ -252,6 +252,13 @@ namespace IO
 				pfd::opt::none
 			);
 			outputFilename = saveDlg.result();
+			if (!outputFilename.empty() && !defaultExtension.empty())
+			{
+				if (!outputFilename.ends_with(defaultExtension))
+				{
+					outputFilename += defaultExtension;
+				}
+			}
 		}
 		else
 		{
