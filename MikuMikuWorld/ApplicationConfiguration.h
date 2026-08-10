@@ -80,6 +80,7 @@ namespace MikuMikuWorld
 
 		// Timeline speed change modifier keys
 		MultiInputBinding speedChangeEnableEasing = {"speed_change_enable_easing", { ImGuiKey_Y }};
+		MultiInputBinding makeHiderConnector = {"make_hider_connector", { ImGuiKey_Z }};
 		MultiInputBinding speedChangeBigIncrease = {"speed_change_bi", { ImGuiKey_W }};
 		MultiInputBinding speedChangeBigDecrease = {"speed_change_bd", { ImGuiKey_S }};
 		MultiInputBinding speedChangeSmallIncrease = {"speed_change_si", { ImGuiKey_D }};
@@ -266,6 +267,7 @@ namespace MikuMikuWorld
 
 		// Timeline speed change modifier keys
 		&config.input.speedChangeEnableEasing,
+		&config.input.makeHiderConnector,
 		&config.input.speedChangeBigIncrease,
 		&config.input.speedChangeBigDecrease,
 		&config.input.speedChangeSmallIncrease,

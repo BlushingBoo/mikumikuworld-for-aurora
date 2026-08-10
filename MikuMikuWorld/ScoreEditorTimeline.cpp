@@ -655,6 +655,7 @@ namespace MikuMikuWorld
 		bool markNote = isTriggered(config.input.markNote, true);
 		bool clearNoteMarker = isTriggered(config.input.clearNoteMarker, true);
 		bool toggleInterpolation = isTriggered(config.input.speedChangeEnableEasing, true);
+		bool toggleConnector = isTriggered(config.input.makeHiderConnector, true);
 
 		// Speed change and Time skip reset
 		if (resetProps)
@@ -1139,7 +1140,7 @@ namespace MikuMikuWorld
 				}
 			}
 
-			if (ZKeyActive)
+			if (toggleConnector)
 			{
 				if (!hider.isConnector)
 				{
@@ -1225,7 +1226,7 @@ namespace MikuMikuWorld
 		edit.speedChangeSpeedProduct = edit.speedChangeInterpolation;
 
 		edit.hiderInterpolation = ImGui::IsKeyDown(ImGuiKey_Y) || ImGui::IsAnyDown(config.input.speedChangeEnableEasing);
-		edit.isConnectorHider = ImGui::IsKeyDown(ImGuiKey_Z);
+		edit.isConnectorHider = ImGui::IsKeyDown(ImGuiKey_Z) || ImGui::IsAnyDown(config.input.makeHiderConnector);
 
 		if (ImGui::IsKeyDown(ImGuiKey_Q) || ImGui::IsAnyDown(config.input.resetNoteProps))
 		{
@@ -4848,52 +4849,47 @@ namespace MikuMikuWorld
 
 	const char* ScoreEditorTimeline::getHiderTextureName(const Hider& hider) const
 	{
-		std::vector<Hider> matchingHiders;
-		for (const auto& [_, h] : scoreContext.score.hiders)
+		const Hider* prev = nullptr;
+		const Hider* next = nullptr;
+
+		for (const auto& [_, other] : scoreContext.score.hiders)
 		{
-			if (h.layer_id == hider.layer_id && h.sublayer_id == hider.sublayer_id && h.isConnector == hider.isConnector)
+			if (other.layer_id == hider.layer_id && other.sublayer_id == hider.sublayer_id && other.isConnector == hider.isConnector)
 			{
-				matchingHiders.push_back(h);
+				if (other.ID == hider.ID)
+					continue;
+
+				if (other.tick < hider.tick || (other.tick == hider.tick && other.lane < hider.lane))
+				{
+					if (!prev || other.tick > prev->tick || (other.tick == prev->tick && other.lane > prev->lane))
+						prev = &other;
+				}
+				else if (other.tick > hider.tick || (other.tick == hider.tick && other.lane > hider.lane))
+				{
+					if (!next || other.tick < next->tick || (other.tick == next->tick && other.lane < next->lane))
+						next = &other;
+				}
 			}
 		}
 
-		if (hider.ID == -1)
-		{
-			matchingHiders.push_back(hider);
-		}
+		bool interpolatesFromPrev = prev && prev->interpolation;
+		bool interpolatesToNext = next && hider.interpolation;
 
-		if (matchingHiders.size() <= 1)
+		if (interpolatesFromPrev && interpolatesToNext)
 		{
-			return hider.isConnector ? "hider_connector" : "hider_note";
+			return hider.isConnector ? "hider_connector_mid" : "hider_note_mid";
 		}
-
-		std::ranges::sort(matchingHiders, [](const Hider& a, const Hider& b) {
-			if (a.tick != b.tick) return a.tick < b.tick;
-			return a.lane < b.lane;
-		});
-
-		size_t idx = 0;
-		for (size_t i = 0; i < matchingHiders.size(); ++i)
-		{
-			if ((hider.ID != -1 && matchingHiders[i].ID == hider.ID) ||
-			    (hider.ID == -1 && matchingHiders[i].tick == hider.tick && matchingHiders[i].lane == hider.lane))
-			{
-				idx = i;
-				break;
-			}
-		}
-
-		if (idx == 0)
-		{
-			return hider.isConnector ? "hider_connector_start" : "hider_note_start";
-		}
-		else if (idx == matchingHiders.size() - 1)
+		else if (interpolatesFromPrev && !interpolatesToNext)
 		{
 			return hider.isConnector ? "hider_connector_end" : "hider_note_end";
 		}
+		else if (!interpolatesFromPrev && interpolatesToNext)
+		{
+			return hider.isConnector ? "hider_connector_start" : "hider_note_start";
+		}
 		else
 		{
-			return hider.isConnector ? "hider_connector_mid" : "hider_note_mid";
+			return hider.isConnector ? "hider_connector" : "hider_note";
 		}
 	}
 
