@@ -182,6 +182,8 @@ namespace MikuMikuWorld
 		void copySelection();
 		void paste(const bool flip);
 		void duplicateSelection(const bool flip);
+		void flipPasteData();
+		void mirrorPasteData();
 
 		/// @brief Paste the copied/cut elements and put them in placement mode (i.e. follow the mouse)
 		/// @param data The JSON serialization of the copied/cut elements

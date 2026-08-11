@@ -284,6 +284,12 @@ namespace MikuMikuWorld
 
 	void ScoreContext::flipSelection()
 	{
+		if (pasteData.pasting)
+		{
+			flipPasteData();
+			return;
+		}
+
 		if (selectedNotes.empty() && selectedSpeedChanges.empty() && selectedTimeSkips.empty() && selectedHiders.empty())
 		{
 			return;
@@ -314,6 +320,12 @@ namespace MikuMikuWorld
 
 	void ScoreContext::mirrorSelection()
 	{
+		if (pasteData.pasting)
+		{
+			mirrorPasteData();
+			return;
+		}
+
 		if (selectedNotes.empty() && selectedSpeedChanges.empty() && selectedTimeSkips.empty() && selectedHiders.empty())
 		{
 			return;
@@ -1151,11 +1163,21 @@ namespace MikuMikuWorld
 
 		if (flip)
 		{
-			for (auto &[_, note] : pasteData.notes)
+			float leftmostNoteLane = 1e9f, rightmostNoteLane = -1e9f;
+			for (const auto &[_, note] : pasteData.notes)
 			{
-				note.lane = MAX_LANE - note.lane - note.width + 1;
+				leftmostNoteLane = std::min((float)leftmostNoteLane, note.lane);
+				rightmostNoteLane = std::max((float)rightmostNoteLane, note.lane + note.width - 1);
+			}
 
-				note.flip();
+			if (leftmostNoteLane != 1e9f)
+			{
+				float refLane = leftmostNoteLane + rightmostNoteLane;
+				for (auto &[_, note] : pasteData.notes)
+				{
+					note.lane = refLane - note.lane - note.width + 1;
+					note.flip();
+				}
 			}
 		}
 
@@ -1375,6 +1397,15 @@ namespace MikuMikuWorld
 
 	void ScoreContext::paste(const bool flip)
 	{
+		if (pasteData.pasting)
+		{
+			if (flip)
+			{
+				flipPasteData();
+			}
+			return;
+		}
+
 		const auto clipboardDataPtr = ImGui::GetClipboardText();
 		if (!clipboardDataPtr)
 		{
@@ -1388,6 +1419,197 @@ namespace MikuMikuWorld
 		}
 
 		doPasteData(json::parse(clipboardData.substr(strlen(CLIPBOARD_SIGNATURE))), flip);
+	}
+
+	void ScoreContext::flipPasteData()
+	{
+		if (!pasteData.pasting) return;
+
+		float leftmostNoteLane = 1e9f, rightmostNoteLane = -1e9f;
+		for (const auto &[_, note] : pasteData.notes)
+		{
+			leftmostNoteLane = std::min((float)leftmostNoteLane, note.lane);
+			rightmostNoteLane = std::max((float)rightmostNoteLane, note.lane + note.width - 1);
+		}
+
+		if (leftmostNoteLane != 1e9f)
+		{
+			float refLane = leftmostNoteLane + rightmostNoteLane;
+			for (auto &[_, note] : pasteData.notes)
+			{
+				note.lane = refLane - note.lane - note.width + 1;
+				note.flip();
+			}
+		}
+
+		float left = 1e9f, right = -1e9f;
+		float leftmostNote = 1e9f, rightmostNote = -1e9f;
+		float leftmostSc = 1e9f, rightmostSc = -1e9f;
+		float leftmostTs = 1e9f, rightmostTs = -1e9f;
+		float leftmostHider = 1e9f, rightmostHider = -1e9f;
+		bool hasNotes = false, hasSc = false, hasTs = false, hasHider = false;
+
+		for (const auto &[_, note] : pasteData.notes)
+		{
+			leftmostNote = std::min((float)leftmostNote, note.lane);
+			rightmostNote = std::max((float)rightmostNote, note.lane + note.width - 1);
+			left = std::min((float)left, note.lane + note.width);
+			right = std::max((float)right, note.lane);
+			hasNotes = true;
+		}
+
+		for (const auto &[_, sc] : pasteData.speedChanges)
+		{
+			leftmostSc = std::min((float)leftmostSc, sc.lane);
+			rightmostSc = std::max((float)rightmostSc, sc.lane + sc.width - 1);
+			left = std::min((float)left, sc.lane + sc.width);
+			right = std::max((float)right, sc.lane);
+			hasSc = true;
+		}
+
+		for (const auto &[_, ts] : pasteData.timeSkips)
+		{
+			leftmostTs = std::min((float)leftmostTs, ts.lane);
+			rightmostTs = std::max((float)rightmostTs, ts.lane + ts.width - 1);
+			left = std::min((float)left, ts.lane + ts.width);
+			right = std::max((float)right, ts.lane);
+			hasTs = true;
+		}
+
+		for (const auto &[_, h] : pasteData.hiders)
+		{
+			leftmostHider = std::min((float)leftmostHider, h.lane);
+			rightmostHider = std::max((float)rightmostHider, h.lane + h.width - 1);
+			left = std::min((float)left, h.lane + h.width);
+			right = std::max((float)right, h.lane);
+			hasHider = true;
+		}
+
+		float minOffset = -1e9f;
+		const float minL = MIN_LANE - 2 - score.metadata.laneExtension;
+		const float maxL = MAX_LANE + 2 + score.metadata.laneExtension;
+		const float minModifierL = MIN_LANE - 2 - score.metadata.laneExtension;
+		const float maxModifierL = MAX_LANE + 2 + score.metadata.laneExtension;
+
+		if (hasNotes) minOffset = std::max(minOffset, minL - leftmostNote);
+		if (hasSc) minOffset = std::max(minOffset, minModifierL - leftmostSc);
+		if (hasTs) minOffset = std::max(minOffset, minModifierL - leftmostTs);
+		if (hasHider) minOffset = std::max(minOffset, minModifierL - leftmostHider);
+
+		float maxOffset = 1e9f;
+		if (hasNotes) maxOffset = std::min(maxOffset, maxL - rightmostNote);
+		if (hasSc) maxOffset = std::min(maxOffset, maxModifierL - rightmostSc);
+		if (hasTs) maxOffset = std::min(maxOffset, maxModifierL - rightmostTs);
+		if (hasHider) maxOffset = std::min(maxOffset, maxModifierL - rightmostHider);
+
+		pasteData.minLaneOffset = (minOffset == -1e9f) ? 0 : (int)std::round(minOffset);
+		pasteData.maxLaneOffset = (maxOffset == 1e9f) ? 0 : (int)std::round(maxOffset);
+		if (pasteData.speedChanges.size() == 1 && pasteData.notes.empty() && pasteData.timeSkips.empty() && pasteData.hiders.empty())
+		{
+			pasteData.midLane = pasteData.speedChanges.begin()->second.lane;
+		}
+		else if (pasteData.timeSkips.size() == 1 && pasteData.notes.empty() && pasteData.speedChanges.empty() && pasteData.hiders.empty())
+		{
+			pasteData.midLane = pasteData.timeSkips.begin()->second.lane;
+		}
+		else if (pasteData.hiders.size() == 1 && pasteData.notes.empty() && pasteData.speedChanges.empty() && pasteData.timeSkips.empty())
+		{
+			pasteData.midLane = pasteData.hiders.begin()->second.lane;
+		}
+		else
+		{
+			pasteData.midLane = (left + right) / 2;
+		}
+	}
+
+	void ScoreContext::mirrorPasteData()
+	{
+		if (!pasteData.pasting) return;
+
+		for (auto &[_, note] : pasteData.notes)
+		{
+			note.lane = MAX_LANE - note.lane - note.width + 1;
+			note.flip();
+		}
+
+		float left = 1e9f, right = -1e9f;
+		float leftmostNote = 1e9f, rightmostNote = -1e9f;
+		float leftmostSc = 1e9f, rightmostSc = -1e9f;
+		float leftmostTs = 1e9f, rightmostTs = -1e9f;
+		float leftmostHider = 1e9f, rightmostHider = -1e9f;
+		bool hasNotes = false, hasSc = false, hasTs = false, hasHider = false;
+
+		for (const auto &[_, note] : pasteData.notes)
+		{
+			leftmostNote = std::min((float)leftmostNote, note.lane);
+			rightmostNote = std::max((float)rightmostNote, note.lane + note.width - 1);
+			left = std::min((float)left, note.lane + note.width);
+			right = std::max((float)right, note.lane);
+			hasNotes = true;
+		}
+
+		for (const auto &[_, sc] : pasteData.speedChanges)
+		{
+			leftmostSc = std::min((float)leftmostSc, sc.lane);
+			rightmostSc = std::max((float)rightmostSc, sc.lane + sc.width - 1);
+			left = std::min((float)left, sc.lane + sc.width);
+			right = std::max((float)right, sc.lane);
+			hasSc = true;
+		}
+
+		for (const auto &[_, ts] : pasteData.timeSkips)
+		{
+			leftmostTs = std::min((float)leftmostTs, ts.lane);
+			rightmostTs = std::max((float)rightmostTs, ts.lane + ts.width - 1);
+			left = std::min((float)left, ts.lane + ts.width);
+			right = std::max((float)right, ts.lane);
+			hasTs = true;
+		}
+
+		for (const auto &[_, h] : pasteData.hiders)
+		{
+			leftmostHider = std::min((float)leftmostHider, h.lane);
+			rightmostHider = std::max((float)rightmostHider, h.lane + h.width - 1);
+			left = std::min((float)left, h.lane + h.width);
+			right = std::max((float)right, h.lane);
+			hasHider = true;
+		}
+
+		float minOffset = -1e9f;
+		const float minL = MIN_LANE - 2 - score.metadata.laneExtension;
+		const float maxL = MAX_LANE + 2 + score.metadata.laneExtension;
+		const float minModifierL = MIN_LANE - 2 - score.metadata.laneExtension;
+		const float maxModifierL = MAX_LANE + 2 + score.metadata.laneExtension;
+
+		if (hasNotes) minOffset = std::max(minOffset, minL - leftmostNote);
+		if (hasSc) minOffset = std::max(minOffset, minModifierL - leftmostSc);
+		if (hasTs) minOffset = std::max(minOffset, minModifierL - leftmostTs);
+		if (hasHider) minOffset = std::max(minOffset, minModifierL - leftmostHider);
+
+		float maxOffset = 1e9f;
+		if (hasNotes) maxOffset = std::min(maxOffset, maxL - rightmostNote);
+		if (hasSc) maxOffset = std::min(maxOffset, maxModifierL - rightmostSc);
+		if (hasTs) maxOffset = std::min(maxOffset, maxModifierL - rightmostTs);
+		if (hasHider) maxOffset = std::min(maxOffset, maxModifierL - rightmostHider);
+
+		pasteData.minLaneOffset = (minOffset == -1e9f) ? 0 : (int)std::round(minOffset);
+		pasteData.maxLaneOffset = (maxOffset == 1e9f) ? 0 : (int)std::round(maxOffset);
+		if (pasteData.speedChanges.size() == 1 && pasteData.notes.empty() && pasteData.timeSkips.empty() && pasteData.hiders.empty())
+		{
+			pasteData.midLane = pasteData.speedChanges.begin()->second.lane;
+		}
+		else if (pasteData.timeSkips.size() == 1 && pasteData.notes.empty() && pasteData.speedChanges.empty() && pasteData.hiders.empty())
+		{
+			pasteData.midLane = pasteData.timeSkips.begin()->second.lane;
+		}
+		else if (pasteData.hiders.size() == 1 && pasteData.notes.empty() && pasteData.speedChanges.empty() && pasteData.timeSkips.empty())
+		{
+			pasteData.midLane = pasteData.hiders.begin()->second.lane;
+		}
+		else
+		{
+			pasteData.midLane = (left + right) / 2;
+		}
 	}
 
 	void ScoreContext::duplicateSelection(const bool flip)
