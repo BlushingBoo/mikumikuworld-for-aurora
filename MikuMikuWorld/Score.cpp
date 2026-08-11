@@ -2109,9 +2109,9 @@ namespace MikuMikuWorld
 							entityData.push_back({{"name", "width"}, {"value", sh.width}});
 						if (sh.interpolation)
 							entityData.push_back({{"name", "ease"}, {"value", 1.0f}});
+						entityData.push_back({{"name", "originalOpacity"}, {"value", sh.originalOpacity}});
 						if (sublayerID > 0)
 						{
-							entityData.push_back({{"name", "originalOpacity"}, {"value", sh.originalOpacity}});
 							entityData.push_back({{"name", "group"}, {"ref", "s" + std::to_string(sublayerID)}});
 						}
 						else
