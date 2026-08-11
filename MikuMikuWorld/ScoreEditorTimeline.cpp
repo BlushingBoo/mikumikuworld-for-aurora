@@ -624,7 +624,8 @@ namespace MikuMikuWorld
 
 		int effectiveHoveredNoteID = dragBoxReleased ? -1 : hoveredNoteID;
 		if (effectiveHoveredNoteID == -1 && scoreContext.selectedNotes.empty() &&
-		    scoreContext.selectedSpeedChanges.empty() && scoreContext.selectedTimeSkips.empty())
+		    scoreContext.selectedSpeedChanges.empty() && scoreContext.selectedTimeSkips.empty() &&
+		    scoreContext.selectedHiders.empty())
 		{
 			return;
 		}
@@ -1929,6 +1930,31 @@ namespace MikuMikuWorld
 			drawList->AddRect(p1, p2, 0xcccccccc, 2.f, ImDrawFlags_RoundCornersAll, 2.f);
 		}
 
+		for (const int id : context.selectedHiders)
+		{
+			const auto hIt = context.score.hiders.find(id);
+			if (hIt == context.score.hiders.end())
+				continue;
+			const Hider& h = hIt->second;
+
+			if (!(context.showAllLayers || context.selectedLayer == h.layer_id))
+			{
+				continue;
+			}
+
+			const float x = position.x;
+			const float y = position.y - tickToPosition(h.tick) + visualOffset;
+			const float padding = 3.0f;
+
+			const ImVec2 p1{ x + laneToPosition(h.lane) - padding,
+				             y - (notesHeight * .5f) - padding };
+			const ImVec2 p2{ x + laneToPosition(h.lane + h.width) + padding,
+				             y + (notesHeight * .5f) + padding };
+
+			drawList->AddRectFilled(p1, p2, 0x20f4f4f4, 2.f, ImDrawFlags_RoundCornersAll);
+			drawList->AddRect(p1, p2, 0xcccccccc, 2.f, ImDrawFlags_RoundCornersAll, 2.f);
+		}
+
 
 
 		if (dragging && !pasting)
@@ -2382,6 +2408,14 @@ namespace MikuMikuWorld
 
 				drawTimeSkipText(ts, hoverTint, hoverTick, scoreContext.pasteData.offsetLane, true, true);
 			}
+
+			for (const auto& [_, h] : scoreContext.pasteData.hiders)
+			{
+				float yPos = getNoteYPosFromTick(h.tick + hoverTick);
+				if (yPos < position.y || yPos > position.y + size.y) continue;
+
+				drawHiderText(h, hoverTint, hoverTick, scoreContext.pasteData.offsetLane, true, true);
+			}
 		}
 
 		if (currentMode == TimelineMode::InsertSpeedChange && mouseInTimeline && !playing && !pasting && !isHoldingNote && !UI::isAnyPopupOpen())
@@ -2474,6 +2508,11 @@ namespace MikuMikuWorld
 		for (const auto& [_, ts] : scoreContext.pasteData.timeSkips)
 		{
 			drawTimeSkipNote(ts, hoverTint, hoverTick, scoreContext.pasteData.offsetLane, true, true);
+		}
+
+		for (const auto& [_, h] : scoreContext.pasteData.hiders)
+		{
+			drawHiderNote(h, hoverTint, hoverTick, scoreContext.pasteData.offsetLane, true, true);
 		}
 	}
 

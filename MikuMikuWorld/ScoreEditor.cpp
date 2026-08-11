@@ -128,7 +128,7 @@ namespace MikuMikuWorld
 			}
 			if (ImGui::IsAnyPressed(config.input.deleteSelection))
 			{
-				context.deleteSelection(context.selectedNotes, context.selectedSpeedChanges, context.selectedTimeSkips);
+				context.deleteSelection(context.selectedNotes, context.selectedSpeedChanges, context.selectedTimeSkips, context.selectedHiders);
 			}
 			if (ImGui::IsAnyPressed(config.input.cutSelection))
 			{
@@ -658,7 +658,7 @@ namespace MikuMikuWorld
 			ImGui::Separator();
 			if (ImGui::MenuItem(getString("delete"), ToShortcutString(config.input.deleteSelection),
 								false, context.hasSelection()))
-				context.deleteSelection(context.selectedNotes, context.selectedSpeedChanges, context.selectedTimeSkips);
+				context.deleteSelection(context.selectedNotes, context.selectedSpeedChanges, context.selectedTimeSkips, context.selectedHiders);
 
 			if (ImGui::MenuItem(getString("cut"), ToShortcutString(config.input.cutSelection),
 								false, context.hasSelection()))
