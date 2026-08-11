@@ -1157,10 +1157,6 @@ namespace MikuMikuWorld
 
 				note.flip();
 			}
-			for (auto &[_, h] : pasteData.hiders)
-			{
-				h.lane = MAX_LANE - h.lane - h.width + 1;
-			}
 		}
 
 		pasteData.pasting = !(pasteData.notes.empty() &&
