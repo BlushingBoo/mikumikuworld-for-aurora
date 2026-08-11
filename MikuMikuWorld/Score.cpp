@@ -73,10 +73,9 @@ namespace MikuMikuWorld
 			// Set some defaults when creating a new score
 			tempoChanges.emplace_back(Tempo());
 			timeSignatures[0] = {0, 4, 4};
-			speedChanges[0] = SpeedChange{0, 0, 1.f, 0, 0, 0.0f, 1.0f, false, false, true};
 			layers.emplace_back(Layer{"default"});
 			nextNoteID = 1;
-			nextSpeedChangeID = 1;
+			nextSpeedChangeID = 0;
 			nextTimeSkipID = 1;
 			nextSublayerID = 1;
 		}
@@ -120,7 +119,9 @@ namespace MikuMikuWorld
 		const nlohmann::json saveFileRoot = nlohmann::json::parse(decompressedData);
 		const nlohmann::json entities = saveFileRoot["entities"];
 		uint8_t currentLayer = 0;      // Assumption: no more than 256 layers
-		std::unordered_map<uint8_t, int> layerHeadSpeedChanges;
+		std::unordered_map<uint8_t, std::string> layerHeadSpeedChanges;
+		std::unordered_map<uint8_t, std::string> layerHeadNoteHiders;
+		std::unordered_map<uint8_t, std::string> layerHeadConnectorHiders;
 		uint16_t currentNoteIndex = 0; // Assumption: no more than 65536 notes in a score
 		std::string sEntityArchetype;
 		std::string sEntityName;
@@ -224,9 +225,19 @@ namespace MikuMikuWorld
 				if (entity.contains("data"))
 				{
 					const auto headRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "head", "");
-					if (headRef.size() > 1 && headRef[0] == 't')
+					if (!headRef.empty())
 					{
-						layerHeadSpeedChanges[currentLayer] = std::stoi(headRef.substr(1));
+						layerHeadSpeedChanges[currentLayer] = headRef;
+					}
+					const auto headNoteRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "headNoteHider", "");
+					if (!headNoteRef.empty())
+					{
+						layerHeadNoteHiders[currentLayer] = headNoteRef;
+					}
+					const auto headConnRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "headConnectorHider", "");
+					if (!headConnRef.empty())
+					{
+						layerHeadConnectorHiders[currentLayer] = headConnRef;
 					}
 				}
 			}
@@ -363,6 +374,12 @@ namespace MikuMikuWorld
 					int marker = entity.contains("marker") ? entity["marker"].template get<int>() : 0;
 					std::string comment = entity.contains("comment") ? entity["comment"].template get<std::string>() : "";
 
+					if (layerHeadSpeedChanges.contains(currentLayer) && layerHeadSpeedChanges.at(currentLayer) == sEntityName)
+					{
+						score.layers[currentLayer].initial_speed = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#TIMESCALE", 1.0f);
+						continue;
+					}
+
 					score.speedChanges[tscIndex] = SpeedChange
 					{
 						tscIndex,
@@ -374,7 +391,7 @@ namespace MikuMikuWorld
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", 1.0f),
 						easeFlag,
 						speedProd,
-						layerHeadSpeedChanges.contains(currentLayer) && layerHeadSpeedChanges.at(currentLayer) == parsedID,
+						false,
 						marker,
 						comment
 					};
@@ -515,6 +532,17 @@ namespace MikuMikuWorld
 						}
 					}
 					
+					if (sEntityArchetype == "NoteHider" && layerHeadNoteHiders.contains(currentLayer) && layerHeadNoteHiders.at(currentLayer) == sEntityName)
+					{
+						score.layers[currentLayer].initial_note_opacity = std::round(opacityVal * 100.0f);
+						continue;
+					}
+					if (sEntityArchetype == "ConnectorHider" && layerHeadConnectorHiders.contains(currentLayer) && layerHeadConnectorHiders.at(currentLayer) == sEntityName)
+					{
+						score.layers[currentLayer].initial_connector_opacity = std::round(opacityVal * 100.0f);
+						continue;
+					}
+
 					score.hiders[hIndex] = Hider{
 						hIndex,
 						static_cast<int>(TICKS_PER_BEAT * beat),
@@ -1072,31 +1100,35 @@ namespace MikuMikuWorld
 				item.name = "t" + std::to_string(namingIndex++);
 			}
 
-			// Only serialize the notes' speed if it's set
+			std::string headSpeedName = "t" + std::to_string(namingIndex++);
+			std::string firstUserItemRef = combinedLayerItems.empty() ? "" : combinedLayerItems[0].name;
+
+			entityData.push_back({{"name", "head"}, {"ref", headSpeedName}});
 			if (layer.note_speed.size())
 			{
 				entityData.push_back({{"name", "noteSpeed"},
 									  {"value", std::stof(layer.note_speed)},
 									 });
 			}
+			entities.push_back({{"name", "g" + layer.layer_name},
+								{"archetype", "TimeScaleGroup"},
+								{"data", entityData},
+							   });
+			entityData.clear();
 
-			// Serialize the layer group head
-			if (combinedLayerItems.size())
+			// Serialize beat 0 initial TimeScaleChange entity
+			entityData.push_back({{"name", "group"}, {"ref", "g" + layer.layer_name}});
+			entityData.push_back({{"name", "#BEAT"}, {"value", 0.0f}});
+			entityData.push_back({{"name", "#TIMESCALE"}, {"value", layer.initial_speed}});
+			entityData.push_back({{"name", "lane"}, {"value", 0.0f}});
+			if (!firstUserItemRef.empty())
 			{
-				entityData.push_back({{"name", "head"},
-									  {"ref", combinedLayerItems[0].name},
-									 });
-				entities.push_back({{"name", "g" + layer.layer_name},
-									{"archetype", "TimeScaleGroup"},
-									{"data", entityData},
-								   });
+				entityData.push_back({{"name", "next"}, {"ref", firstUserItemRef}});
 			}
-			else
-			{
-				entities.push_back({{"name", "g" + layer.layer_name},
-									{"archetype", "TimeScaleGroup"},
-								   });
-			}
+			entities.push_back({{"name", headSpeedName},
+								{"archetype", "TimeScaleChange"},
+								{"data", entityData},
+							   });
 			entityData.clear();
 
 			// Serialize each item in the layer's ungrouped combined chain
@@ -1882,6 +1914,17 @@ namespace MikuMikuWorld
 
 					if (sublayerID == 0)
 					{
+						SerializedHider initSh;
+						initSh.tick = 0;
+						initSh.opacity = (isConnector ? layer.initial_connector_opacity : layer.initial_note_opacity) / 100.0f;
+						initSh.originalOpacity = initSh.opacity;
+						initSh.lane = 0.0f;
+						initSh.width = 1.0f;
+						initSh.interpolation = false;
+						initSh.isExplicit = true;
+						initSh.name = "h" + std::to_string(hiderNamingIndex++);
+						emitted.push_back(initSh);
+
 						for (const auto &h : parentHiders)
 						{
 							SerializedHider sh;

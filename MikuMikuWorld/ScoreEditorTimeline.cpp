@@ -4875,9 +4875,15 @@ namespace MikuMikuWorld
 			currentLayerHiders.push_back(h);
 		}
 
+		float initOpacity = 100.0f;
+		if (selectedLayer >= 0 && selectedLayer < scoreContext.score.layers.size())
+		{
+			initOpacity = isConnector ? scoreContext.score.layers[selectedLayer].initial_connector_opacity : scoreContext.score.layers[selectedLayer].initial_note_opacity;
+		}
+
 		if (currentLayerHiders.empty())
 		{
-			return 100.0f;
+			return initOpacity;
 		}
 
 		std::ranges::sort(currentLayerHiders, [](const auto &a, const auto &b) {
@@ -4904,6 +4910,15 @@ namespace MikuMikuWorld
 
 		if (!curr)
 		{
+			if (currentLayerHiders[0].tick > tick)
+			{
+				if (currentLayerHiders[0].interpolation)
+				{
+					float ratio = (float)tick / (float)currentLayerHiders[0].tick;
+					return std::lerp(initOpacity, (float)currentLayerHiders[0].opacity, std::clamp(ratio, 0.0f, 1.0f));
+				}
+				return initOpacity;
+			}
 			return currentLayerHiders[0].opacity;
 		}
 
@@ -6176,7 +6191,10 @@ namespace MikuMikuWorld
 	bool ScoreEditorTimeline::waypointControl(const Score& score, const Waypoint& waypoint)
 	{
 		const auto dpiScale = ImGui::GetMainViewport()->DpiScale;
-		const Vector2 pos{ getTimelineStartX(score) - (176 * dpiScale),
+		const auto txtWidth = ImGui::CalcTextSize(waypoint.waypoint_name.c_str()).x;
+		const auto btnWidth = std::max(txtWidth + 5.0f, 30.0f) + ImGui::GetStyle().FramePadding.x + 2.0f;
+		const auto rightMargin = 15.0f * dpiScale;
+		const Vector2 pos{ getTimelineStartX(score) - rightMargin - btnWidth,
 			               position.y - tickToPosition(waypoint.tick) + visualOffset };
 		return eventControl(getTimelineStartX(score), pos, waypointColor,
 		                    waypoint.waypoint_name.c_str(), true);
