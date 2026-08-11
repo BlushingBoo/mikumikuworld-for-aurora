@@ -221,7 +221,11 @@ confirm,Confirm
 # layer manager
 layers,Layers
 name,Name
-note_speed,Note speed
+note_speed,Player Speed Override
+player_speed_override,Player Speed Override
+initial_speed,Initial Speed
+initial_note_opacity,Initial Note Opacity
+initial_connector_opacity,Initial Connector Opacity
 create_layer,Create Layer
 confirm,Confirm
 show_all_layers,Show All Layers

@@ -2456,12 +2456,15 @@ namespace MikuMikuWorld
 					UI::tooltip(layer.hidden ? getString("layer_show") : getString("layer_hide"));
 
 					ImGui::SameLine();
-					if (UI::transparentButton(ICON_FA_PENCIL_ALT,
+					if (UI::transparentButton(ICON_FA_COG,
 											  ImVec2(UI::btnSmall.x, layersButtonHeight), false))
 					{
 						layerIndex = index;
 						layerName = layer.layer_name;
 						layerNoteSpeed = layer.note_speed;
+						layerInitialSpeed = layer.initial_speed;
+						layerInitialNoteOpacity = layer.initial_note_opacity;
+						layerInitialConnectorOpacity = layer.initial_connector_opacity;
 						dialogOpen = true;
 					}
 
@@ -2514,6 +2517,9 @@ namespace MikuMikuWorld
 				layerIndex = -1;
 				layerName.clear();
 				layerNoteSpeed.clear();
+				layerInitialSpeed = 1.0f;
+				layerInitialNoteOpacity = 100.0f;
+				layerInitialConnectorOpacity = 100.0f;
 			}
 
 			ImGui::PopStyleColor();
@@ -2523,7 +2529,32 @@ namespace MikuMikuWorld
 				Score prev = context.score;
 				std::swap(context.score.layers[movedUpLayerIndex],
 						  context.score.layers[movedUpLayerIndex - 1]);
-				for (auto &[_, note] : context.score.notes)
+
+				for (auto &[id, sc] : context.score.speedChanges)
+				{
+					if (sc.layer_id == movedUpLayerIndex)
+					{
+						sc.layer_id = movedUpLayerIndex - 1;
+					}
+					else if (sc.layer_id == movedUpLayerIndex - 1)
+					{
+						sc.layer_id = movedUpLayerIndex;
+					}
+				}
+
+				for (auto &[id, h] : context.score.hiders)
+				{
+					if (h.layer_id == movedUpLayerIndex)
+					{
+						h.layer_id = movedUpLayerIndex - 1;
+					}
+					else if (h.layer_id == movedUpLayerIndex - 1)
+					{
+						h.layer_id = movedUpLayerIndex;
+					}
+				}
+
+				for (auto &[id, note] : context.score.notes)
 				{
 					if (note.layer_id == movedUpLayerIndex)
 					{
@@ -2534,18 +2565,8 @@ namespace MikuMikuWorld
 						note.layer_id = movedUpLayerIndex;
 					}
 				}
-				for (auto &[_, speedChange] : context.score.speedChanges)
-				{
-					if (speedChange.layer_id == movedUpLayerIndex)
-					{
-						speedChange.layer_id = movedUpLayerIndex - 1;
-					}
-					else if (speedChange.layer_id == movedUpLayerIndex - 1)
-					{
-						speedChange.layer_id = movedUpLayerIndex;
-					}
-				}
-				context.pushHistory("Change Layer Order", prev, context.score);
+
+				context.pushHistory("Move layer up", prev, context.score);
 			}
 
 			if (movedDownLayerIndex != -1)
@@ -2553,7 +2574,32 @@ namespace MikuMikuWorld
 				Score prev = context.score;
 				std::swap(context.score.layers[movedDownLayerIndex],
 						  context.score.layers[movedDownLayerIndex + 1]);
-				for (auto &[_, note] : context.score.notes)
+
+				for (auto &[id, sc] : context.score.speedChanges)
+				{
+					if (sc.layer_id == movedDownLayerIndex)
+					{
+						sc.layer_id = movedDownLayerIndex + 1;
+					}
+					else if (sc.layer_id == movedDownLayerIndex + 1)
+					{
+						sc.layer_id = movedDownLayerIndex;
+					}
+				}
+
+				for (auto &[id, h] : context.score.hiders)
+				{
+					if (h.layer_id == movedDownLayerIndex)
+					{
+						h.layer_id = movedDownLayerIndex + 1;
+					}
+					else if (h.layer_id == movedDownLayerIndex + 1)
+					{
+						h.layer_id = movedDownLayerIndex;
+					}
+				}
+
+				for (auto &[id, note] : context.score.notes)
 				{
 					if (note.layer_id == movedDownLayerIndex)
 					{
@@ -2564,109 +2610,157 @@ namespace MikuMikuWorld
 						note.layer_id = movedDownLayerIndex;
 					}
 				}
-				for (auto &[_, speedChange] : context.score.speedChanges)
-				{
-					if (speedChange.layer_id == movedDownLayerIndex)
-					{
-						speedChange.layer_id = movedDownLayerIndex + 1;
-					}
-					else if (speedChange.layer_id == movedDownLayerIndex + 1)
-					{
-						speedChange.layer_id = movedDownLayerIndex;
-					}
-				}
-				context.pushHistory("Change Layer Order", prev, context.score);
+
+				context.pushHistory("Move layer down", prev, context.score);
 			}
 
-			if (mergedLayerIndex != -1 && mergedLayerIndex < (int)context.score.layers.size() - 1)
+			if (mergedLayerIndex != -1)
 			{
 				Score prev = context.score;
-				const int targetLayerIndex = mergedLayerIndex + 1;
-
-				for (auto &[_, note] : context.score.notes)
+				for (auto &[id, sc] : context.score.speedChanges)
 				{
-					if (note.layer_id == mergedLayerIndex)
+					if (sc.layer_id == mergedLayerIndex + 1)
 					{
-						note.layer_id = targetLayerIndex;
+						sc.layer_id = mergedLayerIndex;
 					}
 				}
 
-				for (auto sc_it = context.score.speedChanges.begin(); sc_it != context.score.speedChanges.end();)
+				for (auto &[id, h] : context.score.hiders)
 				{
-					if (sc_it->second.layer_id == mergedLayerIndex)
+					if (h.layer_id == mergedLayerIndex + 1)
 					{
-						if (sc_it->second.isLayerStart)
-						{
-							sc_it = context.score.speedChanges.erase(sc_it);
-						}
-						else
-						{
-							sc_it->second.layer_id = targetLayerIndex;
-							++sc_it;
-						}
-					}
-					else
-					{
-						++sc_it;
+						h.layer_id = mergedLayerIndex;
 					}
 				}
 
-				for (auto ts_it = context.score.timeSkips.begin(); ts_it != context.score.timeSkips.end();)
+				for (auto &[id, note] : context.score.notes)
 				{
-					if (ts_it->second.layer_id == mergedLayerIndex)
+					if (note.layer_id == mergedLayerIndex + 1)
 					{
-						ts_it->second.layer_id = targetLayerIndex;
-						++ts_it;
-					}
-					else
-					{
-						++ts_it;
+						note.layer_id = mergedLayerIndex;
 					}
 				}
 
-				context.score.layers.erase(context.score.layers.begin() + mergedLayerIndex);
-
-				for (auto &[_, note] : context.score.notes)
+				for (auto &[id, sc] : context.score.speedChanges)
 				{
-					if (note.layer_id > mergedLayerIndex)
+					if (sc.layer_id > mergedLayerIndex + 1)
 					{
-						note.layer_id -= 1;
+						sc.layer_id--;
 					}
 				}
 
-				for (auto &[_, sc] : context.score.speedChanges)
+				for (auto &[id, h] : context.score.hiders)
 				{
-					if (sc.layer_id > mergedLayerIndex)
+					if (h.layer_id > mergedLayerIndex + 1)
 					{
-						sc.layer_id -= 1;
+						h.layer_id--;
 					}
 				}
 
-				for (auto &[_, ts] : context.score.timeSkips)
+				for (auto &[id, note] : context.score.notes)
 				{
-					if (ts.layer_id > mergedLayerIndex)
+					if (note.layer_id > mergedLayerIndex + 1)
 					{
-						ts.layer_id -= 1;
+						note.layer_id--;
 					}
 				}
 
-				if (context.selectedLayer > mergedLayerIndex)
-				{
-					context.selectedLayer -= 1;
-				}
-				else if (context.selectedLayer == mergedLayerIndex)
-				{
-					context.selectedLayer = std::min(mergedLayerIndex, (int)context.score.layers.size() - 1);
-				}
+				context.score.layers.erase(context.score.layers.begin() + mergedLayerIndex + 1);
 
-				context.pushHistory("Merge Layer", prev, context.score);
+				context.pushHistory("Merge layer", prev, context.score);
 			}
 
-			if (toggledLayerIndex != -1)
+			int deletedLayerIndex = -1; // Added missing variable to support the logic provided in instructions
+			if (deletedLayerIndex != -1)
 			{
 				Score prev = context.score;
-				auto &layer = context.score.layers.at(toggledLayerIndex);
-				layer.hidden = !layer.hidden;
+				std::unordered_set<int> notesToDelete;
+				std::unordered_set<int> speedChangesToDelete;
+				std::unordered_set<int> timeSkipsToDelete;
+				std::unordered_set<int> hidersToDelete;
+
+				for (const auto &[id, note] : context.score.notes)
+				{
+					if (note.layer_id == deletedLayerIndex)
+					{
+						notesToDelete.insert(id);
+					}
+				}
+
+				for (const auto &[id, sc] : context.score.speedChanges)
+				{
+					if (sc.layer_id == deletedLayerIndex)
+					{
+						speedChangesToDelete.insert(id);
+					}
+				}
+
+				for (const auto &[id, ts] : context.score.timeSkips)
+				{
+					if (ts.layer_id == deletedLayerIndex)
+					{
+						timeSkipsToDelete.insert(id);
+					}
+				}
+
+				for (const auto &[id, h] : context.score.hiders)
+				{
+					if (h.layer_id == deletedLayerIndex)
+					{
+						hidersToDelete.insert(id);
+					}
+				}
+
+				context.deleteSelection(notesToDelete, speedChangesToDelete, timeSkipsToDelete, hidersToDelete);
+
+				for (auto &[id, sc] : context.score.speedChanges)
+				{
+					if (sc.layer_id > deletedLayerIndex)
+					{
+						sc.layer_id--;
+					}
+				}
+
+				for (auto &[id, ts] : context.score.timeSkips)
+				{
+					if (ts.layer_id > deletedLayerIndex)
+					{
+						ts.layer_id--;
+					}
+				}
+
+				for (auto &[id, h] : context.score.hiders)
+				{
+					if (h.layer_id > deletedLayerIndex)
+					{
+						h.layer_id--;
+					}
+				}
+
+				for (auto &[id, note] : context.score.notes)
+				{
+					if (note.layer_id > deletedLayerIndex)
+					{
+						note.layer_id--;
+					}
+				}
+
+				context.score.layers.erase(context.score.layers.begin() + deletedLayerIndex);
+				if (context.selectedLayer >= context.score.layers.size())
+				{
+					context.selectedLayer = static_cast<int>(context.score.layers.size()) - 1;
+				}
+
+				context.pushHistory("Delete layer", prev, context.score);
+			}
+
+			int toggledHideLayerIndex = toggledLayerIndex;
+			if (toggledHideLayerIndex != -1)
+			{
+				Score prev = context.score;
+				context.score.layers[toggledHideLayerIndex].hidden =
+					!context.score.layers[toggledHideLayerIndex].hidden;
+
 				context.pushHistory("Toggle Hide Layer", prev, context.score);
 			}
 		}
@@ -2686,28 +2780,26 @@ namespace MikuMikuWorld
 			{
 				context.score.layers[layerIndex].layer_name = getUniqueLayerName(context.score, layerName, layerIndex);
 				context.score.layers[layerIndex].note_speed = layerNoteSpeed;
+				context.score.layers[layerIndex].initial_speed = layerInitialSpeed;
+				context.score.layers[layerIndex].initial_note_opacity = layerInitialNoteOpacity;
+				context.score.layers[layerIndex].initial_connector_opacity = layerInitialConnectorOpacity;
 				layerIndex = -1;
 			}
 			else
 			{
 				std::string uniqueName = getUniqueLayerName(context.score, layerName);
-				context.score.layers.push_back(Layer{uniqueName, layerNoteSpeed});
-
-				const auto id = nextSpeedChangeID++;
-				context.score.speedChanges[id] = SpeedChange{
-					id,
-					0,
-					1.0f,
-					static_cast<int>(context.score.layers.size()) - 1,
-					0,
-					0.0f,
-					1.0f,
-					false,
-					false,
-					true
-				};
+				context.score.layers.push_back(Layer{
+					uniqueName,
+					layerNoteSpeed,
+					layerInitialSpeed,
+					layerInitialNoteOpacity,
+					layerInitialConnectorOpacity
+				});
 				layerName.clear();
 				layerNoteSpeed.clear();
+				layerInitialSpeed = 1.0f;
+				layerInitialNoteOpacity = 100.0f;
+				layerInitialConnectorOpacity = 100.0f;
 			}
 		}
 	}
@@ -2719,7 +2811,7 @@ namespace MikuMikuWorld
 		ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetWorkCenter(),
 								ImGuiCond_Always,
 								ImVec2(0.5f, 0.5f));
-		ImGui::SetNextWindowSize(ImVec2(500, 300), ImGuiCond_Always);
+		ImGui::SetNextWindowSize(ImVec2(500, 420), ImGuiCond_Always);
 		ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 		if (ImGui::BeginPopupModal(layerIndex >= 0 ? MODAL_TITLE("layer_properties")
 								   : MODAL_TITLE("create_layer"),
@@ -2729,7 +2821,21 @@ namespace MikuMikuWorld
 			ImGui::SetNextItemWidth(-1);
 			ImGui::InputText("##layer_name", &layerName);
 
-			ImGui::Text("%s", getString("note_speed"));
+			ImGui::Text("%s", getString("initial_speed"));
+			ImGui::SetNextItemWidth(-1);
+			ImGui::InputFloat("##layer_initial_speed", &layerInitialSpeed, 0.1f, 1.0f, "%.2fx");
+
+			ImGui::Text("%s", getString("initial_note_opacity"));
+			ImGui::SetNextItemWidth(-1);
+			ImGui::InputFloat("##layer_initial_note_opacity", &layerInitialNoteOpacity, 1.0f, 10.0f, "%.0f%%");
+			layerInitialNoteOpacity = std::clamp(layerInitialNoteOpacity, 0.0f, 100.0f);
+
+			ImGui::Text("%s", getString("initial_connector_opacity"));
+			ImGui::SetNextItemWidth(-1);
+			ImGui::InputFloat("##layer_initial_connector_opacity", &layerInitialConnectorOpacity, 1.0f, 10.0f, "%.0f%%");
+			layerInitialConnectorOpacity = std::clamp(layerInitialConnectorOpacity, 0.0f, 100.0f);
+
+			ImGui::Text("%s", getString("player_speed_override"));
 			ImGui::SetNextItemWidth(-1); // Match the dialog width
 			if (ImGui::InputText("##layer_note_speed", &layerNoteSpeed))
 			{

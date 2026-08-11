@@ -116,6 +116,15 @@ namespace MikuMikuWorld
 		/// @brief The associated note speed for the layer
 		std::string layerNoteSpeed;
 
+		/// @brief The initial speed at beat 0
+		float layerInitialSpeed{1.0f};
+
+		/// @brief The initial note opacity at beat 0
+		float layerInitialNoteOpacity{100.0f};
+
+		/// @brief The initial connector opacity at beat 0
+		float layerInitialConnectorOpacity{100.0f};
+
 		/// @brief Whether to open the editing dialog or not
 		bool dialogOpen = false;
 
