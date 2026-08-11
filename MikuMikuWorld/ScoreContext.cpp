@@ -298,24 +298,6 @@ namespace MikuMikuWorld
 			leftmostLane = std::min(leftmostLane, note.lane);
 			rightmostLane = std::max(rightmostLane, note.lane);
 		}
-		for (const auto id : selectedSpeedChanges)
-		{
-			const SpeedChange &sc = score.speedChanges.at(id);
-			leftmostLane = std::min(leftmostLane, sc.lane);
-			rightmostLane = std::max(rightmostLane, sc.lane);
-		}
-		for (const auto id : selectedTimeSkips)
-		{
-			const TimeSkip &ts = score.timeSkips.at(id);
-			leftmostLane = std::min(leftmostLane, ts.lane);
-			rightmostLane = std::max(rightmostLane, ts.lane);
-		}
-		for (const auto id : selectedHiders)
-		{
-			const Hider &h = score.hiders.at(id);
-			leftmostLane = std::min(leftmostLane, h.lane);
-			rightmostLane = std::max(rightmostLane, h.lane);
-		}
 
 		const auto refLane = leftmostLane + rightmostLane;
 
@@ -325,21 +307,6 @@ namespace MikuMikuWorld
 			Note &note = score.notes.at(id);
 			note.lane = refLane - note.lane - note.width + 1;
 			note.flip();
-		}
-		for (const auto id : selectedSpeedChanges)
-		{
-			SpeedChange &sc = score.speedChanges.at(id);
-			sc.lane = refLane - sc.lane - sc.width + 1;
-		}
-		for (const auto id : selectedTimeSkips)
-		{
-			TimeSkip &ts = score.timeSkips.at(id);
-			ts.lane = refLane - ts.lane - ts.width + 1;
-		}
-		for (const auto id : selectedHiders)
-		{
-			Hider &h = score.hiders.at(id);
-			h.lane = refLane - h.lane - h.width + 1;
 		}
 
 		pushHistory("Flip selection", prev, score);
@@ -358,21 +325,6 @@ namespace MikuMikuWorld
 			Note &note = score.notes.at(id);
 			note.lane = MAX_LANE - note.lane - note.width + 1;
 			note.flip();
-		}
-		for (const auto id : selectedSpeedChanges)
-		{
-			SpeedChange &sc = score.speedChanges.at(id);
-			sc.lane = MAX_LANE - sc.lane - sc.width + 1;
-		}
-		for (const auto id : selectedTimeSkips)
-		{
-			TimeSkip &ts = score.timeSkips.at(id);
-			ts.lane = MAX_LANE - ts.lane - ts.width + 1;
-		}
-		for (const auto id : selectedHiders)
-		{
-			Hider &h = score.hiders.at(id);
-			h.lane = MAX_LANE - h.lane - h.width + 1;
 		}
 
 		pushHistory("Mirror selection", prev, score);
@@ -728,6 +680,11 @@ namespace MikuMikuWorld
 			score.timeSkips[selectedTimeSkipID].sublayer_id = Score::nextSublayerID;
 		}
 
+		for (const auto selectedHiderID : selectedHiders)
+		{
+			score.hiders[selectedHiderID].sublayer_id = Score::nextSublayerID;
+		}
+
 		score.sublayers.emplace_back(Score::nextSublayerID);
 
 		Score::nextSublayerID++;
@@ -780,6 +737,26 @@ namespace MikuMikuWorld
 		});
 
 		std::ranges::for_each(selectedTimeSkips, [&selected_entities{score.timeSkips}, &sublayer_ids{score.sublayers}](const auto id)
+		{
+			const auto it = selected_entities.find(id);
+			if (it == selected_entities.end()) return;
+			const auto sublayer_id = it->second.sublayer_id;
+
+			if (!sublayer_id)
+			{
+				return;
+			}
+
+			const auto sublayer_id_it = std::ranges::find(sublayer_ids, sublayer_id);
+			if (sublayer_id_it != sublayer_ids.end())
+			{
+				sublayer_ids.erase(sublayer_id_it);
+			}
+
+			it->second.sublayer_id = 0;
+		});
+
+		std::ranges::for_each(selectedHiders, [&selected_entities{score.hiders}, &sublayer_ids{score.sublayers}](const auto id)
 		{
 			const auto it = selected_entities.find(id);
 			if (it == selected_entities.end()) return;
@@ -1971,12 +1948,7 @@ namespace MikuMikuWorld
 			return false;
 		}
 
-		if (selectedNotes.empty())
-		{
-			return false;
-		}
-
-		if (selectedNotes.size() + selectedSpeedChanges.size() + selectedTimeSkips.size() < 2)
+		if (selectedNotes.size() + selectedSpeedChanges.size() + selectedTimeSkips.size() + selectedHiders.size() < 2)
 		{
 			return false;
 		}
@@ -2012,6 +1984,16 @@ namespace MikuMikuWorld
 			else if (firstLayer != ts.layer_id) return false;
 		}
 
+		for (const auto id : selectedHiders)
+		{
+			const auto it = score.hiders.find(id);
+			if (it == score.hiders.end()) return false;
+			const auto& h = it->second;
+			if (h.sublayer_id != 0) return false;
+			if (firstLayer == -1) firstLayer = h.layer_id;
+			else if (firstLayer != h.layer_id) return false;
+		}
+
 		return true;
 	}
 
@@ -2039,6 +2021,16 @@ namespace MikuMikuWorld
 								[this](const int id) {
 									const auto it = score.timeSkips.find(id);
 									return it != score.timeSkips.end() ? it->second : TimeSkip{};
+								})
+			||
+			std::ranges::any_of(selectedHiders,
+								[](const auto &hider)
+		{
+			return hider.sublayer_id;
+		},
+								[this](const int id) {
+									const auto it = score.hiders.find(id);
+									return it != score.hiders.end() ? it->second : Hider{};
 								})
 			;
 	}

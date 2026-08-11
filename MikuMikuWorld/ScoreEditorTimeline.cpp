@@ -2476,6 +2476,36 @@ namespace MikuMikuWorld
 			}
 		}
 
+		if (currentMode == TimelineMode::InsertHider && mouseInTimeline && !playing && !pasting && !isHoldingNote && !UI::isAnyPopupOpen())
+		{
+			int snappedHoverLane = std::floor(positionToLane(mousePos.x));
+			float previewLane = (float)speedChangeLaneFromCenterPosition(scoreContext.score, snappedHoverLane, edit.noteWidth);
+			bool exists = false;
+			for (const auto& [_, h] : scoreContext.score.hiders)
+			{
+				if (h.tick == hoverTick && h.lane == previewLane && h.layer_id == scoreContext.selectedLayer && h.isConnector == edit.isConnectorHider)
+				{
+					exists = true;
+					break;
+				}
+			}
+
+			if (!exists)
+			{
+				Hider hPreview{};
+				hPreview.ID = -1;
+				hPreview.tick = hoverTick;
+				hPreview.lane = previewLane;
+				hPreview.width = edit.noteWidth;
+				hPreview.opacity = edit.hiderOpacity;
+				hPreview.layer_id = scoreContext.selectedLayer;
+				hPreview.isConnector = edit.isConnectorHider;
+				hPreview.interpolation = edit.speedChangeInterpolation || edit.hiderInterpolation;
+
+				drawHiderText(hPreview, hoverTint, 0, 0, true, true);
+			}
+		}
+
 		handleKeyboardShortcuts();
 	}
 
@@ -4912,7 +4942,7 @@ namespace MikuMikuWorld
 		}
 
 		bool interpolatesFromPrev = prev && prev->interpolation;
-		bool interpolatesToNext = next && hider.interpolation;
+		bool interpolatesToNext = hider.interpolation;
 
 		if (interpolatesFromPrev && interpolatesToNext)
 		{
