@@ -1261,8 +1261,11 @@ namespace MikuMikuWorld
 				bool hasTimeSkips = std::ranges::any_of(score.timeSkips, [layerID, sublayerID](const auto &timeSkip) {
 					return timeSkip.second.layer_id == layerID && timeSkip.second.sublayer_id == sublayerID;
 				});
+				bool hasHiders = std::ranges::any_of(score.hiders, [layerID, sublayerID](const auto &hider) {
+					return hider.second.layer_id == layerID && hider.second.sublayer_id == sublayerID;
+				});
 
-				if (!hasSpeedChanges && !hasTimeSkips)
+				if (!hasSpeedChanges && !hasTimeSkips && !hasHiders)
 				{
 					// This is the sublayer of a different layer or it is empty
 					continue;
@@ -1555,9 +1558,12 @@ namespace MikuMikuWorld
 				}
 
 				// Serialize the sublayer group head
-				entityData.push_back({{"name", "head"},
-									  {"ref", combinedItems.empty() ? emitted[0].name : combinedItems[0].name},
-									 });
+				if (!combinedItems.empty())
+				{
+					entityData.push_back({{"name", "head"},
+										  {"ref", combinedItems[0].name},
+										 });
+				}
 
 				// Only serialize the notes' speed if it's set on the parent layer
 				if (layer.note_speed.size())
@@ -1788,6 +1794,9 @@ namespace MikuMikuWorld
 
 		// Serialize Hiders
 		int hiderNamingIndex = 0;
+		std::map<std::string, std::string> groupHeadNoteHider;
+		std::map<std::string, std::string> groupHeadConnectorHider;
+
 		for (const auto &layer : score.layers)
 		{
 			const auto layerID = &layer - &score.layers[0];
@@ -1844,6 +1853,7 @@ namespace MikuMikuWorld
 
 				for (uint8_t sublayerID : usedSublayers)
 				{
+					std::string groupRef = (sublayerID > 0) ? ("s" + std::to_string(sublayerID)) : ("g" + layer.layer_name);
 					std::vector<Hider> sublayerHiders;
 					for (const auto &[id, h] : score.hiders)
 					{
@@ -2078,11 +2088,16 @@ namespace MikuMikuWorld
 						std::ranges::sort(emitted, emittedCompare);
 					}
 
+					if (!emitted.empty())
+					{
+						if (!isConnector) groupHeadNoteHider[groupRef] = emitted[0].name;
+						else groupHeadConnectorHider[groupRef] = emitted[0].name;
+					}
+
 					for (size_t i = 0; i < emitted.size(); ++i)
 					{
 						const auto &sh = emitted[i];
 						std::string nextRef = (i + 1 < emitted.size()) ? emitted[i+1].name : "";
-						std::string nextHiderRef = (i + 1 < emitted.size()) ? emitted[i+1].name : "";
 
 						entityData.push_back({{"name", "#BEAT"},
 											  {"value", sh.tick / static_cast<float>(TICKS_PER_BEAT)}});
@@ -2103,10 +2118,6 @@ namespace MikuMikuWorld
 						{
 							entityData.push_back({{"name", "group"}, {"ref", "g" + layer.layer_name}});
 						}
-						if (!nextHiderRef.empty())
-						{
-							entityData.push_back({{"name", "nextHider"}, {"ref", nextHiderRef}});
-						}
 						if (!nextRef.empty())
 						{
 							entityData.push_back({{"name", "next"}, {"ref", nextRef}});
@@ -2124,6 +2135,27 @@ namespace MikuMikuWorld
 						entities.push_back(entity);
 						entityData.clear();
 					}
+				}
+			}
+		}
+
+		// Post-process TimeScaleGroup entities to attach headNoteHider and headConnectorHider
+		for (auto &entity : entities)
+		{
+			if (entity.contains("archetype") && entity["archetype"] == "TimeScaleGroup")
+			{
+				std::string groupName = entity["name"];
+				if (!entity.contains("data"))
+				{
+					entity["data"] = nlohmann::json::array();
+				}
+				if (groupHeadNoteHider.contains(groupName))
+				{
+					entity["data"].push_back({{"name", "headNoteHider"}, {"ref", groupHeadNoteHider[groupName]}});
+				}
+				if (groupHeadConnectorHider.contains(groupName))
+				{
+					entity["data"].push_back({{"name", "headConnectorHider"}, {"ref", groupHeadConnectorHider[groupName]}});
 				}
 			}
 		}
