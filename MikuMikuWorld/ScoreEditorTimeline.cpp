@@ -132,8 +132,8 @@ namespace MikuMikuWorld
 	int ScoreEditorTimeline::laneFromCenterPosition(const Score& score, const int lane,
 	                                                const int width)
 	{
-		return std::clamp(lane - (width / 2), MIN_LANE - 2 - score.metadata.laneExtension,
-		                  MAX_LANE + 2 - width + 1 + score.metadata.laneExtension);
+		return std::clamp(lane - (width / 2), (int)MIN_LANE,
+		                  (int)MAX_LANE - width + 1);
 	}
 
 	int ScoreEditorTimeline::speedChangeLaneFromCenterPosition(const Score& score, const int lane,
@@ -1603,8 +1603,8 @@ namespace MikuMikuWorld
 				thickness = secondaryLineThickness;
 			}
 
-			drawList->AddLine(ImVec2(x1 - lineExtensionWidth, y),
-			                  ImVec2(x2 + lineExtensionWidth, y), color, thickness);
+			drawList->AddLine(ImVec2(exX1 - lineExtensionWidth, y),
+			                  ImVec2(exX2 + lineExtensionWidth, y), color, thickness);
 		} // End of the loop over the ticks
 
 		// Draw the waveform
@@ -3561,8 +3561,8 @@ namespace MikuMikuWorld
 					if (it == prevUpdateScore.notes.end())
 						continue;
 					const auto& n = it->second;
-					float minL = minLane - n.lane;
-					float maxL = (maxLane - n.width + 1) - n.lane;
+					float minL = MIN_LANE - n.lane;
+					float maxL = (MAX_LANE - n.width + 1) - n.lane;
 					minLaneOffset = std::max(minLaneOffset, minL);
 					maxLaneOffset = std::min(maxLaneOffset, maxL);
 				}
