@@ -1087,11 +1087,11 @@ namespace MikuMikuWorld
 				}
 			});
 
-			// Sort combined items chronologically by tick, then by lane
+			// Sort combined items chronologically by tick, then by lane, then by type
 			std::ranges::sort(combinedLayerItems, [](const CombinedLayerItem &a, const CombinedLayerItem &b) {
 				if (a.tick != b.tick) return a.tick < b.tick;
-				if (a.isTimeSkip != b.isTimeSkip) return !a.isTimeSkip;
-				return a.lane < b.lane;
+				if (a.lane != b.lane) return a.lane < b.lane;
+				return a.isTimeSkip < b.isTimeSkip;
 			});
 
 			// Assign a unified naming index to avoid collisions between SpeedChanges and TimeSkips
@@ -1579,11 +1579,11 @@ namespace MikuMikuWorld
 					combinedItems.push_back(item);
 				}
 
-				// Sort combined items chronologically by tick, then by lane
+				// Sort combined items chronologically by tick, then by lane, then by type
 				std::ranges::sort(combinedItems, [](const CombinedTimescaleItem &a, const CombinedTimescaleItem &b) {
 					if (a.tick != b.tick) return a.tick < b.tick;
-					if (a.isTimeSkip != b.isTimeSkip) return !a.isTimeSkip;
-					return a.lane < b.lane;
+					if (a.lane != b.lane) return a.lane < b.lane;
+					return a.isTimeSkip < b.isTimeSkip;
 				});
 
 				// Assign unified naming index for 'e' (explicit) and 'i' (implicit)
