@@ -1471,17 +1471,20 @@ namespace MikuMikuWorld
 			const bool isBoldLane = !(l & 1);
 			const bool isMainLane = (l + 2) % 4 == 0;
 			ImU32 color;
-			if (l == -2 || l == NUM_LANES + 1)
+			if (l < 0 || l >= NUM_LANES)
 			{
-				color = Color::abgrToInt(std::clamp((int)(config.laneOpacity * 255), 0, 255),
-				                           config.speedChangeLaneColor1.b * 255, config.speedChangeLaneColor1.g * 255,
-				                           config.speedChangeLaneColor1.r * 255);
-			}
-			else if (l == -1 || l == NUM_LANES)
-			{
-				color = Color::abgrToInt(std::clamp((int)(config.laneOpacity * 255), 0, 255),
-				                           config.speedChangeLaneColor2.b * 255, config.speedChangeLaneColor2.g * 255,
-				                           config.speedChangeLaneColor2.r * 255);
+				if (std::abs(l) % 2 == 0)
+				{
+					color = Color::abgrToInt(std::clamp((int)(config.laneOpacity * 255), 0, 255),
+					                           config.speedChangeLaneColor1.b * 255, config.speedChangeLaneColor1.g * 255,
+					                           config.speedChangeLaneColor1.r * 255);
+				}
+				else
+				{
+					color = Color::abgrToInt(std::clamp((int)(config.laneOpacity * 255), 0, 255),
+					                           config.speedChangeLaneColor2.b * 255, config.speedChangeLaneColor2.g * 255,
+					                           config.speedChangeLaneColor2.r * 255);
+				}
 			}
 			else
 			{

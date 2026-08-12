@@ -129,7 +129,7 @@ namespace MikuMikuWorld
 	{
 		std::string musicFile;
 		float musicOffset = 0.f;
-		uint8_t laneExtension = 0;
+		uint8_t laneExtension = 2;
 
 		/// @brief The number of hitpoints associated to the score
 		int life = DEFAULT_HITPOINTS_NUMBER;
