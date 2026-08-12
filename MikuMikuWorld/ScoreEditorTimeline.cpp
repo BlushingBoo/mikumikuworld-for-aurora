@@ -4418,10 +4418,7 @@ namespace MikuMikuWorld
 			                      n2.layer_id == selectedLayer ? currentLayerTint : otherLayerTint,
 			                      percent1);
 
-			const float tick1 = std::lerp((float)(n1.tick + offsetTick), (float)(n2.tick + offsetTick), percent1);
-			const float alpha1 = getHiderOpacityAt(tick1, true, selectedLayer) / 100.0f;
-
-			localTint.a = tint.a * std::lerp(0.7f, 1.0f, std::lerp(startAlpha, endAlpha, percent1)) * alpha1;
+			localTint.a = tint.a * std::lerp(0.7f, 1.0f, std::lerp(startAlpha, endAlpha, percent1));
 
 			Vector2 p1{ xl1, y1 };
 			Vector2 p2{ xl1 + HOLD_SLICE_SIZE, y1 };
@@ -4649,7 +4646,6 @@ namespace MikuMikuWorld
 		}
 
 		Color tint = tint_;
-		tint.a *= getHiderOpacityAt(note.tick + offsetTick, false, scoreContext.showAllLayers ? -1 : note.layer_id) / 100.0f;
 
 		Vector2 notePosition{ laneToPosition(note.lane + offsetLane),
 			                  getNoteYPosFromTick(note.tick + offsetTick) };

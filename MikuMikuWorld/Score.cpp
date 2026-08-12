@@ -1162,23 +1162,6 @@ namespace MikuMikuWorld
 											 });
 					}
 
-					// Direct link to next TimeScaleChange entity (skipping intermediate TimeSkips)
-					std::string nextTSC;
-					for (size_t j = i + 1; j < combinedLayerItems.size(); ++j)
-					{
-						if (!combinedLayerItems[j].isTimeSkip)
-						{
-							nextTSC = combinedLayerItems[j].name;
-							break;
-						}
-					}
-					if (!nextTSC.empty())
-					{
-						entityData.push_back({{"name", "nextTimeScaleChange"},
-											  {"ref", nextTSC},
-											 });
-					}
-
 					nlohmann::json entity;
 					entity["name"] = item.name;
 					entity["archetype"] = "TimeScaleChange";
@@ -1267,6 +1250,42 @@ namespace MikuMikuWorld
 					{
 						entityData.push_back({{"name", "next"},
 											  {"ref", nextRef},
+											 });
+					}
+
+					// Find preceding TimeScaleChange for TimeSkip
+					std::string prevTSC = headSpeedName;
+					for (int j = static_cast<int>(i) - 1; j >= 0; --j)
+					{
+						if (!combinedLayerItems[j].isTimeSkip)
+						{
+							prevTSC = combinedLayerItems[j].name;
+							break;
+						}
+					}
+
+					// Find subsequent TimeScaleChange for TimeSkip
+					std::string nextTSC;
+					for (size_t j = i + 1; j < combinedLayerItems.size(); ++j)
+					{
+						if (!combinedLayerItems[j].isTimeSkip)
+						{
+							nextTSC = combinedLayerItems[j].name;
+							break;
+						}
+					}
+
+					if (!prevTSC.empty())
+					{
+						entityData.push_back({{"name", "prevTimeScaleChange"},
+											  {"ref", prevTSC},
+											 });
+					}
+
+					if (!nextTSC.empty())
+					{
+						entityData.push_back({{"name", "nextTimeScaleChange"},
+											  {"ref", nextTSC},
 											 });
 					}
 
@@ -1922,7 +1941,7 @@ namespace MikuMikuWorld
 						initSh.width = 1.0f;
 						initSh.interpolation = false;
 						initSh.isExplicit = true;
-						initSh.name = "h" + std::to_string(hiderNamingIndex++);
+						initSh.name = "t" + std::to_string(namingIndex++);
 						emitted.push_back(initSh);
 
 						for (const auto &h : parentHiders)
@@ -1937,7 +1956,7 @@ namespace MikuMikuWorld
 							sh.isExplicit = true;
 							sh.marker = h.marker;
 							sh.comment = h.comment;
-							sh.name = "h" + std::to_string(hiderNamingIndex++);
+							sh.name = "t" + std::to_string(namingIndex++);
 							emitted.push_back(sh);
 						}
 					}
@@ -2013,7 +2032,7 @@ namespace MikuMikuWorld
 									intSh.interpolation = true;
 									intSh.isExplicit = false;
 									intSh.marker = 0;
-									intSh.name = "hi" + std::to_string(hiderNamingIndex++);
+									intSh.name = "i" + std::to_string(hiderNamingIndex++);
 									emitted.push_back(intSh);
 								}
 							}
@@ -2078,7 +2097,7 @@ namespace MikuMikuWorld
 								shPre.interpolation = false;
 								shPre.lane = -1000.0f;
 								shPre.isExplicit = false;
-								shPre.name = "hi" + std::to_string(hiderNamingIndex++);
+								shPre.name = "i" + std::to_string(hiderNamingIndex++);
 								emitted.push_back(shPre);
 							}
 
@@ -2094,7 +2113,7 @@ namespace MikuMikuWorld
 								shExpl.isExplicit = true;
 								shExpl.marker = sublayerHIt->marker;
 								shExpl.comment = sublayerHIt->comment;
-								shExpl.name = "he" + std::to_string(hiderNamingIndex++);
+								shExpl.name = "e" + std::to_string(hiderNamingIndex++);
 								emitted.push_back(shExpl);
 
 								if (!sublayerHIt->interpolation && nextSegmentInterpolates)
@@ -2106,7 +2125,7 @@ namespace MikuMikuWorld
 									shPost.interpolation = true;
 									shPost.lane = 1000.0f;
 									shPost.isExplicit = false;
-									shPost.name = "hi" + std::to_string(hiderNamingIndex++);
+									shPost.name = "i" + std::to_string(hiderNamingIndex++);
 									emitted.push_back(shPost);
 								}
 							}
@@ -2119,7 +2138,7 @@ namespace MikuMikuWorld
 								shImpl.interpolation = (b == breakpoints.back()) ? false : nextSegmentInterpolates;
 								shImpl.lane = 0.0f;
 								shImpl.isExplicit = false;
-								shImpl.name = "hi" + std::to_string(hiderNamingIndex++);
+								shImpl.name = "i" + std::to_string(hiderNamingIndex++);
 								emitted.push_back(shImpl);
 							}
 						}

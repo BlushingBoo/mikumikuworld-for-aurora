@@ -11,7 +11,7 @@ namespace MikuMikuWorld
 	constexpr auto MIN_NOTE_WIDTH = (uint8_t)1;
 	constexpr auto MAX_NOTE_WIDTH = (uint8_t)1;
 	constexpr auto MIN_LANE = (uint8_t)0;
-	constexpr auto MAX_LANE = (uint8_t)16;
+	constexpr auto MAX_LANE = (uint8_t)24;
 	constexpr uint8_t NUM_LANES = MAX_LANE - MIN_LANE + (uint8_t)1;
 
 	constexpr const char *const SE_NONE = "";
