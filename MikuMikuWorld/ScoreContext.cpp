@@ -392,8 +392,8 @@ namespace MikuMikuWorld
 		const auto middleLane = (minLane + maxLane) / 2.0f;
 
 		Score prev = score;
-		const float noteMinL = (float)(MIN_LANE);
-		const float noteMaxL = (float)(MAX_LANE);
+		const float noteMinL = (float)(MIN_LANE - 2 - score.metadata.laneExtension);
+		const float noteMaxL = (float)(MAX_LANE + 2 + score.metadata.laneExtension);
 
 		for (const auto id : selectedNotes)
 		{
@@ -500,8 +500,8 @@ namespace MikuMikuWorld
 		const auto middleLane = (minLane + maxLane) / 2.0f;
 
 		Score prev = score;
-		const float noteMinL = (float)(MIN_LANE);
-		const float noteMaxL = (float)(MAX_LANE);
+		const float noteMinL = (float)(MIN_LANE - 2 - score.metadata.laneExtension);
+		const float noteMaxL = (float)(MAX_LANE + 2 + score.metadata.laneExtension);
 
 		for (const auto id : selectedNotes)
 		{
@@ -1234,8 +1234,8 @@ namespace MikuMikuWorld
 			}
 
 			float minOffset = -1e9f;
-			const float minL = MIN_LANE;
-			const float maxL = MAX_LANE;
+			const float minL = MIN_LANE - 2 - score.metadata.laneExtension;
+			const float maxL = MAX_LANE + 2 + score.metadata.laneExtension;
 			const float minModifierL = MIN_LANE - 2 - score.metadata.laneExtension;
 			const float maxModifierL = MAX_LANE + 2 + score.metadata.laneExtension;
 
@@ -1486,8 +1486,8 @@ namespace MikuMikuWorld
 		}
 
 		float minOffset = -1e9f;
-		const float minL = MIN_LANE;
-		const float maxL = MAX_LANE;
+		const float minL = MIN_LANE - 2 - score.metadata.laneExtension;
+		const float maxL = MAX_LANE + 2 + score.metadata.laneExtension;
 		const float minModifierL = MIN_LANE - 2 - score.metadata.laneExtension;
 		const float maxModifierL = MAX_LANE + 2 + score.metadata.laneExtension;
 
@@ -1576,8 +1576,8 @@ namespace MikuMikuWorld
 		}
 
 		float minOffset = -1e9f;
-		const float minL = MIN_LANE;
-		const float maxL = MAX_LANE;
+		const float minL = MIN_LANE - 2 - score.metadata.laneExtension;
+		const float maxL = MAX_LANE + 2 + score.metadata.laneExtension;
 		const float minModifierL = MIN_LANE - 2 - score.metadata.laneExtension;
 		const float maxModifierL = MAX_LANE + 2 + score.metadata.laneExtension;
 
