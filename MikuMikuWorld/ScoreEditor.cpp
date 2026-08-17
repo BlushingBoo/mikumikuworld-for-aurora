@@ -899,72 +899,25 @@ namespace MikuMikuWorld
 
 	void ScoreEditor::autoSave()
 	{
-		std::wstring wAutoSaveDir = IO::mbToWideStr(autoSavePath);
-
-		// Create auto save directory if none exists
-		if (!std::filesystem::exists(wAutoSaveDir))
-		{
-			std::filesystem::create_directory(wAutoSaveDir);
-		}
+		if (context.workingData.filename.empty())
+			return;
 
 		int laneExtension = context.score.metadata.laneExtension;
 		context.score.metadata = context.workingData.toScoreMetadata();
 		context.score.metadata.laneExtension = laneExtension;
-		serializeScore(context.score,
-					   autoSavePath + R"(\mmw4a_auto_save_)" + Utilities::getCurrentDateTime() + AURORA_EXTENSION);
 
-		// Get files
-		int fileCount = 0;
-		for (const auto &file : std::filesystem::directory_iterator(wAutoSaveDir))
-		{
-			std::string extension = file.path().extension().string();
-			std::ranges::transform(extension, extension.begin(), ::tolower);
-			fileCount += extension == AURORA_EXTENSION;
-		}
+		std::filesystem::path p(context.workingData.filename);
+		std::filesystem::path parent = p.parent_path();
+		std::string stem = p.stem().string();
+		std::string ext = p.extension().string();
+		if (ext.empty()) ext = AURORA_EXTENSION;
+		std::string targetPath = (parent / (stem + "_autosave" + ext)).string();
 
-		// Delete older files
-		if (fileCount > config.autoSaveMaxCount)
-		{
-			deleteOldAutoSave(fileCount - config.autoSaveMaxCount);
-		}
+		serializeScore(context.score, targetPath);
 	}
 
 	int ScoreEditor::deleteOldAutoSave(const int count) const
 	{
-		std::wstring wAutoSaveDir = IO::mbToWideStr(autoSavePath);
-		if (!std::filesystem::exists(wAutoSaveDir))
-			return 0;
-
-		// Get files
-		using entry = std::filesystem::directory_entry;
-		std::vector<entry> deleteFiles;
-		for (const auto &file : std::filesystem::directory_iterator(wAutoSaveDir))
-		{
-			std::string extension = file.path().extension().string();
-			std::ranges::transform(extension, extension.begin(), ::tolower);
-			if (extension == AURORA_EXTENSION)
-			{
-				deleteFiles.push_back(file);
-			}
-		}
-
-		// sort files by modification date
-		std::ranges::sort(deleteFiles, [](const entry &f1, const entry &f2)
-		{
-			return f1.last_write_time() < f2.last_write_time();
-		});
-
-		int deleteCount = 0;
-		int remainingCount = count;
-		while (remainingCount && deleteFiles.size())
-		{
-			std::filesystem::remove(deleteFiles.begin()->path());
-			deleteFiles.erase(deleteFiles.begin());
-
-			--remainingCount;
-			++deleteCount;
-		}
-
-		return deleteCount;
+		return 0;
 	}
 }

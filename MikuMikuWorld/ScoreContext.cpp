@@ -44,6 +44,10 @@ namespace MikuMikuWorld
 				std::ranges::any_of(pasteData.timeSkips, [sublayer_id](const auto &pastedTimeSkip)
 				{
 					return pastedTimeSkip.second.sublayer_id == sublayer_id;
+				}) ||
+				std::ranges::any_of(pasteData.hiders, [sublayer_id](const auto &pastedHider)
+				{
+					return pastedHider.second.sublayer_id == sublayer_id;
 				}))
 				{
 					newSublayers.push_back(score.nextSublayerID);
@@ -66,6 +70,13 @@ namespace MikuMikuWorld
 						if (pastedTimeSkip.second.sublayer_id == sublayer_id)
 						{
 							score.timeSkips[pastedTimeSkip.second.ID].sublayer_id = score.nextSublayerID;
+						}
+					}
+					for (const auto &pastedHider : pasteData.hiders)
+					{
+						if (pastedHider.second.sublayer_id == sublayer_id)
+						{
+							score.hiders[pastedHider.second.ID].sublayer_id = score.nextSublayerID;
 						}
 					}
 					score.nextSublayerID++;
@@ -95,7 +106,7 @@ namespace MikuMikuWorld
 
 	void ScoreContext::setLayer(int layer)
 	{
-		if (selectedNotes.empty() && selectedSpeedChanges.empty() && selectedTimeSkips.empty())
+		if (selectedNotes.empty() && selectedSpeedChanges.empty() && selectedTimeSkips.empty() && selectedHiders.empty())
 		{
 			return;
 		}
@@ -124,6 +135,15 @@ namespace MikuMikuWorld
 		{
 			const auto it = score.timeSkips.find(id);
 			if (it == score.timeSkips.end() || it->second.layer_id == layer)
+				continue;
+			it->second.layer_id = layer;
+			edit = true;
+		}
+
+		for (int id : selectedHiders)
+		{
+			const auto it = score.hiders.find(id);
+			if (it == score.hiders.end() || it->second.layer_id == layer)
 				continue;
 			it->second.layer_id = layer;
 			edit = true;
@@ -810,39 +830,125 @@ namespace MikuMikuWorld
 		// First, move all notes and BPMs above the upper BPM, if it exists
 		if (BPMAbove != score.tempoChanges.end())
 		{
+			const int BPMAboveTick = BPMAbove->tick;
+			const int BPMBelowTick = BPMBelow->tick;
+			const int diff = BPMAboveTick - BPMBelowTick;
+
 			// Move all notes above
-			std::ranges::for_each(score.notes, [BPMAboveTick = BPMAbove->tick, BPMBelowTick = BPMBelow->tick](auto &note)
+			std::ranges::for_each(score.notes, [BPMAboveTick, BPMBelowTick, diff](auto &note)
 			{
 				if (note.second.tick > BPMAboveTick)
 				{
-					// Move notes above the BPM segment by keeping the relative distance
-					note.second.tick += BPMAboveTick - BPMBelowTick;
+					note.second.tick += diff;
 				}
 				else if (note.second.tick > BPMBelowTick)
 				{
-					// Double the relative distance to the BPM below for notes within the BPM segment
 					note.second.tick += note.second.tick - BPMBelowTick;
 				}
 			});
 
+			// Move all waypoints
+			std::ranges::for_each(score.waypoints, [BPMAboveTick, BPMBelowTick, diff](auto &wp)
+			{
+				if (wp.tick > BPMAboveTick)
+				{
+					wp.tick += diff;
+				}
+				else if (wp.tick > BPMBelowTick)
+				{
+					wp.tick += wp.tick - BPMBelowTick;
+				}
+			});
+
+			// Move all speed changes
+			std::ranges::for_each(score.speedChanges, [BPMAboveTick, BPMBelowTick, diff](auto &sc)
+			{
+				if (sc.second.tick > BPMAboveTick)
+				{
+					sc.second.tick += diff;
+				}
+				else if (sc.second.tick > BPMBelowTick)
+				{
+					sc.second.tick += sc.second.tick - BPMBelowTick;
+				}
+			});
+
+			// Move all time skips
+			std::ranges::for_each(score.timeSkips, [BPMAboveTick, BPMBelowTick, diff](auto &ts)
+			{
+				if (ts.second.tick > BPMAboveTick)
+				{
+					ts.second.tick += diff;
+				}
+				else if (ts.second.tick > BPMBelowTick)
+				{
+					ts.second.tick += ts.second.tick - BPMBelowTick;
+				}
+			});
+
+			// Move all hiders
+			std::ranges::for_each(score.hiders, [BPMAboveTick, BPMBelowTick, diff](auto &h)
+			{
+				if (h.second.tick > BPMAboveTick)
+				{
+					h.second.tick += diff;
+				}
+				else if (h.second.tick > BPMBelowTick)
+				{
+					h.second.tick += h.second.tick - BPMBelowTick;
+				}
+			});
+
 			// Move all BPMs above
-			std::ranges::for_each(score.tempoChanges, [BPMAboveTick = BPMAbove->tick, BPMBelowTick = BPMBelow->tick](auto &bpm)
+			std::ranges::for_each(score.tempoChanges, [BPMAboveTick, diff](auto &bpm)
 			{
 				if (bpm.tick >= BPMAboveTick)
 				{
-					bpm.tick += BPMAboveTick - BPMBelowTick;
+					bpm.tick += diff;
 				}
 			});
 		}
 		else
 		{
-			// Second, spread notes between the lower BPM and the upper BPM
-			std::ranges::for_each(score.notes, [BPMBelowTick = BPMBelow->tick](auto &note)
+			const int BPMBelowTick = BPMBelow->tick;
+
+			std::ranges::for_each(score.notes, [BPMBelowTick](auto &note)
 			{
 				if (note.second.tick > BPMBelowTick)
 				{
-					// No BPM above, double everything above the BPM below
 					note.second.tick += note.second.tick - BPMBelowTick;
+				}
+			});
+
+			std::ranges::for_each(score.waypoints, [BPMBelowTick](auto &wp)
+			{
+				if (wp.tick > BPMBelowTick)
+				{
+					wp.tick += wp.tick - BPMBelowTick;
+				}
+			});
+
+			std::ranges::for_each(score.speedChanges, [BPMBelowTick](auto &sc)
+			{
+				if (sc.second.tick > BPMBelowTick)
+				{
+					sc.second.tick += sc.second.tick - BPMBelowTick;
+				}
+			});
+
+			std::ranges::for_each(score.timeSkips, [BPMBelowTick](auto &ts)
+			{
+				if (ts.second.tick > BPMBelowTick)
+				{
+					ts.second.tick += ts.second.tick - BPMBelowTick;
+				}
+			});
+
+			std::ranges::for_each(score.hiders, [BPMBelowTick](auto &h)
+			{
+				if (h.second.tick > BPMBelowTick)
+				{
+					h.second.tick += h.second.tick - BPMBelowTick;
 				}
 			});
 		}
@@ -872,39 +978,125 @@ namespace MikuMikuWorld
 		// First, move all notes and BPMs above the upper BPM, if it exists
 		if (BPMAbove != score.tempoChanges.end())
 		{
+			const int BPMAboveTick = BPMAbove->tick;
+			const int BPMBelowTick = BPMBelow->tick;
+			const int diff = (BPMAboveTick - BPMBelowTick) / 2;
+
 			// Move all notes above
-			std::ranges::for_each(score.notes, [BPMAboveTick = BPMAbove->tick, BPMBelowTick = BPMBelow->tick](auto &note)
+			std::ranges::for_each(score.notes, [BPMAboveTick, BPMBelowTick, diff](auto &note)
 			{
 				if (note.second.tick > BPMAboveTick)
 				{
-					// Move notes above the BPM segment by keeping the relative distance
-					note.second.tick -= (BPMAboveTick - BPMBelowTick) / 2;
+					note.second.tick -= diff;
 				}
 				else if (note.second.tick > BPMBelowTick)
 				{
-					// Double the relative distance to the BPM below for notes within the BPM segment
 					note.second.tick -= (note.second.tick - BPMBelowTick) / 2;
 				}
 			});
 
+			// Move all waypoints
+			std::ranges::for_each(score.waypoints, [BPMAboveTick, BPMBelowTick, diff](auto &wp)
+			{
+				if (wp.tick > BPMAboveTick)
+				{
+					wp.tick -= diff;
+				}
+				else if (wp.tick > BPMBelowTick)
+				{
+					wp.tick -= (wp.tick - BPMBelowTick) / 2;
+				}
+			});
+
+			// Move all speed changes
+			std::ranges::for_each(score.speedChanges, [BPMAboveTick, BPMBelowTick, diff](auto &sc)
+			{
+				if (sc.second.tick > BPMAboveTick)
+				{
+					sc.second.tick -= diff;
+				}
+				else if (sc.second.tick > BPMBelowTick)
+				{
+					sc.second.tick -= (sc.second.tick - BPMBelowTick) / 2;
+				}
+			});
+
+			// Move all time skips
+			std::ranges::for_each(score.timeSkips, [BPMAboveTick, BPMBelowTick, diff](auto &ts)
+			{
+				if (ts.second.tick > BPMAboveTick)
+				{
+					ts.second.tick -= diff;
+				}
+				else if (ts.second.tick > BPMBelowTick)
+				{
+					ts.second.tick -= (ts.second.tick - BPMBelowTick) / 2;
+				}
+			});
+
+			// Move all hiders
+			std::ranges::for_each(score.hiders, [BPMAboveTick, BPMBelowTick, diff](auto &h)
+			{
+				if (h.second.tick > BPMAboveTick)
+				{
+					h.second.tick -= diff;
+				}
+				else if (h.second.tick > BPMBelowTick)
+				{
+					h.second.tick -= (h.second.tick - BPMBelowTick) / 2;
+				}
+			});
+
 			// Move all BPMs above
-			std::ranges::for_each(score.tempoChanges, [BPMAboveTick = BPMAbove->tick, BPMBelowTick = BPMBelow->tick](auto &bpm)
+			std::ranges::for_each(score.tempoChanges, [BPMAboveTick, diff](auto &bpm)
 			{
 				if (bpm.tick >= BPMAboveTick)
 				{
-					bpm.tick -= (BPMAboveTick - BPMBelowTick) / 2;
+					bpm.tick -= diff;
 				}
 			});
 		}
 		else
 		{
-			// Second, spread notes between the lower BPM and the upper BPM
-			std::ranges::for_each(score.notes, [BPMAbove, BPMBelowTick = BPMBelow->tick, this](auto &note)
+			const int BPMBelowTick = BPMBelow->tick;
+
+			std::ranges::for_each(score.notes, [BPMBelowTick](auto &note)
 			{
 				if (note.second.tick > BPMBelowTick)
 				{
-					// No BPM above, double everything above the BPM below
 					note.second.tick -= (note.second.tick - BPMBelowTick) / 2;
+				}
+			});
+
+			std::ranges::for_each(score.waypoints, [BPMBelowTick](auto &wp)
+			{
+				if (wp.tick > BPMBelowTick)
+				{
+					wp.tick -= (wp.tick - BPMBelowTick) / 2;
+				}
+			});
+
+			std::ranges::for_each(score.speedChanges, [BPMBelowTick](auto &sc)
+			{
+				if (sc.second.tick > BPMBelowTick)
+				{
+					sc.second.tick -= (sc.second.tick - BPMBelowTick) / 2;
+				}
+			});
+
+			std::ranges::for_each(score.timeSkips, [BPMBelowTick](auto &ts)
+			{
+				if (ts.second.tick > BPMBelowTick)
+				{
+					ts.second.tick -= (ts.second.tick - BPMBelowTick) / 2;
+				}
+			});
+
+			std::ranges::for_each(score.hiders, [BPMBelowTick](auto &h)
+			{
+				if (h.second.tick > BPMBelowTick)
+				{
+					h.second.tick -= (h.second.tick - BPMBelowTick) / 2;
 				}
 			});
 		}

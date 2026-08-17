@@ -937,13 +937,16 @@ namespace MikuMikuWorld
 			{
 				UI::beginPropertyColumns("note_properties_hider");
 
-				if (UI::addIntProperty(getString("opacity"), hider.opacity, "%d", 0, 100))
+				const int minOp = -100;
+				if (UI::addIntProperty(getString("opacity"), hider.opacity, "%d", minOp, 100))
 				{
 					for (auto id : context.selectedHiders)
 					{
 						const auto it = context.score.hiders.find(id);
 						if (it != context.score.hiders.end())
-							it->second.opacity = std::clamp(hider.opacity, 0, 100);
+						{
+							it->second.opacity = std::clamp(hider.opacity, -100, 100);
+						}
 					}
 					edited = true;
 				}
@@ -1474,6 +1477,12 @@ namespace MikuMikuWorld
 
 	void SettingsWindow::updateKeyConfig(MultiInputBinding *bindings[], int count)
 	{
+		if (count <= 0 || !bindings)
+			return;
+
+		if (selectedBindingIndex >= count)
+			selectedBindingIndex = 0;
+
 		const ImVec2 size = ImVec2(-1, ImGui::GetContentRegionAvail().y * 0.7);
 		const ImGuiTableFlags tableFlags = ImGuiTableFlags_BordersOuter |
 			ImGuiTableFlags_BordersInnerH |
@@ -1493,6 +1502,7 @@ namespace MikuMikuWorld
 
 			for (int i = 0; i < count; ++i)
 			{
+				if (!bindings[i]) continue;
 				ImGui::TableNextRow(0, rowHeight);
 
 				ImGui::TableSetColumnIndex(0);
@@ -1509,7 +1519,7 @@ namespace MikuMikuWorld
 		}
 		ImGui::Separator();
 
-		if (selectedBindingIndex > -1 && selectedBindingIndex < count)
+		if (selectedBindingIndex >= 0 && selectedBindingIndex < count && bindings[selectedBindingIndex])
 		{
 			int deleteBinding = -1;
 			int moveIndex = -1;
@@ -1526,7 +1536,12 @@ namespace MikuMikuWorld
 				UI::beginNextItemDisabled();
 
 			if (ImGui::Button(getString("add"), {-1, btnHeight}))
+			{
 				bindings[selectedBindingIndex]->addBinding(InputBinding{});
+				listeningForInput = true;
+				inputTimer.reset();
+				editBindingIndex = bindings[selectedBindingIndex]->count - 1;
+			}
 
 			if (!canAdd)
 				UI::endNextItemDisabled();
@@ -1545,7 +1560,6 @@ namespace MikuMikuWorld
 				ImGui::PushID(b);
 
 				std::string buttonText = ToShortcutString(bindings[selectedBindingIndex]->bindings[b]);
-				;
 				if (!buttonText.size())
 					buttonText = getString("none");
 
@@ -1639,7 +1653,8 @@ namespace MikuMikuWorld
 						!isAlt &&
 						!isSuper)
 					{
-						if (editBindingIndex >= 0 && editBindingIndex < 4)
+						if (selectedBindingIndex >= 0 && selectedBindingIndex < count && bindings[selectedBindingIndex] &&
+							editBindingIndex >= 0 && editBindingIndex < bindings[selectedBindingIndex]->count && editBindingIndex < 4)
 						{
 							bindings[selectedBindingIndex]->bindings[editBindingIndex] = InputBinding((ImGuiKey)key, ImGui::GetIO().KeyMods);
 						}
@@ -1716,7 +1731,6 @@ namespace MikuMikuWorld
 												config.autoSaveEnabled);
 						UI::addIntProperty(getString("auto_save_interval"),
 										   config.autoSaveInterval);
-						UI::addIntProperty(getString("auto_save_count"), config.autoSaveMaxCount);
 						UI::endPropertyColumns();
 					}
 
@@ -1848,29 +1862,11 @@ namespace MikuMikuWorld
 												ImGuiTreeNodeFlags_DefaultOpen))
 					{
 						UI::beginPropertyColumns("timeline");
-						UI::addCheckboxProperty(getString("match_notes_size_to_timeline"),
-												config.matchNoteHeightToLaneWidth);
 						UI::addIntProperty(getString("lane_width"),
 										   config.timelineWidth,
 										   "%dpx",
 										   MIN_LANE_WIDTH,
 										   MAX_LANE_WIDTH);
-
-						if (config.matchNoteHeightToLaneWidth)
-						{
-							UI::beginNextItemDisabled();
-						}
-
-						UI::addIntProperty(getString("notes_height"),
-										   config.notesHeight,
-										   "%dpx",
-										   MIN_NOTES_HEIGHT,
-										   MAX_NOTES_HEIGHT);
-
-						if (config.matchNoteHeightToLaneWidth)
-						{
-							UI::endNextItemDisabled();
-						}
 
 						UI::addPercentSliderProperty(getString("lanes_opacity"),
 													 config.laneOpacity);
@@ -2828,12 +2824,12 @@ namespace MikuMikuWorld
 			ImGui::Text("%s", getString("initial_note_opacity"));
 			ImGui::SetNextItemWidth(-1);
 			ImGui::InputFloat("##layer_initial_note_opacity", &layerInitialNoteOpacity, 1.0f, 10.0f, "%.0f%%");
-			layerInitialNoteOpacity = std::clamp(layerInitialNoteOpacity, 0.0f, 100.0f);
+			layerInitialNoteOpacity = std::clamp(layerInitialNoteOpacity, -100.0f, 100.0f);
 
 			ImGui::Text("%s", getString("initial_connector_opacity"));
 			ImGui::SetNextItemWidth(-1);
 			ImGui::InputFloat("##layer_initial_connector_opacity", &layerInitialConnectorOpacity, 1.0f, 10.0f, "%.0f%%");
-			layerInitialConnectorOpacity = std::clamp(layerInitialConnectorOpacity, 0.0f, 100.0f);
+			layerInitialConnectorOpacity = std::clamp(layerInitialConnectorOpacity, -100.0f, 100.0f);
 
 			ImGui::Text("%s", getString("player_speed_override"));
 			ImGui::SetNextItemWidth(-1); // Match the dialog width

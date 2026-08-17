@@ -332,12 +332,16 @@ namespace ImGui
 
 	bool IsDown(const InputBinding& binding)
 	{
+		if (binding.keyCode == ImGuiKey_None)
+			return false;
 		return ImGui::TestModifiers((ImGuiKeyChord)binding.keyModifiers) &&
 		       ImGui::IsKeyDown((ImGuiKey)binding.keyCode);
 	}
 
 	bool IsPressed(const InputBinding& binding, bool repeat)
 	{
+		if (binding.keyCode == ImGuiKey_None)
+			return false;
 		return ImGui::TestModifiers((ImGuiKeyChord)binding.keyModifiers) &&
 		       ImGui::IsKeyPressed((ImGuiKey)binding.keyCode, repeat);
 	}
@@ -356,12 +360,16 @@ namespace ImGui
 		float maxDuration = -1.f;
 		for (int i = 0; i < bindings.count; ++i)
 		{
-			if (IsDown(bindings.bindings[i]))
+			if (bindings.bindings[i].keyCode != ImGuiKey_None && IsDown(bindings.bindings[i]))
 			{
 				ImGuiKey key = (ImGuiKey)bindings.bindings[i].keyCode;
-				float duration = ImGui::GetKeyData(key)->DownDuration;
-				if (duration > maxDuration)
-					maxDuration = duration;
+				auto* keyData = ImGui::GetKeyData(key);
+				if (keyData)
+				{
+					float duration = keyData->DownDuration;
+					if (duration > maxDuration)
+						maxDuration = duration;
+				}
 			}
 		}
 		return maxDuration;

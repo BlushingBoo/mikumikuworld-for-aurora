@@ -19,6 +19,24 @@ using namespace std::string_literals;
 
 namespace MikuMikuWorld
 {
+	static int safeStoi(const std::string& str, int defaultValue = 0)
+	{
+		if (str.empty()) return defaultValue;
+		try
+		{
+			size_t pos = 0;
+			while (pos < str.size() && !std::isdigit(static_cast<unsigned char>(str[pos])) && str[pos] != '-')
+			{
+				pos++;
+			}
+			if (pos >= str.size()) return defaultValue;
+			return std::stoi(str.substr(pos));
+		}
+		catch (...)
+		{
+			return defaultValue;
+		}
+	}
 	struct SerializedSpeedChange
 	{
 		int tick{};
@@ -192,11 +210,11 @@ namespace MikuMikuWorld
 			// Deserialize layers
 			if (sEntityArchetype == "TimeScaleGroup")
 			{
-				if (sEntityName[0] == 'g')
+				if (!sEntityName.empty() && sEntityName[0] == 'g')
 				{
 					// Layer
 					const auto note_speed = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "noteSpeed", std::make_optional(-1.f));
-					std::string rawName = sEntityName.substr(1);
+					std::string rawName = sEntityName.size() > 1 ? sEntityName.substr(1) : sEntityName;
 					std::string uniqueName = rawName;
 					int suffix = 1;
 					while (std::ranges::any_of(score.layers, [&uniqueName](const Layer& l) { return l.layer_name == uniqueName; }))
@@ -210,35 +228,35 @@ namespace MikuMikuWorld
 												  note_speed != -1.f ? std::format("{:.1f}", note_speed) : "",
 											  }
 											  );
+					currentLayer = score.layers.size() - 1; // This is needed by the speed changes
+					if (entity.contains("data"))
+					{
+						const auto headRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "head", "");
+						if (!headRef.empty())
+						{
+							layerHeadSpeedChanges[currentLayer] = headRef;
+						}
+						const auto headNoteRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "headNoteHider", "");
+						if (!headNoteRef.empty())
+						{
+							layerHeadNoteHiders[currentLayer] = headNoteRef;
+						}
+						const auto headConnRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "headConnectorHider", "");
+						if (!headConnRef.empty())
+						{
+							layerHeadConnectorHiders[currentLayer] = headConnRef;
+						}
+					}
 				}
-				else if (sEntityName[0] == 's')
+				else if (!sEntityName.empty() && sEntityName[0] == 's')
 				{
 					// Sublayer
-					score.sublayers.push_back(std::stoi(sEntityName.substr(1)));
+					score.sublayers.push_back(safeStoi(sEntityName, 1));
 				}
 				else
 				{
 					// Unsupported timescale group type
 					continue;
-				}
-				currentLayer = score.layers.size() - 1; // This is needed by the speed changes
-				if (entity.contains("data"))
-				{
-					const auto headRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "head", "");
-					if (!headRef.empty())
-					{
-						layerHeadSpeedChanges[currentLayer] = headRef;
-					}
-					const auto headNoteRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "headNoteHider", "");
-					if (!headNoteRef.empty())
-					{
-						layerHeadNoteHiders[currentLayer] = headNoteRef;
-					}
-					const auto headConnRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "headConnectorHider", "");
-					if (!headConnRef.empty())
-					{
-						layerHeadConnectorHiders[currentLayer] = headConnRef;
-					}
 				}
 			}
 
@@ -494,7 +512,7 @@ namespace MikuMikuWorld
 			else if (sEntityArchetype == "NoteHider" || sEntityArchetype == "ConnectorHider")
 			{
 				// Only load base layer Hiders (they start with 'h' or a number)
-				if (sEntityName[0] == 'h' || std::isdigit(sEntityName[0]))
+				if (sEntityName[0] == 'h' || sEntityName.starts_with("nh") || sEntityName.starts_with("ch") || std::isdigit(sEntityName[0]))
 				{
 					int hIndex = nextHiderID++;
 					float beat = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT");
@@ -557,25 +575,32 @@ namespace MikuMikuWorld
 						comment
 					};
 				}
-				else if (sEntityName.find('e') != std::string::npos)
+				else if (sEntityName.size() > 1 && sEntityName[0] == 's')
 				{
-					// Explicit Sublayer Hider
+					// Sublayer Hider
+					bool hasOriginalOpacity = (jsonIO::getIndexOfElemFromSonolusDataArray(jEntityData, "originalOpacity") != -1);
+					if (!hasOriginalOpacity && sEntityName.find('e') == std::string::npos)
+					{
+						// Implicit sublayer Hider generated for Sonolus playback -> ignore on import
+						continue;
+					}
+
 					int hIndex = nextHiderID++;
 					const auto sublayer = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "group");
 					
 					float beat = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT");
-					float opacityVal = 1.0f;
-					if (jsonIO::getIndexOfElemFromSonolusDataArray(jEntityData, "originalOpacity") != -1)
+					float opacityVal = 0.0f;
+					if (hasOriginalOpacity)
 					{
-						opacityVal = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "originalOpacity", 1.0f);
+						opacityVal = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "originalOpacity", 0.0f);
 					}
 					else if (jsonIO::getIndexOfElemFromSonolusDataArray(jEntityData, "opacity") != -1)
 					{
-						opacityVal = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "opacity", 1.0f);
+						opacityVal = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "opacity", 0.0f);
 					}
 					else if (jsonIO::getIndexOfElemFromSonolusDataArray(jEntityData, "percentage") != -1)
 					{
-						opacityVal = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "percentage", 1.0f);
+						opacityVal = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "percentage", 0.0f);
 					}
 
 					float lane = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "lane", 0.0f);
@@ -629,7 +654,9 @@ namespace MikuMikuWorld
 			// Deserialize notes
 			if (sEntityArchetype.find("Note") != std::string::npos)
 			{
-					currentNoteIndex = std::stoi(sEntityName);
+					currentNoteIndex = safeStoi(sEntityName, nextNoteID);
+					if (currentNoteIndex <= 0) currentNoteIndex = nextNoteID;
+					nextNoteID = std::max(nextNoteID, currentNoteIndex + 1);
 					holdStepTypes[currentNoteIndex] = HoldStepType::Normal;
 
 					noteType = NoteType::None;
@@ -721,12 +748,28 @@ namespace MikuMikuWorld
 						noteType,
 						static_cast<int>(TICKS_PER_BEAT * jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT")),
 						2 * jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "lane") + NUM_LANES / 2,
-						std::stoi(sEntityName),
+						currentNoteIndex,
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", std::make_optional(1.f)),
 					}; // We assume that the note IDs in the file are correct
-					const auto noteGroup = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "group");
-					const auto noteSublayerID = noteGroup[0] == 's' ? std::stoi(noteGroup.substr(1)) : 0;
-					const auto noteLayerName = noteGroup[0] == 's' ? jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "parent_layer").substr(1) : noteGroup.substr(1);
+					const auto noteGroup = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "group", "");
+					const uint8_t noteSublayerID = (!noteGroup.empty() && noteGroup[0] == 's') ? static_cast<uint8_t>(safeStoi(noteGroup, 0)) : 0;
+					std::string noteLayerName = "";
+					if (!noteGroup.empty() && noteGroup[0] == 's')
+					{
+						std::string parentLayer = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "parent_layer", "");
+						if (!parentLayer.empty() && parentLayer[0] == 'g')
+							noteLayerName = parentLayer.substr(1);
+						else
+							noteLayerName = parentLayer;
+					}
+					else if (!noteGroup.empty() && noteGroup[0] == 'g')
+					{
+						noteLayerName = noteGroup.substr(1);
+					}
+					else
+					{
+						noteLayerName = noteGroup;
+					}
 					std::string mappedLayerName = noteLayerName;
 					if (uniqueLayerNames.contains(noteLayerName))
 						mappedLayerName = uniqueLayerNames[noteLayerName];
@@ -791,8 +834,12 @@ namespace MikuMikuWorld
 			// Collect hold connectors for linking after all entities are parsed
 			if (sEntityArchetype == "HoldConnector")
 			{
-				int headNoteID = std::stoi(jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "head"));
-				headToConnector[headNoteID] = jEntityData;
+				std::string headStr = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "head", "");
+				int headNoteID = safeStoi(headStr, -1);
+				if (headNoteID >= 0)
+				{
+					headToConnector[headNoteID] = jEntityData;
+				}
 			}
 		}
 
@@ -803,7 +850,8 @@ namespace MikuMikuWorld
 			while (headToConnector.contains(currID))
 			{
 				const auto& conn = headToConnector.at(currID);
-				int tailNoteID = std::stoi(jsonIO::tryGetValueFromSonolusDataArray<std::string>(conn, "tail"));
+				std::string tailStr = jsonIO::tryGetValueFromSonolusDataArray<std::string>(conn, "tail", "");
+				int tailNoteID = safeStoi(tailStr, -1);
 
 				if (score.notes.contains(tailNoteID))
 				{
@@ -926,6 +974,10 @@ namespace MikuMikuWorld
 				maxTSID = it->first;
 		}
 		nextTimeSkipID = maxTSID + 1;
+
+		std::ranges::sort(score.sublayers);
+		auto [sLast, sEnd] = std::ranges::unique(score.sublayers);
+		score.sublayers.erase(sLast, sEnd);
 
 		uint8_t maxSublayerID = 0;
 		for (size_t i = 0; i < score.sublayers.size(); ++i)
@@ -1811,9 +1863,20 @@ namespace MikuMikuWorld
 		} // End of loop over the layers
 
 		// Serialize waypoints
+		int waypointIdx = 0;
 		for (const auto &waypoint : score.waypoints)
 		{
-			entities.push_back(waypoint);
+			nlohmann::json wpEntity;
+			wpEntity["name"] = "w" + std::to_string(waypointIdx++);
+			wpEntity["archetype"] = "Waypoint";
+			nlohmann::json wpData = nlohmann::json::array();
+			wpData.push_back({{"name", "#BEAT"}, {"value", static_cast<float>(waypoint.tick) / TICKS_PER_BEAT}});
+			if (!waypoint.waypoint_name.empty())
+			{
+				wpData.push_back({{"name", "name"}, {"value", waypoint.waypoint_name}});
+			}
+			wpEntity["data"] = wpData;
+			entities.push_back(wpEntity);
 		}
 
 		// Serialize any remaining standalone timeSkips
@@ -1824,7 +1887,7 @@ namespace MikuMikuWorld
 				continue;
 			}
 			nlohmann::json entity;
-			entity["name"] = "t" + std::to_string(timeSkip.ID);
+			entity["name"] = "ts" + std::to_string(timeSkip.ID);
 			entity["archetype"] = "TimeSkip";
 			if (timeSkip.marker > 0)
 			{
@@ -1845,6 +1908,7 @@ namespace MikuMikuWorld
 
 		// Serialize Hiders
 		int hiderNamingIndex = 0;
+		int baseHiderIndex = 0;
 		std::map<std::string, std::string> groupHeadNoteHider;
 		std::map<std::string, std::string> groupHeadConnectorHider;
 
@@ -1896,10 +1960,29 @@ namespace MikuMikuWorld
 
 				std::unordered_set<uint8_t> usedSublayers;
 				usedSublayers.insert(0);
+				for (const auto sub : score.sublayers)
+				{
+					usedSublayers.insert(sub);
+				}
 				for (const auto &[id, h] : score.hiders)
 				{
 					if (h.layer_id == layerID && h.isConnector == isConnector)
 						usedSublayers.insert(h.sublayer_id);
+				}
+				for (const auto &[id, n] : score.notes)
+				{
+					if (n.layer_id == layerID)
+						usedSublayers.insert(n.sublayer_id);
+				}
+				for (const auto &[id, sc] : score.speedChanges)
+				{
+					if (sc.layer_id == layerID)
+						usedSublayers.insert(sc.sublayer_id);
+				}
+				for (const auto &[id, ts] : score.timeSkips)
+				{
+					if (ts.layer_id == layerID)
+						usedSublayers.insert(ts.sublayer_id);
 				}
 
 				for (uint8_t sublayerID : usedSublayers)
@@ -1933,6 +2016,7 @@ namespace MikuMikuWorld
 
 					if (sublayerID == 0)
 					{
+						std::string hPrefix = isConnector ? "ch" : "nh";
 						SerializedHider initSh;
 						initSh.tick = 0;
 						initSh.opacity = (isConnector ? layer.initial_connector_opacity : layer.initial_note_opacity) / 100.0f;
@@ -1941,7 +2025,9 @@ namespace MikuMikuWorld
 						initSh.width = 1.0f;
 						initSh.interpolation = false;
 						initSh.isExplicit = true;
-						initSh.name = "t" + std::to_string(namingIndex++);
+						initSh.name = hPrefix + std::to_string(baseHiderIndex++);
+						if (!isConnector) groupHeadNoteHider[groupRef] = initSh.name;
+						else groupHeadConnectorHider[groupRef] = initSh.name;
 						emitted.push_back(initSh);
 
 						for (const auto &h : parentHiders)
@@ -1956,7 +2042,7 @@ namespace MikuMikuWorld
 							sh.isExplicit = true;
 							sh.marker = h.marker;
 							sh.comment = h.comment;
-							sh.name = "t" + std::to_string(namingIndex++);
+							sh.name = hPrefix + std::to_string(baseHiderIndex++);
 							emitted.push_back(sh);
 						}
 					}
@@ -1970,7 +2056,7 @@ namespace MikuMikuWorld
 							Hider h0{};
 							h0.ID = -1;
 							h0.tick = 0;
-							h0.opacity = 100;
+							h0.opacity = static_cast<int>(isConnector ? layer.initial_connector_opacity : layer.initial_note_opacity);
 							h0.layer_id = layerID;
 							h0.sublayer_id = 0;
 							h0.isConnector = isConnector;
@@ -1983,7 +2069,7 @@ namespace MikuMikuWorld
 							Hider h0{};
 							h0.ID = -1;
 							h0.tick = 0;
-							h0.opacity = 100;
+							h0.opacity = 0;
 							h0.layer_id = layerID;
 							h0.sublayer_id = sublayerID;
 							h0.isConnector = isConnector;
@@ -2000,6 +2086,8 @@ namespace MikuMikuWorld
 						breakpoints.erase(bLast, bEnd);
 
 						const int APPROXIMATION_STEP = std::max(1, config.doubleInterpolationDensity);
+
+						const std::string subPrefix = (sublayerID > 0) ? ("s" + std::to_string(sublayerID) + (isConnector ? "c" : "n")) : "";
 
 						for (size_t j = 0; j + 1 < breakpoints.size(); ++j)
 						{
@@ -2025,14 +2113,14 @@ namespace MikuMikuWorld
 									
 									SerializedHider intSh;
 									intSh.tick = t;
-									intSh.opacity = pVal * sVal;
+									intSh.opacity = pVal + sVal;
 									intSh.originalOpacity = sVal;
 									intSh.lane = 0.0f;
 									intSh.width = 1.0f;
 									intSh.interpolation = true;
 									intSh.isExplicit = false;
 									intSh.marker = 0;
-									intSh.name = "i" + std::to_string(hiderNamingIndex++);
+									intSh.name = subPrefix + "i" + std::to_string(hiderNamingIndex++);
 									emitted.push_back(intSh);
 								}
 							}
@@ -2047,8 +2135,8 @@ namespace MikuMikuWorld
 							float sublayerLeft = getOpacityLimit(sublayerHidersWithZero, b, true);
 							float sublayerRight = getOpacityLimit(sublayerHidersWithZero, b, false);
 
-							float leftProduct = parentLeft * sublayerLeft;
-							float rightProduct = parentRight * sublayerRight;
+							float leftSum = parentLeft + sublayerLeft;
+							float rightSum = parentRight + sublayerRight;
 
 							auto pIt = std::upper_bound(parentHidersWithZero.begin(), parentHidersWithZero.end(), b,
 								[](int t, const Hider& h) { return t < h.tick; });
@@ -2065,7 +2153,7 @@ namespace MikuMikuWorld
 							auto sublayerHIt = std::ranges::find_if(sublayerHiders, [b](const Hider& h) { return h.tick == b; });
 							bool hasExplicit = (sublayerHIt != sublayerHiders.end());
 
-							bool isDiscontinuous = (leftProduct != rightProduct);
+							bool isDiscontinuous = (leftSum != rightSum);
 
 							bool prevSegmentInterpolates = false;
 							if (b > breakpoints.front())
@@ -2092,12 +2180,12 @@ namespace MikuMikuWorld
 							{
 								SerializedHider shPre{};
 								shPre.tick = b;
-								shPre.opacity = leftProduct;
+								shPre.opacity = leftSum;
 								shPre.originalOpacity = sublayerLeft;
 								shPre.interpolation = false;
 								shPre.lane = -1000.0f;
 								shPre.isExplicit = false;
-								shPre.name = "i" + std::to_string(hiderNamingIndex++);
+								shPre.name = subPrefix + "i" + std::to_string(hiderNamingIndex++);
 								emitted.push_back(shPre);
 							}
 
@@ -2105,7 +2193,7 @@ namespace MikuMikuWorld
 							{
 								SerializedHider shExpl{};
 								shExpl.tick = b;
-								shExpl.opacity = rightProduct;
+								shExpl.opacity = rightSum;
 								shExpl.originalOpacity = sublayerHIt->opacity / 100.0f;
 								shExpl.lane = sublayerHIt->lane;
 								shExpl.width = sublayerHIt->width;
@@ -2113,19 +2201,19 @@ namespace MikuMikuWorld
 								shExpl.isExplicit = true;
 								shExpl.marker = sublayerHIt->marker;
 								shExpl.comment = sublayerHIt->comment;
-								shExpl.name = "e" + std::to_string(hiderNamingIndex++);
+								shExpl.name = subPrefix + "e" + std::to_string(hiderNamingIndex++);
 								emitted.push_back(shExpl);
 
 								if (!sublayerHIt->interpolation && nextSegmentInterpolates)
 								{
 									SerializedHider shPost{};
 									shPost.tick = b;
-									shPost.opacity = rightProduct;
+									shPost.opacity = rightSum;
 									shPost.originalOpacity = sublayerRight;
 									shPost.interpolation = true;
 									shPost.lane = 1000.0f;
 									shPost.isExplicit = false;
-									shPost.name = "i" + std::to_string(hiderNamingIndex++);
+									shPost.name = subPrefix + "i" + std::to_string(hiderNamingIndex++);
 									emitted.push_back(shPost);
 								}
 							}
@@ -2133,12 +2221,12 @@ namespace MikuMikuWorld
 							{
 								SerializedHider shImpl{};
 								shImpl.tick = b;
-								shImpl.opacity = rightProduct;
+								shImpl.opacity = rightSum;
 								shImpl.originalOpacity = sublayerRight;
 								shImpl.interpolation = (b == breakpoints.back()) ? false : nextSegmentInterpolates;
 								shImpl.lane = 0.0f;
 								shImpl.isExplicit = false;
-								shImpl.name = "i" + std::to_string(hiderNamingIndex++);
+								shImpl.name = subPrefix + "i" + std::to_string(hiderNamingIndex++);
 								emitted.push_back(shImpl);
 							}
 						}
@@ -2150,7 +2238,7 @@ namespace MikuMikuWorld
 						std::ranges::sort(emitted, emittedCompare);
 					}
 
-					if (!emitted.empty())
+					if (sublayerID > 0 && !emitted.empty())
 					{
 						if (!isConnector) groupHeadNoteHider[groupRef] = emitted[0].name;
 						else groupHeadConnectorHider[groupRef] = emitted[0].name;
@@ -2171,7 +2259,10 @@ namespace MikuMikuWorld
 							entityData.push_back({{"name", "width"}, {"value", sh.width}});
 						if (sh.interpolation)
 							entityData.push_back({{"name", "ease"}, {"value", 1.0f}});
-						entityData.push_back({{"name", "originalOpacity"}, {"value", sh.originalOpacity}});
+						if (sh.isExplicit)
+						{
+							entityData.push_back({{"name", "originalOpacity"}, {"value", sh.originalOpacity}});
+						}
 						if (sublayerID > 0)
 						{
 							entityData.push_back({{"name", "group"}, {"ref", "s" + std::to_string(sublayerID)}});
