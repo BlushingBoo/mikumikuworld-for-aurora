@@ -88,10 +88,11 @@ waveform_opacity,Waveform Opacity
 video,비디오
 notes_se,노투 사운드 효과
 show_tick_in_properties,속성에 체크 표시
-hold_extension_max_measure_count,How Many Measures Below Should Look For Hold Extension
-hold_extension_beat_weight,Beat Weight When Choosing Which Hold to Extend
-hold_extension_lane_weight,Lane Weight When Choosing Which Hold to Extend
-hold_mid_npm_weight,Hold Mids Weight When Calculating the Notes per Minute Statistic
+hold_extension,Hold Extension
+hold_extension_max_measure_count,Max Distance for Extension
+hold_extension_beat_weight,Beat Distance Weight
+hold_extension_lane_weight,Lane Distance Weight
+hold_mid_npm_weight,Mid Ticks Difficulty Weight
 translation_by,%s님의 번역
 
 # score editor

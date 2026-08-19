@@ -609,6 +609,10 @@ namespace MikuMikuWorld
 		lblId.append("##").append(img).append(label);
 
 		int texIndex = ResourceManager::getTexture(img);
+		if (texIndex == -1 && strcmp(img, "toolbar_note_hider") == 0)
+		{
+			texIndex = ResourceManager::getTexture("toolbar_hider");
+		}
 		if (texIndex == -1)
 		{
 			// fallback to regular toolbar button

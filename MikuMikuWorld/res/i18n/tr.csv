@@ -88,10 +88,11 @@ waveform_opacity,Waveform Opacity
 video, Video
 notes_se, Not SE
 show_tick_in_properties, Not Özellikleri Penceresinde Tik Göster
-hold_extension_max_measure_count,How Many Measures Below Should Look For Hold Extension
-hold_extension_beat_weight,Beat Weight When Choosing Which Hold to Extend
-hold_extension_lane_weight,Lane Weight When Choosing Which Hold to Extend
-hold_mid_npm_weight,Hold Mids Weight When Calculating the Notes per Minute Statistic
+hold_extension,Hold Extension
+hold_extension_max_measure_count,Max Distance for Extension
+hold_extension_beat_weight,Beat Distance Weight
+hold_extension_lane_weight,Lane Distance Weight
+hold_mid_npm_weight,Mid Ticks Difficulty Weight
 translation_by, Çeviren: %s
 
 # score editor

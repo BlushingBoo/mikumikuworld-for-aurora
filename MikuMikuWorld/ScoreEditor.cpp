@@ -21,8 +21,8 @@ namespace MikuMikuWorld
 		nullptr,                             nullptr,
 		nullptr,                             nullptr,
 		&config.input.timelineBpm,           &config.input.timelineTimeSkip,
-		&config.input.timelineHider,         &config.input.timelineTimeSignature,
-		&config.input.timelineSpeedChange,
+		&config.input.timelineHider,         &config.input.timelineConnectorHider,
+		&config.input.timelineTimeSignature, &config.input.timelineSpeedChange,
 	};
 
 	static constexpr const char *TOOLBAR_HOLD_STEP_NAMES[] = {"normal", "hidden", "skip"};
@@ -228,7 +228,7 @@ namespace MikuMikuWorld
 			edit.speedChangeInterpolation = ImGui::IsAnyDown(config.input.speedChangeEnableEasing) || ImGui::IsKeyDown(ImGuiKey_Y);
 			edit.speedChangeSpeedProduct = edit.speedChangeInterpolation;
 			edit.hiderInterpolation = edit.speedChangeInterpolation;
-			edit.isConnectorHider = ImGui::IsAnyDown(config.input.makeHiderConnector) || ImGui::IsKeyDown(ImGuiKey_Z);
+			edit.isConnectorHider = false;
 
 			if (speedChanged && !context.selectedSpeedChanges.empty())
 			{
@@ -851,6 +851,7 @@ namespace MikuMikuWorld
 			TimelineMode::InsertSpeedChange,
 			TimelineMode::InsertTimeSkip,
 			TimelineMode::InsertHider,
+			TimelineMode::InsertConnectorHider,
 			TimelineMode::InsertBPM,
 			TimelineMode::InsertTimeSign
 		};
@@ -859,7 +860,15 @@ namespace MikuMikuWorld
 		{
 			int i = (int)visibleToolbarModes[idx];
 			std::string img{IO::concat("toolbar", timelineModes[i], "_")};
-			if (i == (int)TimelineMode::InsertHoldMid)
+			if (i == (int)TimelineMode::InsertHider)
+			{
+				img = "toolbar_note_hider";
+			}
+			else if (i == (int)TimelineMode::InsertConnectorHider)
+			{
+				img = "toolbar_hider";
+			}
+			else if (i == (int)TimelineMode::InsertHoldMid)
 			{
 				img.append("_").append(TOOLBAR_HOLD_STEP_NAMES[(int)edit.stepType]);
 			}

@@ -96,10 +96,19 @@ namespace MikuMikuWorld
 			"hider_note_start.png",
 			"hider_note_mid.png",
 			"hider_note_end.png",
+			"hider_note_neg.png",
+			"hider_note_start_neg.png",
+			"hider_note_mid_neg.png",
+			"hider_note_end_neg.png",
 			"hider_connector.png",
 			"hider_connector_start.png",
 			"hider_connector_mid.png",
-			"hider_connector_end.png"
+			"hider_connector_end.png",
+			"hider_connector_neg.png",
+			"hider_connector_start_neg.png",
+			"hider_connector_mid_neg.png",
+			"hider_connector_end_neg.png",
+			"toolbar_note_hider.png"
 		};
 
 		std::string selectedDir = appDir + R"(res\textures\timeline\)" + noteskinName + "\\";

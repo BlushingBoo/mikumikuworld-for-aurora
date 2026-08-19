@@ -89,10 +89,11 @@ vsync_enable, VSync（垂直同期）
 notes_se, ノーツのSE
 noteskin, ノーツスキン
 show_tick_in_properties, プロパティにTickを表示
-hold_extension_max_measure_count,How Many Measures Below Should Look For Hold Extension
-hold_extension_beat_weight,Beat Weight When Choosing Which Hold to Extend
-hold_extension_lane_weight,Lane Weight When Choosing Which Hold to Extend
-hold_mid_npm_weight,Hold Mids Weight When Calculating the Notes per Minute Statistic
+hold_extension,Hold Extension
+hold_extension_max_measure_count,Max Distance for Extension
+hold_extension_beat_weight,Beat Distance Weight
+hold_extension_lane_weight,Lane Distance Weight
+hold_mid_npm_weight,Mid Ticks Difficulty Weight
 translation_by, 翻訳：%s
 
 # score editor

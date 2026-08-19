@@ -17,6 +17,7 @@ namespace MikuMikuWorld
 		InsertBPM,
 		InsertTimeSkip,
 		InsertHider,
+		InsertConnectorHider,
 		InsertTimeSign,
 		InsertSpeedChange,
 		TimelineModeMax
@@ -24,7 +25,7 @@ namespace MikuMikuWorld
 
 	constexpr const char *const timelineModes[]{"select", "tap", "hold_start", "hold_step",
 												"flick_left", "flick_right", "flick_up", "flick_down",
-												"bpm", "time_skip", "hider", "time_signature", "speed_change"};
+												"bpm", "time_skip", "hider", "connector_hider", "time_signature", "speed_change"};
 
 	constexpr int divisions[]{4, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192};
 

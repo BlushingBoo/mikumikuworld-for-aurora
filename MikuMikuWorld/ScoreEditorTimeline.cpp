@@ -707,7 +707,7 @@ namespace MikuMikuWorld
 			for (const auto noteID : concernedNotes)
 			{
 				auto& currentNote = scoreContext.score.notes[noteID];
-				auto& concernedNote = currentNote.getType() == NoteType::HoldStart &&
+				auto& concernedNote = currentNote.isHoldStart(scoreContext.score.holdNotes) &&
 				                              currentMode == TimelineMode::InsertHoldStart &&
 				                              lastUserChange == "Insert hold"
 				                          ? scoreContext.score.notes.at(
@@ -1141,15 +1141,6 @@ namespace MikuMikuWorld
 				}
 			}
 
-			if (toggleConnector)
-			{
-				if (!hider.isConnector)
-				{
-					hider.isConnector = true;
-					edited = true;
-				}
-			}
-
 			if (resetProps)
 			{
 				if (hider.interpolation || hider.isConnector)
@@ -1240,7 +1231,7 @@ namespace MikuMikuWorld
 		edit.speedChangeSpeedProduct = edit.speedChangeInterpolation;
 
 		edit.hiderInterpolation = ImGui::IsKeyDown(ImGuiKey_Y) || ImGui::IsAnyDown(config.input.speedChangeEnableEasing);
-		edit.isConnectorHider = ImGui::IsKeyDown(ImGuiKey_Z) || ImGui::IsAnyDown(config.input.makeHiderConnector);
+		edit.isConnectorHider = false;
 
 		if (ImGui::IsKeyDown(ImGuiKey_Q) || ImGui::IsAnyDown(config.input.resetNoteProps))
 		{
@@ -1532,7 +1523,7 @@ namespace MikuMikuWorld
 		// How many ticks in a beat; influenced by the numerator of time signatures
 		int beatTicks = ticksPerMeasure / context.score.timeSignatures[tsIndex].numerator;
 		// The distance in ticks between 2 dividers
-		const int subdivision = TICKS_PER_BEAT / (division / 4);
+		const int subdivision = (TICKS_PER_BEAT * 4) / division;
 
 		tsIndex = findTimeSignature(measure, context.score.timeSignatures);
 		ticksPerMeasure = beatsPerMeasure(context.score.timeSignatures[tsIndex]) * TICKS_PER_BEAT;
@@ -1609,10 +1600,15 @@ namespace MikuMikuWorld
 			else
 			{
 				// Dividers
-				const auto denominator = beatTicks / std::gcd(tick - lowerBeatTick, beatTicks);
-				config.dividerColor.a = 1.2 / sqrtf(denominator);
-				lineExtensionWidth = 30 / sqrtf(denominator);
-				color = ImGui::ColorConvertFloat4ToU32(config.dividerColor.toImVec4());
+				int deltaTicks = std::abs(tick - lowerBeatTick);
+				int gcdVal = (deltaTicks > 0) ? std::gcd(deltaTicks, beatTicks) : beatTicks;
+				const float denominator = static_cast<float>(beatTicks) / std::max(1, gcdVal);
+				float alpha = std::clamp(1.2f / sqrtf(denominator), 0.5f, 1.0f);
+				lineExtensionWidth = std::max(15.0f, 30.0f / sqrtf(denominator));
+				
+				Color divColor = config.dividerColor;
+				divColor.a = alpha;
+				color = ImGui::ColorConvertFloat4ToU32(divColor.toImVec4());
 				thickness = secondaryLineThickness;
 			}
 
@@ -2492,14 +2488,15 @@ namespace MikuMikuWorld
 			}
 		}
 
-		if (currentMode == TimelineMode::InsertHider && mouseInTimeline && !playing && !pasting && !isHoldingNote && !UI::isAnyPopupOpen())
+		if ((currentMode == TimelineMode::InsertHider || currentMode == TimelineMode::InsertConnectorHider) && mouseInTimeline && !playing && !pasting && !isHoldingNote && !UI::isAnyPopupOpen())
 		{
+			bool isConnector = (currentMode == TimelineMode::InsertConnectorHider);
 			int snappedHoverLane = std::floor(positionToLane(mousePos.x));
 			float previewLane = (float)speedChangeLaneFromCenterPosition(scoreContext.score, snappedHoverLane, edit.noteWidth);
 			bool exists = false;
 			for (const auto& [_, h] : scoreContext.score.hiders)
 			{
-				if (h.tick == hoverTick && h.lane == previewLane && h.layer_id == scoreContext.selectedLayer && h.isConnector == edit.isConnectorHider)
+				if (h.tick == hoverTick && h.lane == previewLane && h.layer_id == scoreContext.selectedLayer && h.isConnector == isConnector)
 				{
 					exists = true;
 					break;
@@ -2515,7 +2512,7 @@ namespace MikuMikuWorld
 				hPreview.width = edit.noteWidth;
 				hPreview.opacity = edit.hiderOpacity;
 				hPreview.layer_id = scoreContext.selectedLayer;
-				hPreview.isConnector = edit.isConnectorHider;
+				hPreview.isConnector = isConnector;
 				hPreview.interpolation = edit.speedChangeInterpolation || edit.hiderInterpolation;
 
 				drawHiderText(hPreview, hoverTint, 0, 0, true, true);
@@ -2615,6 +2612,7 @@ namespace MikuMikuWorld
 			inputNotes.holdStart.width = width;
 			inputNotes.holdStart.tick = tick;
 			inputNotes.holdStart.setStepType(holdStartEndType);
+			inputNotes.holdStart.setType(flickType == NoteType::Tap ? NoteType::HoldStart : flickType);
 		}
 
 		inputNotes.flickLeft.lane = lane;
@@ -2786,15 +2784,16 @@ namespace MikuMikuWorld
 
 			scoreContext.pushHistory("Insert time skip", prev, scoreContext.score);
 		}
-		else if (currentMode == TimelineMode::InsertHider)
+		else if (currentMode == TimelineMode::InsertHider || currentMode == TimelineMode::InsertConnectorHider)
 		{
+			bool isConnector = (currentMode == TimelineMode::InsertConnectorHider);
 			const float insertLane =
 			    (float)speedChangeLaneFromCenterPosition(scoreContext.score, hoverLane, edit.noteWidth);
 
 			for (const auto& [_, hider] : scoreContext.score.hiders)
 			{
 				if (hider.tick == hoverTick && hider.lane == insertLane &&
-				    hider.layer_id == scoreContext.selectedLayer && hider.isConnector == edit.isConnectorHider)
+				    hider.layer_id == scoreContext.selectedLayer && hider.isConnector == isConnector)
 				{
 					return;
 				}
@@ -2812,7 +2811,7 @@ namespace MikuMikuWorld
 				insertLane,
 				(float)edit.noteWidth,
 				edit.speedChangeInterpolation || edit.hiderInterpolation,
-				edit.isConnectorHider,
+				isConnector,
 				0,
 				""
 			};
@@ -2896,13 +2895,15 @@ namespace MikuMikuWorld
 		}
 
 		case TimelineMode::InsertHider:
+		case TimelineMode::InsertConnectorHider:
 		{
+			bool isConnector = (currentMode == TimelineMode::InsertConnectorHider);
 			float previewLane = (float)speedChangeLaneFromCenterPosition(scoreContext.score, hoverLane, edit.noteWidth);
 
 			bool exists = false;
 			for (const auto& [_, h] : scoreContext.score.hiders)
 			{
-				if (h.tick == hoverTick && h.lane == previewLane && h.layer_id == scoreContext.selectedLayer && h.isConnector == edit.isConnectorHider)
+				if (h.tick == hoverTick && h.lane == previewLane && h.layer_id == scoreContext.selectedLayer && h.isConnector == isConnector)
 				{
 					exists = true;
 					break;
@@ -2918,7 +2919,7 @@ namespace MikuMikuWorld
 				hPreview.width = edit.noteWidth;
 				hPreview.opacity = edit.hiderOpacity;
 				hPreview.layer_id = scoreContext.selectedLayer;
-				hPreview.isConnector = edit.isConnectorHider;
+				hPreview.isConnector = isConnector;
 				hPreview.interpolation = edit.speedChangeInterpolation || edit.hiderInterpolation;
 				drawHiderNote(hPreview, hoverTint, 0, 0, true, true);
 			}
@@ -3002,6 +3003,8 @@ namespace MikuMikuWorld
 
 		case TimelineMode::InsertHoldStart:
 			insertingHold = true;
+			inputNotes.holdEnd = inputNotes.holdStart;
+			inputNotes.holdEnd.setType(NoteType::HoldEnd);
 			break;
 
 		case TimelineMode::InsertHoldMid:
@@ -3023,6 +3026,7 @@ namespace MikuMikuWorld
 		case TimelineMode::InsertTimeSign:
 		case TimelineMode::InsertSpeedChange:
 		case TimelineMode::InsertHider:
+		case TimelineMode::InsertConnectorHider:
 			insertEvent(edit);
 			break;
 
@@ -5111,19 +5115,31 @@ namespace MikuMikuWorld
 
 		if (interpolatesFromPrev && interpolatesToNext)
 		{
-			return hider.isConnector ? "hider_connector_mid" : "hider_note_mid";
+			if (hider.opacity < 0)
+				return hider.isConnector ? "hider_connector_mid_neg" : "hider_note_mid_neg";
+			else
+				return hider.isConnector ? "hider_connector_mid" : "hider_note_mid";
 		}
 		else if (interpolatesFromPrev && !interpolatesToNext)
 		{
-			return hider.isConnector ? "hider_connector_end" : "hider_note_end";
+			if (hider.opacity < 0)
+				return hider.isConnector ? "hider_connector_end_neg" : "hider_note_end_neg";
+			else
+				return hider.isConnector ? "hider_connector_end" : "hider_note_end";
 		}
 		else if (!interpolatesFromPrev && interpolatesToNext)
 		{
-			return hider.isConnector ? "hider_connector_start" : "hider_note_start";
+			if (hider.opacity < 0)
+				return hider.isConnector ? "hider_connector_start_neg" : "hider_note_start_neg";
+			else
+				return hider.isConnector ? "hider_connector_start" : "hider_note_start";
 		}
 		else
 		{
-			return hider.isConnector ? "hider_connector" : "hider_note";
+			if (hider.opacity < 0)
+				return hider.isConnector ? "hider_connector_neg" : "hider_note_neg";
+			else
+				return hider.isConnector ? "hider_connector" : "hider_note";
 		}
 	}
 
@@ -5188,40 +5204,16 @@ namespace MikuMikuWorld
 
 		if (config.drawNoteOverlapWarnGlow && !speedChange.isLayerStart && speedChange.ID >= 0 && !scoreContext.pasteData.pasting && !isPreview)
 		{
-			const auto overlappingNote = std::ranges::find_if(
-			    scoreContext.score.notes,
-			    [&speedChange](const auto& otherNote)
-			    {
-				    return otherNote.second.tick == speedChange.tick &&
-				           otherNote.second.lane == speedChange.lane &&
-				           otherNote.second.getStepType() != HoldStepType::Hidden;
-			    });
 			const auto overlappingSpeedChange = std::ranges::find_if(
 			    scoreContext.score.speedChanges,
 			    [&speedChange](const auto& otherSpeedChange)
 			    {
 				    const auto& other = otherSpeedChange.second;
 				    return other.ID != speedChange.ID && !other.isLayerStart &&
-				           other.tick == speedChange.tick && other.lane == speedChange.lane;
+				           other.tick == speedChange.tick && other.lane == speedChange.lane &&
+				           other.layer_id == speedChange.layer_id && other.sublayer_id == speedChange.sublayer_id;
 			    });
-			const auto overlappingTimeSkip = std::ranges::find_if(
-			    scoreContext.score.timeSkips,
-			    [&speedChange](const auto& otherTimeSkip)
-			    {
-				    const auto& other = otherTimeSkip.second;
-				    return other.tick == speedChange.tick && other.lane == speedChange.lane;
-			    });
-			const auto overlappingHider = std::ranges::find_if(
-			    scoreContext.score.hiders,
-			    [&speedChange](const auto& otherHider)
-			    {
-				    const auto& other = otherHider.second;
-				    return other.tick == speedChange.tick && other.lane == speedChange.lane;
-			    });
-			if (overlappingNote != scoreContext.score.notes.cend() ||
-			    overlappingSpeedChange != scoreContext.score.speedChanges.cend() ||
-			    overlappingTimeSkip != scoreContext.score.timeSkips.cend() ||
-			    overlappingHider != scoreContext.score.hiders.cend())
+			if (overlappingSpeedChange != scoreContext.score.speedChanges.cend())
 			{
 				int roundedLane = std::round(speedChange.lane);
 				if (drawnOverlapPositions.find({speedChange.tick, roundedLane}) == drawnOverlapPositions.end())
@@ -6481,7 +6473,7 @@ namespace MikuMikuWorld
 		}
 
 		context.cursorTick = std::max(
-		    roundTickDown(context.cursorTick, division) - (TICKS_PER_BEAT / (division / 4)), 0);
+		    roundTickDown(context.cursorTick, division) - ((TICKS_PER_BEAT * 4) / division), 0);
 		lastSelectedTick = context.cursorTick;
 		focusCursor(context, Direction::Down);
 		context.scoreStats.calculateStats(context.score, context.cursorTick);
@@ -6495,7 +6487,7 @@ namespace MikuMikuWorld
 		}
 
 		context.cursorTick =
-		    roundTickDown(context.cursorTick, division) + (TICKS_PER_BEAT / (division / 4));
+		    roundTickDown(context.cursorTick, division) + ((TICKS_PER_BEAT * 4) / division);
 		lastSelectedTick = context.cursorTick;
 		focusCursor(context, Direction::Up);
 		context.scoreStats.calculateStats(context.score, context.cursorTick);
@@ -6511,7 +6503,8 @@ namespace MikuMikuWorld
 
 	int ScoreEditorTimeline::roundTickDown(const int tick, const int division)
 	{
-		return std::max(tick - (tick % (TICKS_PER_BEAT / (division / 4))), 0);
+		int sub = (TICKS_PER_BEAT * 4) / division;
+		return sub > 0 ? std::max(tick - (tick % sub), 0) : tick;
 	}
 
 	void ScoreEditorTimeline::quantizeSelection()
@@ -6519,7 +6512,7 @@ namespace MikuMikuWorld
 		bool changed = false;
 		Score prev = scoreContext.score;
 
-		const int subdivision = TICKS_PER_BEAT / (division / 4);
+		const int subdivision = (TICKS_PER_BEAT * 4) / division;
 
 		for (const auto id : scoreContext.selectedNotes)
 		{
@@ -6572,25 +6565,23 @@ namespace MikuMikuWorld
 		Score prev = scoreContext.score;
 
 		Note holdStart = inputNotes.holdStart;
+		Note holdEnd = inputNotes.holdEnd;
+
+		if (holdStart.tick == holdEnd.tick)
+		{
+			holdEnd.tick += (TICKS_PER_BEAT * 4) / division;
+		}
+		else if (holdStart.tick > holdEnd.tick)
+		{
+			std::swap(holdStart, holdEnd);
+		}
+
 		holdStart.ID = nextNoteID++;
 		holdStart.layer_id = scoreContext.selectedLayer;
-
-		Note holdEnd = inputNotes.holdEnd;
 
 		holdEnd.ID = nextNoteID++;
 		holdEnd.parentID = holdStart.ID;
 		holdEnd.layer_id = scoreContext.selectedLayer;
-
-		if (holdStart.tick == holdEnd.tick)
-		{
-			holdEnd.tick += TICKS_PER_BEAT / (static_cast<float>(division) / 4);
-		}
-		else if (holdStart.tick > holdEnd.tick)
-		{
-			std::swap(holdStart.tick, holdEnd.tick);
-			std::swap(holdStart.width, holdEnd.width);
-			std::swap(holdStart.lane, holdEnd.lane);
-		}
 
 		scoreContext.score.notes[holdStart.ID] = holdStart;
 		scoreContext.score.notes[holdEnd.ID] = holdEnd;
@@ -7099,39 +7090,16 @@ namespace MikuMikuWorld
 
 		if (config.drawNoteOverlapWarnGlow && hider.ID >= 0 && !scoreContext.pasteData.pasting && !isPreview)
 		{
-			const auto overlappingNote = std::ranges::find_if(
-			    scoreContext.score.notes,
-			    [&hider](const auto& otherNote)
-			    {
-				    const auto otherNoteHoldType = otherNote.second.getStepType();
-				    const auto otherNoteLane = otherNoteHoldType == HoldStepType::Skip ? otherNote.second.skip_lane : otherNote.second.lane;
-				    return otherNote.second.tick == hider.tick && otherNoteLane == hider.lane && otherNoteHoldType != HoldStepType::Hidden;
-			    });
-			const auto overlappingSpeedChange = std::ranges::find_if(
-			    scoreContext.score.speedChanges,
-			    [&hider](const auto& otherSpeedChange)
-			    {
-				    const auto& other = otherSpeedChange.second;
-				    return !other.isLayerStart && other.tick == hider.tick && other.lane == hider.lane;
-			    });
-			const auto overlappingTimeSkip = std::ranges::find_if(
-			    scoreContext.score.timeSkips,
-			    [&hider](const auto& otherTimeSkip)
-			    {
-				    const auto& other = otherTimeSkip.second;
-				    return other.tick == hider.tick && other.lane == hider.lane;
-			    });
 			const auto overlappingHider = std::ranges::find_if(
 			    scoreContext.score.hiders,
 			    [&hider](const auto& otherHider)
 			    {
 				    const auto& other = otherHider.second;
-				    return other.ID != hider.ID && other.tick == hider.tick && other.lane == hider.lane;
+				    return other.ID != hider.ID && other.tick == hider.tick && other.lane == hider.lane
+				        && other.layer_id == hider.layer_id && other.sublayer_id == hider.sublayer_id
+				        && other.isConnector == hider.isConnector;
 			    });
-			if (overlappingNote != scoreContext.score.notes.cend() ||
-			    overlappingSpeedChange != scoreContext.score.speedChanges.cend() ||
-			    overlappingTimeSkip != scoreContext.score.timeSkips.cend() ||
-			    overlappingHider != scoreContext.score.hiders.cend())
+			if (overlappingHider != scoreContext.score.hiders.cend())
 			{
 				int roundedLane = std::round(hider.lane);
 				if (drawnOverlapPositions.find({hider.tick, roundedLane}) == drawnOverlapPositions.end())
@@ -7159,7 +7127,7 @@ namespace MikuMikuWorld
 		float actualWidth = laneToPosition(hider.lane + hider.width) - laneToPosition(hider.lane);
 		float drawX = laneToPosition(hider.lane + offsetLane);
 
-		std::string str = std::to_string(hider.opacity);
+		std::string str = std::to_string(std::abs(hider.opacity));
 
 		ImFont* font = ImGui::GetFont();
 		float largeSize = laneWidth * 0.55f;
@@ -7172,9 +7140,20 @@ namespace MikuMikuWorld
 		float startX = centerScreenX - textSize.x * 0.5f;
 		float intY = centerScreenY - textSize.y * 0.5f;
 
-		ImU32 textColor = ImGui::ColorConvertFloat4ToU32(ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+		ImU32 textColor = (hider.opacity < 0)
+		                      ? ImGui::ColorConvertFloat4ToU32(ImVec4(0.05f, 0.05f, 0.05f, 1.0f))
+		                      : ImGui::ColorConvertFloat4ToU32(ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
 
-		ImGui::GetWindowDrawList()->AddText(font, largeSize, { startX, intY }, textColor, str.c_str());
+		ImU32 outlineColor = (hider.opacity < 0)
+		                         ? ImGui::ColorConvertFloat4ToU32(ImVec4(1.0f, 1.0f, 1.0f, 0.9f))
+		                         : ImGui::ColorConvertFloat4ToU32(ImVec4(0.0f, 0.0f, 0.0f, 0.9f));
+
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		drawList->AddText(font, largeSize, { startX - 1.0f, intY }, outlineColor, str.c_str());
+		drawList->AddText(font, largeSize, { startX + 1.0f, intY }, outlineColor, str.c_str());
+		drawList->AddText(font, largeSize, { startX, intY - 1.0f }, outlineColor, str.c_str());
+		drawList->AddText(font, largeSize, { startX, intY + 1.0f }, outlineColor, str.c_str());
+		drawList->AddText(font, largeSize, { startX, intY }, textColor, str.c_str());
 	}
 
 	bool ScoreEditorTimeline::hiderNoteControl(const Hider& hider, const ImVec2& pos,
@@ -7218,10 +7197,9 @@ namespace MikuMikuWorld
 		if (ImGui::IsItemActivated())
 		{
 			bool YKeyActive = ImGui::IsKeyDown(ImGuiKey_Y);
-			bool ZKeyActive = ImGui::IsKeyDown(ImGuiKey_Z);
 			bool QKeyActive = ImGui::IsKeyDown(ImGuiKey_Q);
 
-			if (YKeyActive || ZKeyActive || QKeyActive)
+			if (YKeyActive || QKeyActive)
 			{
 				Score prev = scoreContext.score;
 				bool edited = false;
@@ -7236,8 +7214,7 @@ namespace MikuMikuWorld
 					if (it != scoreContext.score.hiders.end())
 					{
 						if (YKeyActive) { it->second.interpolation = true; edited = true; }
-						if (ZKeyActive) { it->second.isConnector = true; edited = true; }
-						if (QKeyActive) { it->second.interpolation = false; it->second.isConnector = false; edited = true; }
+						if (QKeyActive) { it->second.interpolation = false; edited = true; }
 					}
 				}
 

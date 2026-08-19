@@ -609,6 +609,15 @@ namespace MikuMikuWorld
 				}
 			}
 
+			if (UI::addCheckboxProperty("Simline", note.hasLine))
+			{
+				for (const auto id : context.selectedNotes)
+				{
+					context.score.notes.at(id).hasLine = note.hasLine;
+				}
+				edited = true;
+			}
+
 			if (note.parentID != -1)
 			{
 				auto connSfxChanged = UI::addSelectProperty("Connector SFX",
@@ -958,17 +967,6 @@ namespace MikuMikuWorld
 						const auto it = context.score.hiders.find(id);
 						if (it != context.score.hiders.end())
 							it->second.interpolation = hider.interpolation;
-					}
-					edited = true;
-				}
-
-				if (UI::addCheckboxProperty("Is Connector", hider.isConnector))
-				{
-					for (auto id : context.selectedHiders)
-					{
-						const auto it = context.score.hiders.find(id);
-						if (it != context.score.hiders.end())
-							it->second.isConnector = hider.isConnector;
 					}
 					edited = true;
 				}
@@ -2306,12 +2304,10 @@ namespace MikuMikuWorld
 						UI::endPropertyColumns();
 					}
 
-					if (ImGui::CollapsingHeader(getString("advanced"),
+					if (ImGui::CollapsingHeader(getString("hold_extension"),
 												ImGuiTreeNodeFlags_DefaultOpen))
 					{
-						UI::beginPropertyColumns("advanced");
-						UI::addCheckboxProperty(getString("show_tick_in_properties"),
-												config.showTickInProperties);
+						UI::beginPropertyColumns("hold_extension");
 						UI::addFloatProperty(getString("hold_extension_max_measure_count"),
 											 config.hold_extension_max_measure_count,
 											 "%.1f");
@@ -2319,13 +2315,22 @@ namespace MikuMikuWorld
 													 config.hold_extension_beat_weight);
 						UI::addPercentSliderProperty(getString("hold_extension_lane_weight"),
 													 config.hold_extension_lane_weight);
+						UI::endPropertyColumns();
+					}
+
+					if (ImGui::CollapsingHeader(getString("advanced"),
+												ImGuiTreeNodeFlags_DefaultOpen))
+					{
+						UI::beginPropertyColumns("advanced");
+						UI::addCheckboxProperty(getString("show_tick_in_properties"),
+												config.showTickInProperties);
 						UI::addPercentSliderProperty(getString("hold_mid_npm_weight"),
 													 config.hold_mid_npm_weight);
 						UI::addFloatProperty(getString("base_health_per_minute"),
 											 config.base_health_per_minute, "%.1f", 0.f, 1000.f, 1.f, 5.f);
 						UI::addFloatProperty(getString("health_npm_threshold"),
 											 config.health_npm_threshold, "%.1f", 1.f, 1000.f, 1.f, 10.f);
-						context.scoreStats.calculateStats(context.score, context.cursorTick); // FIXME: Find a way to re-calculate the statistics only if the user actually changes the weight
+						context.scoreStats.calculateStats(context.score, context.cursorTick);
 						UI::endPropertyColumns();
 					}
 
@@ -2789,7 +2794,7 @@ namespace MikuMikuWorld
 					layerNoteSpeed,
 					layerInitialSpeed,
 					layerInitialNoteOpacity,
-					layerInitialConnectorOpacity
+				layerInitialConnectorOpacity
 				});
 				layerName.clear();
 				layerNoteSpeed.clear();
@@ -2809,6 +2814,7 @@ namespace MikuMikuWorld
 								ImVec2(0.5f, 0.5f));
 		ImGui::SetNextWindowSize(ImVec2(500, 420), ImGuiCond_Always);
 		ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
+
 		if (ImGui::BeginPopupModal(layerIndex >= 0 ? MODAL_TITLE("layer_properties")
 								   : MODAL_TITLE("create_layer"),
 								   NULL, ImGuiWindowFlags_NoResize))
@@ -2819,7 +2825,13 @@ namespace MikuMikuWorld
 
 			ImGui::Text("%s", getString("initial_speed"));
 			ImGui::SetNextItemWidth(-1);
-			ImGui::InputFloat("##layer_initial_speed", &layerInitialSpeed, 0.1f, 1.0f, "%.2fx");
+			if (ImGui::InputFloat("##layer_initial_speed", &layerInitialSpeed, 0.1f, 1.0f, "%.2fx"))
+			{
+				if (layerInitialSpeed <= 0.0f)
+				{
+					layerInitialSpeed = 1.0f;
+				}
+			}
 
 			ImGui::Text("%s", getString("initial_note_opacity"));
 			ImGui::SetNextItemWidth(-1);

@@ -373,6 +373,10 @@ namespace MikuMikuWorld
 		ResourceManager::loadTexture(toolbarTexturesDir + "toolbar_bpm.png");
 		ResourceManager::loadTexture(toolbarTexturesDir + "toolbar_time_skip.png");
 		ResourceManager::loadTexture(toolbarTexturesDir + "toolbar_hider.png");
+		if (IO::File::exists(toolbarTexturesDir + "toolbar_note_hider.png"))
+		{
+			ResourceManager::loadTexture(toolbarTexturesDir + "toolbar_note_hider.png");
+		}
 		ResourceManager::loadTexture(toolbarTexturesDir + "toolbar_time_signature.png");
 		ResourceManager::loadTexture(toolbarTexturesDir + "toolbar_speed_change.png");
 

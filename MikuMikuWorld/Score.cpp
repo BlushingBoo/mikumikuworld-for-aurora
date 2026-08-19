@@ -1530,7 +1530,7 @@ namespace MikuMikuWorld
 					{
 						SerializedSpeedChange sscPre{};
 						sscPre.tick = b;
-						sscPre.speed = leftProduct;
+						sscPre.speed = sublayerLeft;
 						sscPre.interpolation = false;
 						sscPre.lane = -1000.0f; // Sorts before explicit
 						sscPre.isExplicit = false;
@@ -1542,7 +1542,7 @@ namespace MikuMikuWorld
 					{
 						SerializedSpeedChange sscExpl{};
 						sscExpl.tick = b;
-						sscExpl.speed = rightProduct;
+						sscExpl.speed = sublayerScIt->speed;
 						sscExpl.interpolation = sublayerScIt->interpolation;
 						sscExpl.lane = sublayerScIt->lane;
 						sscExpl.isExplicit = true;
@@ -1559,7 +1559,7 @@ namespace MikuMikuWorld
 						{
 							SerializedSpeedChange sscPost{};
 							sscPost.tick = b;
-							sscPost.speed = rightProduct;
+							sscPost.speed = sublayerRight;
 							sscPost.interpolation = true;
 							sscPost.lane = 1000.0f; // Sorts after explicit
 							sscPost.isExplicit = false;
@@ -1570,7 +1570,7 @@ namespace MikuMikuWorld
 					{
 						SerializedSpeedChange sscImpl{};
 						sscImpl.tick = b;
-						sscImpl.speed = rightProduct;
+						sscImpl.speed = sublayerRight;
 						// If this is the last breakpoint, it terminates the sequence and does not interpolate
 						sscImpl.interpolation = (b == breakpoints.back()) ? false : nextSegmentInterpolates;
 						sscImpl.lane = 0.0f;
@@ -2180,7 +2180,7 @@ namespace MikuMikuWorld
 							{
 								SerializedHider shPre{};
 								shPre.tick = b;
-								shPre.opacity = leftSum;
+								shPre.opacity = sublayerLeft;
 								shPre.originalOpacity = sublayerLeft;
 								shPre.interpolation = false;
 								shPre.lane = -1000.0f;
@@ -2193,7 +2193,7 @@ namespace MikuMikuWorld
 							{
 								SerializedHider shExpl{};
 								shExpl.tick = b;
-								shExpl.opacity = rightSum;
+								shExpl.opacity = sublayerHIt->opacity / 100.0f;
 								shExpl.originalOpacity = sublayerHIt->opacity / 100.0f;
 								shExpl.lane = sublayerHIt->lane;
 								shExpl.width = sublayerHIt->width;
@@ -2208,7 +2208,7 @@ namespace MikuMikuWorld
 								{
 									SerializedHider shPost{};
 									shPost.tick = b;
-									shPost.opacity = rightSum;
+									shPost.opacity = sublayerRight;
 									shPost.originalOpacity = sublayerRight;
 									shPost.interpolation = true;
 									shPost.lane = 1000.0f;
@@ -2221,7 +2221,7 @@ namespace MikuMikuWorld
 							{
 								SerializedHider shImpl{};
 								shImpl.tick = b;
-								shImpl.opacity = rightSum;
+								shImpl.opacity = sublayerRight;
 								shImpl.originalOpacity = sublayerRight;
 								shImpl.interpolation = (b == breakpoints.back()) ? false : nextSegmentInterpolates;
 								shImpl.lane = 0.0f;
@@ -2574,14 +2574,18 @@ namespace MikuMikuWorld
 		});
 		for (const auto &[id1, note1] : score.notes)
 		{
-			if (note1.getType() == NoteType::HoldMid ||
-				note1.getType() == NoteType::HoldEnd)
+			if (!note1.hasLine)
 			{
 				continue;
 			}
 
 			const auto it = std::ranges::find_if(std::as_const(notesSortedByLane), [&note1](const auto &note2)
 			{
+				if (!note2.second.hasLine)
+				{
+					return false;
+				}
+
 				if (note2.second.tick != note1.tick)
 				{
 					return false;
@@ -2598,12 +2602,6 @@ namespace MikuMikuWorld
 				}
 
 				if (note2.second.lane <= note1.lane)
-				{
-					return false;
-				}
-
-				if (note2.second.getType() == NoteType::HoldMid ||
-					note2.second.getType() == NoteType::HoldEnd)
 				{
 					return false;
 				}
