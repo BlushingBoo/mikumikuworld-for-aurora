@@ -140,6 +140,10 @@ namespace MikuMikuWorld
 		std::unordered_map<uint8_t, std::string> layerHeadSpeedChanges;
 		std::unordered_map<uint8_t, std::string> layerHeadNoteHiders;
 		std::unordered_map<uint8_t, std::string> layerHeadConnectorHiders;
+		std::unordered_map<std::string, std::string> sublayerParentMap;
+		std::unordered_set<std::string> sublayerHeadSpeedChanges;
+		std::unordered_set<std::string> sublayerHeadNoteHiders;
+		std::unordered_set<std::string> sublayerHeadConnectorHiders;
 		uint16_t currentNoteIndex = 0; // Assumption: no more than 65536 notes in a score
 		std::string sEntityArchetype;
 		std::string sEntityName;
@@ -252,6 +256,22 @@ namespace MikuMikuWorld
 				{
 					// Sublayer
 					score.sublayers.push_back(safeStoi(sEntityName, 1));
+					if (entity.contains("data"))
+					{
+						const auto parentLayerRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "parent_layer", "");
+						if (!parentLayerRef.empty())
+						{
+							sublayerParentMap[sEntityName] = parentLayerRef;
+						}
+						const auto headRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "head", "");
+						if (!headRef.empty()) sublayerHeadSpeedChanges.insert(headRef);
+
+						const auto headNoteRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "headNoteHider", "");
+						if (!headNoteRef.empty()) sublayerHeadNoteHiders.insert(headNoteRef);
+
+						const auto headConnRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "headConnectorHider", "");
+						if (!headConnRef.empty()) sublayerHeadConnectorHiders.insert(headConnRef);
+					}
 				}
 				else
 				{
@@ -402,6 +422,10 @@ namespace MikuMikuWorld
 					else if (!groupRef.empty() && groupRef[0] == 's')
 					{
 						std::string parentLayer = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "parent_layer", "");
+						if (parentLayer.empty() && sublayerParentMap.contains(groupRef))
+						{
+							parentLayer = sublayerParentMap[groupRef];
+						}
 						if (!parentLayer.empty() && parentLayer[0] == 'g')
 							groupLayerName = parentLayer.substr(1);
 						else
@@ -420,10 +444,16 @@ namespace MikuMikuWorld
 						}
 					}
 
-					if ((layerHeadSpeedChanges.contains(targetLayerID) && layerHeadSpeedChanges.at(targetLayerID) == sEntityName) ||
-					    (!layerHeadSpeedChanges.contains(targetLayerID) && beat == 0.0f && (sEntityName[0] == 't' || std::isdigit(sEntityName[0]))))
+					bool isHeadTSC = (layerHeadSpeedChanges.contains(targetLayerID) && layerHeadSpeedChanges.at(targetLayerID) == sEntityName) ||
+					                 sublayerHeadSpeedChanges.contains(sEntityName) ||
+					                 (beat == 0.0f && (sEntityName[0] == 't' || std::isdigit(sEntityName[0]) || (sEntityName[0] == 's' && sEntityName.find('i') != std::string::npos && sEntityName.find('e') == std::string::npos)));
+
+					if (isHeadTSC)
 					{
-						score.layers[targetLayerID].initial_speed = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#TIMESCALE", 1.0f);
+						if (layerHeadSpeedChanges.contains(targetLayerID) && layerHeadSpeedChanges.at(targetLayerID) == sEntityName)
+						{
+							score.layers[targetLayerID].initial_speed = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#TIMESCALE", 1.0f);
+						}
 						continue;
 					}
 
@@ -578,6 +608,10 @@ namespace MikuMikuWorld
 				else if (!groupRef.empty() && groupRef[0] == 's')
 				{
 					std::string parentLayer = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "parent_layer", "");
+					if (parentLayer.empty() && sublayerParentMap.contains(groupRef))
+					{
+						parentLayer = sublayerParentMap[groupRef];
+					}
 					if (!parentLayer.empty() && parentLayer[0] == 'g')
 						groupLayerName = parentLayer.substr(1);
 					else
@@ -635,18 +669,31 @@ namespace MikuMikuWorld
 						}
 					}
 					
-					if (sEntityArchetype == "NoteHider" && 
+					bool isHeadNoteHider = (sEntityArchetype == "NoteHider") &&
 					    ((layerHeadNoteHiders.contains(targetLayerID) && layerHeadNoteHiders.at(targetLayerID) == sEntityName) ||
-					     (!layerHeadNoteHiders.contains(targetLayerID) && beat == 0.0f && lane == 0.0f && (sEntityName == "nh0" || sEntityName.starts_with("nh")))))
+					     sublayerHeadNoteHiders.contains(sEntityName) ||
+					     (!layerHeadNoteHiders.contains(targetLayerID) && beat == 0.0f && lane == 0.0f && (sEntityName == "nh0" || sEntityName.starts_with("nh") || (sEntityName.starts_with("s") && sEntityName.find("ni") != std::string::npos))));
+
+					if (isHeadNoteHider)
 					{
-						score.layers[targetLayerID].initial_note_opacity = std::round(opacityVal * 100.0f);
+						if (layerHeadNoteHiders.contains(targetLayerID) && layerHeadNoteHiders.at(targetLayerID) == sEntityName)
+						{
+							score.layers[targetLayerID].initial_note_opacity = std::round(opacityVal * 100.0f);
+						}
 						continue;
 					}
-					if (sEntityArchetype == "ConnectorHider" && 
+
+					bool isHeadConnectorHider = (sEntityArchetype == "ConnectorHider") &&
 					    ((layerHeadConnectorHiders.contains(targetLayerID) && layerHeadConnectorHiders.at(targetLayerID) == sEntityName) ||
-					     (!layerHeadConnectorHiders.contains(targetLayerID) && beat == 0.0f && lane == 0.0f && (sEntityName == "ch0" || sEntityName.starts_with("ch")))))
+					     sublayerHeadConnectorHiders.contains(sEntityName) ||
+					     (!layerHeadConnectorHiders.contains(targetLayerID) && beat == 0.0f && lane == 0.0f && (sEntityName == "ch0" || sEntityName.starts_with("ch") || (sEntityName.starts_with("s") && sEntityName.find("ci") != std::string::npos))));
+
+					if (isHeadConnectorHider)
 					{
-						score.layers[targetLayerID].initial_connector_opacity = std::round(opacityVal * 100.0f);
+						if (layerHeadConnectorHiders.contains(targetLayerID) && layerHeadConnectorHiders.at(targetLayerID) == sEntityName)
+						{
+							score.layers[targetLayerID].initial_connector_opacity = std::round(opacityVal * 100.0f);
+						}
 						continue;
 					}
 
@@ -1224,6 +1271,10 @@ namespace MikuMikuWorld
 			{
 				if (elem.second.layer_id == layerID && !elem.second.sublayer_id)
 				{
+					if (elem.second.isLayerStart || (elem.second.tick == 0 && elem.second.lane == 0))
+					{
+						return;
+					}
 					CombinedLayerItem item;
 					item.name = "t" + std::to_string(elem.second.ID);
 					item.tick = elem.second.tick;
