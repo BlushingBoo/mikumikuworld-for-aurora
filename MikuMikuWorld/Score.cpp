@@ -1509,7 +1509,7 @@ namespace MikuMikuWorld
 					SpeedChange pc0{};
 					pc0.ID = -1;
 					pc0.tick = 0;
-					pc0.speed = 1.0f;
+					pc0.speed = layer.initial_speed;
 					pc0.sublayer_id = 0;
 					pc0.layer_id = layerID;
 					pc0.interpolation = false;
