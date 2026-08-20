@@ -775,6 +775,7 @@ namespace MikuMikuWorld
 						mappedLayerName = uniqueLayerNames[noteLayerName];
 					const auto layerIter = std::ranges::find(std::as_const(score.layers), mappedLayerName, &Layer::layer_name);
 					score.notes[currentNoteIndex].layer_id = layerIter != score.layers.cend() ? layerIter - score.layers.cbegin() : 0;
+					score.notes[currentNoteIndex].sublayer_id = noteSublayerID;
 					score.notes[currentNoteIndex].earlyWindowShortenType = jsonIO::tryGetValueFromSonolusDataArray<ShortenToWindowType>(jEntityData, 
 																																		"shortenEarlyWindow", 
 																																		std::make_optional(ShortenToWindowType::None));
