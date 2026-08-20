@@ -146,6 +146,7 @@ lerp_speed_changes,Interpolate Speed Changes
 repeat_hold_mids,Repeat Hold Mids
 flick_type,Flick Type
 hold_type,Hold Type
+inverted_simline_behaviour,Inverted Simline Behaviour
 metadata,Metadata
 title,Title
 designer,Designer

@@ -394,6 +394,8 @@ namespace MikuMikuWorld
 		ResourceManager::loadTexture(timelineTexturesDir + "hitbox_early_bad.png");
 		ResourceManager::loadTexture(timelineTexturesDir + "note_overlap_warn.png");
 		ResourceManager::loadTexture(timelineTexturesDir + "note_grouped_marker.png");
+		ResourceManager::loadTexture(timelineTexturesDir + "simline_enabled.png");
+		ResourceManager::loadTexture(timelineTexturesDir + "simline_disabled.png");
 
 		config.noteskinIndex = std::clamp(config.noteskinIndex, 0, (int)ResourceManager::noteskinCount - 1);
 		ResourceManager::loadNoteskin(appDir, ResourceManager::noteskinNames[config.noteskinIndex]);

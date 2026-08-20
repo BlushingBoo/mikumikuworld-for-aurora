@@ -809,6 +809,26 @@ namespace MikuMikuWorld
 							score.notes[currentNoteIndex].connectorSfx = fromSfxInt(holdSfxVal);
 						}
 					}
+					// Inverted simline behaviour
+					{
+						auto invVal = jsonIO::tryGetValueFromSonolusDataArray<int>(jEntityData,
+						                                                           "invert_simline_behaviour",
+						                                                           std::make_optional(-1));
+						if (invVal < 0)
+						{
+							invVal = jsonIO::tryGetValueFromSonolusDataArray<int>(jEntityData,
+							                                                      "has_line",
+							                                                      std::make_optional(-1));
+							if (invVal >= 0)
+							{
+								score.notes[currentNoteIndex].hasLine = (invVal != 0);
+							}
+						}
+						else
+						{
+							score.notes[currentNoteIndex].hasLine = (invVal == 0);
+						}
+					}
 					score.notes[currentNoteIndex].sublayer_id = noteSublayerID;
 					if (skipLane != std::numeric_limits<float>::infinity())
 					{
@@ -1935,18 +1955,19 @@ namespace MikuMikuWorld
 				// Helper to get active opacity limit for double interpolation
 				auto getOpacityLimit = [](const std::vector<Hider>& hds, int tick, bool leftLimit) -> float {
 					if (hds.empty()) return 1.0f;
-					if (tick < hds.front().tick) return 1.0f;
+					if (tick <= hds.front().tick)
+					{
+						return hds.front().opacity / 100.0f;
+					}
 
 					auto it = std::upper_bound(hds.begin(), hds.end(), tick,
 						[](int t, const Hider& h) { return t < h.tick; });
 					auto active = std::prev(it);
 
-					if (leftLimit && it != hds.end() && it->tick == tick)
+					if (leftLimit && active->tick == tick && active != hds.begin())
 					{
-						if (active != hds.begin() && active->tick == tick)
-						{
-							active = std::prev(active);
-						}
+						active = std::prev(active);
+						it = std::next(active);
 					}
 
 					if (!active->interpolation || it == hds.end())
@@ -2085,46 +2106,7 @@ namespace MikuMikuWorld
 						auto [bLast, bEnd] = std::ranges::unique(breakpoints);
 						breakpoints.erase(bLast, bEnd);
 
-						const int APPROXIMATION_STEP = std::max(1, config.doubleInterpolationDensity);
-
 						const std::string subPrefix = (sublayerID > 0) ? ("s" + std::to_string(sublayerID) + (isConnector ? "c" : "n")) : "";
-
-						for (size_t j = 0; j + 1 < breakpoints.size(); ++j)
-						{
-							int tStart = breakpoints[j];
-							int tEnd = breakpoints[j + 1];
-
-							auto pIt = std::upper_bound(parentHidersWithZero.begin(), parentHidersWithZero.end(), tStart,
-								[](int t, const Hider& h) { return t < h.tick; });
-							auto activeP = std::prev(pIt);
-							bool parentInterpolates = activeP->interpolation && (pIt != parentHidersWithZero.end());
-
-							auto sIt = std::upper_bound(sublayerHidersWithZero.begin(), sublayerHidersWithZero.end(), tStart,
-								[](int t, const Hider& h) { return t < h.tick; });
-							auto activeS = std::prev(sIt);
-							bool sublayerInterpolates = activeS->interpolation && (sIt != sublayerHidersWithZero.end());
-
-							if (parentInterpolates && sublayerInterpolates)
-							{
-								for (int t = tStart + APPROXIMATION_STEP; t < tEnd; t += APPROXIMATION_STEP)
-								{
-									float pVal = getOpacityLimit(parentHidersWithZero, t, false);
-									float sVal = getOpacityLimit(sublayerHidersWithZero, t, false);
-									
-									SerializedHider intSh;
-									intSh.tick = t;
-									intSh.opacity = pVal + sVal;
-									intSh.originalOpacity = sVal;
-									intSh.lane = 0.0f;
-									intSh.width = 1.0f;
-									intSh.interpolation = true;
-									intSh.isExplicit = false;
-									intSh.marker = 0;
-									intSh.name = subPrefix + "i" + std::to_string(hiderNamingIndex++);
-									emitted.push_back(intSh);
-								}
-							}
-						}
 
 						for (size_t i = 0; i < breakpoints.size(); ++i)
 						{
@@ -2180,7 +2162,7 @@ namespace MikuMikuWorld
 							{
 								SerializedHider shPre{};
 								shPre.tick = b;
-								shPre.opacity = sublayerLeft;
+								shPre.opacity = leftSum;
 								shPre.originalOpacity = sublayerLeft;
 								shPre.interpolation = false;
 								shPre.lane = -1000.0f;
@@ -2193,7 +2175,7 @@ namespace MikuMikuWorld
 							{
 								SerializedHider shExpl{};
 								shExpl.tick = b;
-								shExpl.opacity = sublayerHIt->opacity / 100.0f;
+								shExpl.opacity = rightSum;
 								shExpl.originalOpacity = sublayerHIt->opacity / 100.0f;
 								shExpl.lane = sublayerHIt->lane;
 								shExpl.width = sublayerHIt->width;
@@ -2208,7 +2190,7 @@ namespace MikuMikuWorld
 								{
 									SerializedHider shPost{};
 									shPost.tick = b;
-									shPost.opacity = sublayerRight;
+									shPost.opacity = rightSum;
 									shPost.originalOpacity = sublayerRight;
 									shPost.interpolation = true;
 									shPost.lane = 1000.0f;
@@ -2221,7 +2203,7 @@ namespace MikuMikuWorld
 							{
 								SerializedHider shImpl{};
 								shImpl.tick = b;
-								shImpl.opacity = sublayerRight;
+								shImpl.opacity = rightSum;
 								shImpl.originalOpacity = sublayerRight;
 								shImpl.interpolation = (b == breakpoints.back()) ? false : nextSegmentInterpolates;
 								shImpl.lane = 0.0f;
@@ -2349,6 +2331,13 @@ namespace MikuMikuWorld
 			entityData.push_back({{"name", "shortenEarlyWindow"},
 								  {"value", note.earlyWindowShortenType},
 								 });
+
+			if (!note.hasLine)
+			{
+				entityData.push_back({{"name", "invert_simline_behaviour"},
+									  {"value", 1},
+									 });
+			}
 
 			if (note.getStepType() != HoldStepType::Hidden)
 			{
@@ -2572,16 +2561,21 @@ namespace MikuMikuWorld
 		{
 			return n1.second.lane < n2.second.lane;
 		});
+		auto isSimlineActive = [&score](const Note &n) {
+			const bool isDefault = n.isSimlineDefault(score.holdNotes);
+			return n.hasLine ? isDefault : !isDefault;
+		};
+
 		for (const auto &[id1, note1] : score.notes)
 		{
-			if (!note1.hasLine)
+			if (!isSimlineActive(note1))
 			{
 				continue;
 			}
 
-			const auto it = std::ranges::find_if(std::as_const(notesSortedByLane), [&note1](const auto &note2)
+			const auto it = std::ranges::find_if(std::as_const(notesSortedByLane), [&score, &note1, &isSimlineActive](const auto &note2)
 			{
-				if (!note2.second.hasLine)
+				if (!isSimlineActive(note2.second))
 				{
 					return false;
 				}

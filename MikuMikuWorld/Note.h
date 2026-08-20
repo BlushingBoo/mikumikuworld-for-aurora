@@ -196,6 +196,9 @@ namespace MikuMikuWorld
 
 		bool isFlick() const;
 
+		bool isSimlineTarget(const std::unordered_map<int, HoldNote> &holdNotes) const;
+		bool isSimlineDefault(const std::unordered_map<int, HoldNote> &holdNotes) const;
+
 		bool hasEase() const;
 
 		/// @brief Check if a note is a hold start

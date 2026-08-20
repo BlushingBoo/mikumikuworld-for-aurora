@@ -833,6 +833,12 @@ namespace MikuMikuWorld
 				// Note reset
 				if (resetProps)
 				{
+					if (!concernedNote.hasLine)
+					{
+						concernedNote.hasLine = true;
+						edited = true;
+					}
+
 					if (concernedNote.earlyWindowShortenType != ShortenToWindowType::None)
 					{
 						concernedNote.earlyWindowShortenType = ShortenToWindowType::None;
@@ -978,6 +984,15 @@ namespace MikuMikuWorld
 					else if (makeConnSfxAlt4)
 					{
 						concernedNote.connectorSfx = CustomSoundEffect::Alt4;
+						edited = true;
+					}
+				}
+
+				if (toggleConnector)
+				{
+					if (concernedNote.hasLine)
+					{
+						concernedNote.hasLine = false;
 						edited = true;
 					}
 				}
@@ -2664,6 +2679,22 @@ namespace MikuMikuWorld
 		inputNotes.holdStart.connectorSfx = connSfxModifierHeld ? connSfx : (CustomSoundEffect)config.defaultConnectorSfx;
 		inputNotes.holdEnd.connectorSfx = connSfxModifierHeld ? connSfx : (CustomSoundEffect)config.defaultConnectorSfx;
 		inputNotes.holdStep.connectorSfx = connSfxModifierHeld ? connSfx : (CustomSoundEffect)config.defaultConnectorSfx;
+
+		bool simlineInvertedHeld = ImGui::IsAnyDown(config.input.makeHiderConnector);
+		inputNotes.tap.hasLine = !simlineInvertedHeld;
+		if (insertingHold)
+		{
+			inputNotes.holdEnd.hasLine = !simlineInvertedHeld;
+		}
+		else
+		{
+			inputNotes.holdStart.hasLine = !simlineInvertedHeld;
+		}
+		inputNotes.holdStep.hasLine = !simlineInvertedHeld;
+		inputNotes.flickLeft.hasLine = !simlineInvertedHeld;
+		inputNotes.flickRight.hasLine = !simlineInvertedHeld;
+		inputNotes.flickUp.hasLine = !simlineInvertedHeld;
+		inputNotes.flickDown.hasLine = !simlineInvertedHeld;
 	}
 
 	void ScoreEditorTimeline::insertEvent(const EditArgs& edit)
@@ -4853,6 +4884,17 @@ namespace MikuMikuWorld
 			    { laneWidth * 0.35f, laneWidth * 0.35f }, markerTex, tint, z + 1);
 		}
 
+		if (!note.hasLine)
+		{
+			const char* simlineTex = note.isSimlineDefault(scoreContext.score.holdNotes)
+			                             ? "simline_disabled"
+			                             : "simline_enabled";
+
+			scoreRenderer->drawSprite(
+			    { notePosition.x - laneWidth * 0.25f, notePosition.y - laneWidth * 0.35f },
+			    { laneWidth * 0.65f, laneWidth * 0.65f }, simlineTex, tint, z + 1);
+		}
+
 		// Note with a shorten early window
 		const auto textureName =
 		    note.earlyWindowShortenType == ShortenToWindowType::Perfect ? "early_perfect"
@@ -6300,13 +6342,6 @@ namespace MikuMikuWorld
 					Score prev = scoreContext.score;
 					hider.interpolation = eventEdit.editInterpolation;
 					scoreContext.pushHistory("Change hider interpolation", prev, scoreContext.score);
-				}
-
-				if (UI::addCheckboxProperty("Is Connector", eventEdit.editIsConnectorHider))
-				{
-					Score prev = scoreContext.score;
-					hider.isConnector = eventEdit.editIsConnectorHider;
-					scoreContext.pushHistory("Change hider connector", prev, scoreContext.score);
 				}
 				UI::endPropertyColumns();
 

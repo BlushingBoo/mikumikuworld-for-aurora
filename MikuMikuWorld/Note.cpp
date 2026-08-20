@@ -156,6 +156,25 @@ namespace MikuMikuWorld
 			;
 	}
 
+	bool Note::isSimlineTarget(const std::unordered_map<int, HoldNote> &holdNotes) const
+	{
+		if (step_type == HoldStepType::Hidden)
+		{
+			return false;
+		}
+		if (isFlick())
+		{
+			return true;
+		}
+		return !isHoldMid(holdNotes) &&
+			!isHoldEnd(holdNotes);
+	}
+
+	bool Note::isSimlineDefault(const std::unordered_map<int, HoldNote> &holdNotes) const
+	{
+		return isSimlineTarget(holdNotes);
+	}
+
 	bool Note::hasEase() const
 	{
 		return note_type == NoteType::HoldStart ||
@@ -169,6 +188,11 @@ namespace MikuMikuWorld
 
 	bool Note::isHoldEnd(const std::unordered_map<int, HoldNote> &holdNotes) const
 	{
+		if (note_type == NoteType::HoldEnd)
+		{
+			return true;
+		}
+
 		if (parentID == -1)
 		{
 			return false;
@@ -186,6 +210,11 @@ namespace MikuMikuWorld
 
 	bool Note::isHoldMid(const std::unordered_map<int, HoldNote> &holdNotes) const
 	{
+		if (note_type == NoteType::HoldMid)
+		{
+			return true;
+		}
+
 		if (parentID == -1)
 		{
 			return false;

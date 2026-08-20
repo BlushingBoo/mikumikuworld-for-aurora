@@ -609,11 +609,12 @@ namespace MikuMikuWorld
 				}
 			}
 
-			if (UI::addCheckboxProperty("Simline", note.hasLine))
+			bool invertedSimline = !note.hasLine;
+			if (UI::addCheckboxProperty(getString("inverted_simline_behaviour"), invertedSimline))
 			{
 				for (const auto id : context.selectedNotes)
 				{
-					context.score.notes.at(id).hasLine = note.hasLine;
+					context.score.notes.at(id).hasLine = !invertedSimline;
 				}
 				edited = true;
 			}
