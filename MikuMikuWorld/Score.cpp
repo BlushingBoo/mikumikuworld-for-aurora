@@ -1007,6 +1007,8 @@ namespace MikuMikuWorld
 		}
 		score.nextSublayerID = maxSublayerID + 1;
 
+		std::ranges::sort(score.waypoints, {}, &Waypoint::tick);
+
 		score.metadata.musicOffset = saveFileRoot.contains("bgmOffset") ? - saveFileRoot["bgmOffset"].template get<float>() * 1'000 : 0.0f;
 
 		// The code simply assumes that the list of time signatures is never empty,
@@ -2615,6 +2617,10 @@ namespace MikuMikuWorld
 		if (entities.size() > 2)
 		{
 			auto getEntityBeat = [](const nlohmann::json &entity) -> float {
+				if (entity.contains("tick") && entity["tick"].is_number())
+				{
+					return entity["tick"].get<float>() / TICKS_PER_BEAT;
+				}
 				if (entity.contains("data") && entity["data"].is_array())
 				{
 					for (const auto &elem : entity["data"])
