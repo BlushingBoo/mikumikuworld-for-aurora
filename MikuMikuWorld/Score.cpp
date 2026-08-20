@@ -648,7 +648,18 @@ namespace MikuMikuWorld
 			// Deserialize waypoints
 			if (sEntityArchetype == "Waypoint")
 			{
-				score.waypoints.emplace_back(entity);
+				Waypoint wp;
+				if (entity.contains("waypoint_name") && entity.contains("tick"))
+				{
+					wp = entity.get<Waypoint>();
+				}
+				else
+				{
+					float beat = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT", 0.0f);
+					wp.tick = static_cast<int>(std::round(beat * TICKS_PER_BEAT));
+					wp.waypoint_name = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "name", "");
+				}
+				score.waypoints.push_back(wp);
 			}
 
 			// Deserialize notes
