@@ -648,18 +648,7 @@ namespace MikuMikuWorld
 			// Deserialize waypoints
 			if (sEntityArchetype == "Waypoint")
 			{
-				Waypoint wp;
-				if (entity.contains("waypoint_name") && entity.contains("tick"))
-				{
-					wp = entity.get<Waypoint>();
-				}
-				else
-				{
-					float beat = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT", 0.0f);
-					wp.tick = static_cast<int>(std::round(beat * TICKS_PER_BEAT));
-					wp.waypoint_name = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "name", "");
-				}
-				score.waypoints.push_back(wp);
+				score.waypoints.emplace_back(entity);
 			}
 
 			// Deserialize notes
@@ -1894,20 +1883,9 @@ namespace MikuMikuWorld
 		} // End of loop over the layers
 
 		// Serialize waypoints
-		int waypointIdx = 0;
 		for (const auto &waypoint : score.waypoints)
 		{
-			nlohmann::json wpEntity;
-			wpEntity["name"] = "w" + std::to_string(waypointIdx++);
-			wpEntity["archetype"] = "Waypoint";
-			nlohmann::json wpData = nlohmann::json::array();
-			wpData.push_back({{"name", "#BEAT"}, {"value", static_cast<float>(waypoint.tick) / TICKS_PER_BEAT}});
-			if (!waypoint.waypoint_name.empty())
-			{
-				wpData.push_back({{"name", "name"}, {"value", waypoint.waypoint_name}});
-			}
-			wpEntity["data"] = wpData;
-			entities.push_back(wpEntity);
+			entities.push_back(waypoint);
 		}
 
 		// Serialize any remaining standalone timeSkips
