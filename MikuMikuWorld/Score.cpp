@@ -2612,66 +2612,6 @@ namespace MikuMikuWorld
 		}
 
 		// Sonolus requires the first two entities to be Initialization and Stage.
-		// Sort the remaining entities deterministically (by #BEAT, archetype, name, and json content)
-		// to guarantee consistent serialization order across saves for replay compatibility.
-		if (entities.size() > 2)
-		{
-			auto getEntityBeat = [](const nlohmann::json &entity) -> float {
-				if (entity.contains("tick") && entity["tick"].is_number())
-				{
-					return entity["tick"].get<float>() / TICKS_PER_BEAT;
-				}
-				if (entity.contains("data") && entity["data"].is_array())
-				{
-					for (const auto &elem : entity["data"])
-					{
-						if (elem.contains("name") && elem["name"] == "#BEAT" && elem.contains("value") && elem["value"].is_number())
-						{
-							return elem["value"].get<float>();
-						}
-					}
-				}
-				return -1.0f;
-			};
-
-			auto getEntityName = [](const nlohmann::json &entity) -> std::string {
-				if (entity.contains("name") && entity["name"].is_string())
-				{
-					return entity["name"].get<std::string>();
-				}
-				return "";
-			};
-
-			auto getEntityArchetype = [](const nlohmann::json &entity) -> std::string {
-				if (entity.contains("archetype") && entity["archetype"].is_string())
-				{
-					return entity["archetype"].get<std::string>();
-				}
-				return "";
-			};
-
-			std::stable_sort(entities.begin() + 2, entities.end(), [&](const nlohmann::json &a, const nlohmann::json &b) {
-				float beatA = getEntityBeat(a);
-				float beatB = getEntityBeat(b);
-				if (std::abs(beatA - beatB) > 1e-4f)
-				{
-					return beatA < beatB;
-				}
-				std::string archA = getEntityArchetype(a);
-				std::string archB = getEntityArchetype(b);
-				if (archA != archB)
-				{
-					return archA < archB;
-				}
-				std::string nameA = getEntityName(a);
-				std::string nameB = getEntityName(b);
-				if (nameA != nameB)
-				{
-					return nameA < nameB;
-				}
-				return a.dump() < b.dump();
-			});
-		}
 
 		nlohmann::json saveFileRoot;
 		saveFileRoot["bgmOffset"] = - score.metadata.musicOffset / 1'000;
