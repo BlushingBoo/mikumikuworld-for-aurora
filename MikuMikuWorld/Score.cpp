@@ -1642,7 +1642,7 @@ namespace MikuMikuWorld
 					{
 						SerializedSpeedChange sscPre{};
 						sscPre.tick = b;
-						sscPre.speed = sublayerLeft;
+						sscPre.speed = leftProduct;
 						sscPre.interpolation = false;
 						sscPre.lane = -1000.0f; // Sorts before explicit
 						sscPre.isExplicit = false;
@@ -1671,7 +1671,7 @@ namespace MikuMikuWorld
 						{
 							SerializedSpeedChange sscPost{};
 							sscPost.tick = b;
-							sscPost.speed = sublayerRight;
+							sscPost.speed = rightProduct;
 							sscPost.interpolation = true;
 							sscPost.lane = 1000.0f; // Sorts after explicit
 							sscPost.isExplicit = false;
@@ -1682,7 +1682,7 @@ namespace MikuMikuWorld
 					{
 						SerializedSpeedChange sscImpl{};
 						sscImpl.tick = b;
-						sscImpl.speed = sublayerRight;
+						sscImpl.speed = rightProduct;
 						// If this is the last breakpoint, it terminates the sequence and does not interpolate
 						sscImpl.interpolation = (b == breakpoints.back()) ? false : nextSegmentInterpolates;
 						sscImpl.lane = 0.0f;
