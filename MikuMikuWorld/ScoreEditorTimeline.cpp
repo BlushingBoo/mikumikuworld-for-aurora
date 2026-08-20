@@ -7131,8 +7131,7 @@ namespace MikuMikuWorld
 			    {
 				    const auto& other = otherHider.second;
 				    return other.ID != hider.ID && other.tick == hider.tick && other.lane == hider.lane
-				        && other.layer_id == hider.layer_id && other.sublayer_id == hider.sublayer_id
-				        && other.isConnector == hider.isConnector;
+				        && other.layer_id == hider.layer_id && other.sublayer_id == hider.sublayer_id;
 			    });
 			if (overlappingHider != scoreContext.score.hiders.cend())
 			{
