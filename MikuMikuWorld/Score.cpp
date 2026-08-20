@@ -392,9 +392,38 @@ namespace MikuMikuWorld
 					int marker = entity.contains("marker") ? entity["marker"].template get<int>() : 0;
 					std::string comment = entity.contains("comment") ? entity["comment"].template get<std::string>() : "";
 
-					if (layerHeadSpeedChanges.contains(currentLayer) && layerHeadSpeedChanges.at(currentLayer) == sEntityName)
+					int targetLayerID = currentLayer;
+					const auto groupRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "group", "");
+					std::string groupLayerName = "";
+					if (!groupRef.empty() && groupRef[0] == 'g')
 					{
-						score.layers[currentLayer].initial_speed = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#TIMESCALE", 1.0f);
+						groupLayerName = groupRef.substr(1);
+					}
+					else if (!groupRef.empty() && groupRef[0] == 's')
+					{
+						std::string parentLayer = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "parent_layer", "");
+						if (!parentLayer.empty() && parentLayer[0] == 'g')
+							groupLayerName = parentLayer.substr(1);
+						else
+							groupLayerName = parentLayer;
+					}
+					if (!groupLayerName.empty())
+					{
+						std::string mappedLayerName = groupLayerName;
+						if (uniqueLayerNames.contains(groupLayerName))
+							mappedLayerName = uniqueLayerNames[groupLayerName];
+
+						const auto layerIter = std::ranges::find(std::as_const(score.layers), mappedLayerName, &Layer::layer_name);
+						if (layerIter != score.layers.cend())
+						{
+							targetLayerID = static_cast<int>(layerIter - score.layers.cbegin());
+						}
+					}
+
+					if ((layerHeadSpeedChanges.contains(targetLayerID) && layerHeadSpeedChanges.at(targetLayerID) == sEntityName) ||
+					    (!layerHeadSpeedChanges.contains(targetLayerID) && beat == 0.0f && (sEntityName[0] == 't' || std::isdigit(sEntityName[0]))))
+					{
+						score.layers[targetLayerID].initial_speed = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#TIMESCALE", 1.0f);
 						continue;
 					}
 
@@ -403,7 +432,7 @@ namespace MikuMikuWorld
 						tscIndex,
 						static_cast<int>(TICKS_PER_BEAT * beat),
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#TIMESCALE", 1.0f),
-						currentLayer,
+						targetLayerID,
 						0, // sublayer_id
 						2 * jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "lane", defaultLaneVal) + NUM_LANES / 2,
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", 1.0f),
@@ -422,6 +451,34 @@ namespace MikuMikuWorld
 			}
 			else if (sEntityArchetype == "TimeSkip")
 			{
+				int targetLayerID = currentLayer;
+				const auto groupRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "group", "");
+				std::string groupLayerName = "";
+				if (!groupRef.empty() && groupRef[0] == 'g')
+				{
+					groupLayerName = groupRef.substr(1);
+				}
+				else if (!groupRef.empty() && groupRef[0] == 's')
+				{
+					std::string parentLayer = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "parent_layer", "");
+					if (!parentLayer.empty() && parentLayer[0] == 'g')
+						groupLayerName = parentLayer.substr(1);
+					else
+						groupLayerName = parentLayer;
+				}
+				if (!groupLayerName.empty())
+				{
+					std::string mappedLayerName = groupLayerName;
+					if (uniqueLayerNames.contains(groupLayerName))
+						mappedLayerName = uniqueLayerNames[groupLayerName];
+
+					const auto layerIter = std::ranges::find(std::as_const(score.layers), mappedLayerName, &Layer::layer_name);
+					if (layerIter != score.layers.cend())
+					{
+						targetLayerID = static_cast<int>(layerIter - score.layers.cbegin());
+					}
+				}
+
 				// Only load base layer TimeSkips (they start with 't' or a number)
 				if (sEntityName[0] == 't' || std::isdigit(sEntityName[0]))
 				{
@@ -452,7 +509,7 @@ namespace MikuMikuWorld
 						tsIndex,
 						static_cast<int>(TICKS_PER_BEAT * beat),
 						skip,
-						currentLayer,
+						targetLayerID,
 						0, // Base layer TimeSkips have sublayer_id 0
 						2.0f * lane + NUM_LANES / 2,
 						width,
@@ -499,7 +556,7 @@ namespace MikuMikuWorld
 						tsIndex,
 						static_cast<int>(TICKS_PER_BEAT * beat),
 						skip,
-						currentLayer,
+						targetLayerID,
 						sublayer_id,
 						2.0f * lane + NUM_LANES / 2,
 						width,
@@ -511,6 +568,34 @@ namespace MikuMikuWorld
 			}
 			else if (sEntityArchetype == "NoteHider" || sEntityArchetype == "ConnectorHider")
 			{
+				int targetLayerID = currentLayer;
+				const auto groupRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "group", "");
+				std::string groupLayerName = "";
+				if (!groupRef.empty() && groupRef[0] == 'g')
+				{
+					groupLayerName = groupRef.substr(1);
+				}
+				else if (!groupRef.empty() && groupRef[0] == 's')
+				{
+					std::string parentLayer = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "parent_layer", "");
+					if (!parentLayer.empty() && parentLayer[0] == 'g')
+						groupLayerName = parentLayer.substr(1);
+					else
+						groupLayerName = parentLayer;
+				}
+				if (!groupLayerName.empty())
+				{
+					std::string mappedLayerName = groupLayerName;
+					if (uniqueLayerNames.contains(groupLayerName))
+						mappedLayerName = uniqueLayerNames[groupLayerName];
+
+					const auto layerIter = std::ranges::find(std::as_const(score.layers), mappedLayerName, &Layer::layer_name);
+					if (layerIter != score.layers.cend())
+					{
+						targetLayerID = static_cast<int>(layerIter - score.layers.cbegin());
+					}
+				}
+
 				// Only load base layer Hiders (they start with 'h' or a number)
 				if (sEntityName[0] == 'h' || sEntityName.starts_with("nh") || sEntityName.starts_with("ch") || std::isdigit(sEntityName[0]))
 				{
@@ -550,14 +635,18 @@ namespace MikuMikuWorld
 						}
 					}
 					
-					if (sEntityArchetype == "NoteHider" && layerHeadNoteHiders.contains(currentLayer) && layerHeadNoteHiders.at(currentLayer) == sEntityName)
+					if (sEntityArchetype == "NoteHider" && 
+					    ((layerHeadNoteHiders.contains(targetLayerID) && layerHeadNoteHiders.at(targetLayerID) == sEntityName) ||
+					     (!layerHeadNoteHiders.contains(targetLayerID) && beat == 0.0f && lane == 0.0f && (sEntityName == "nh0" || sEntityName.starts_with("nh")))))
 					{
-						score.layers[currentLayer].initial_note_opacity = std::round(opacityVal * 100.0f);
+						score.layers[targetLayerID].initial_note_opacity = std::round(opacityVal * 100.0f);
 						continue;
 					}
-					if (sEntityArchetype == "ConnectorHider" && layerHeadConnectorHiders.contains(currentLayer) && layerHeadConnectorHiders.at(currentLayer) == sEntityName)
+					if (sEntityArchetype == "ConnectorHider" && 
+					    ((layerHeadConnectorHiders.contains(targetLayerID) && layerHeadConnectorHiders.at(targetLayerID) == sEntityName) ||
+					     (!layerHeadConnectorHiders.contains(targetLayerID) && beat == 0.0f && lane == 0.0f && (sEntityName == "ch0" || sEntityName.starts_with("ch")))))
 					{
-						score.layers[currentLayer].initial_connector_opacity = std::round(opacityVal * 100.0f);
+						score.layers[targetLayerID].initial_connector_opacity = std::round(opacityVal * 100.0f);
 						continue;
 					}
 
@@ -565,7 +654,7 @@ namespace MikuMikuWorld
 						hIndex,
 						static_cast<int>(TICKS_PER_BEAT * beat),
 						static_cast<int>(std::round(opacityVal * 100.0f)),
-						currentLayer,
+						targetLayerID,
 						0, // Base layer Hiders have sublayer_id 0
 						2.0f * lane + NUM_LANES / 2,
 						width,
@@ -633,7 +722,7 @@ namespace MikuMikuWorld
 						hIndex,
 						static_cast<int>(TICKS_PER_BEAT * beat),
 						static_cast<int>(std::round(opacityVal * 100.0f)),
-						currentLayer,
+						targetLayerID,
 						sublayer_id,
 						2.0f * lane + NUM_LANES / 2,
 						width,
