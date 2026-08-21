@@ -1147,6 +1147,12 @@ namespace MikuMikuWorld
 				}
 			}
 
+			if (toggleConnector)
+			{
+				hider.isConnector = !hider.isConnector;
+				edited = true;
+			}
+
 			if (toggleInterpolation)
 			{
 				if (!hider.interpolation)
@@ -1158,10 +1164,9 @@ namespace MikuMikuWorld
 
 			if (resetProps)
 			{
-				if (hider.interpolation || hider.isConnector)
+				if (hider.interpolation)
 				{
 					hider.interpolation = false;
-					hider.isConnector = false;
 					edited = true;
 				}
 			}
@@ -3529,7 +3534,33 @@ namespace MikuMikuWorld
 					}
 					else
 					{
-						scoreContext.selectedNotes.insert(note.ID);
+						if (note.sublayer_id != 0)
+						{
+							for (const auto& n : scoreContext.score.notes)
+							{
+								if (n.second.sublayer_id == note.sublayer_id)
+									scoreContext.selectedNotes.insert(n.first);
+							}
+							for (const auto& sc : scoreContext.score.speedChanges)
+							{
+								if (sc.second.sublayer_id == note.sublayer_id)
+									scoreContext.selectedSpeedChanges.insert(sc.first);
+							}
+							for (const auto& ts : scoreContext.score.timeSkips)
+							{
+								if (ts.second.sublayer_id == note.sublayer_id)
+									scoreContext.selectedTimeSkips.insert(ts.first);
+							}
+							for (const auto& h : scoreContext.score.hiders)
+							{
+								if (h.second.sublayer_id == note.sublayer_id)
+									scoreContext.selectedHiders.insert(h.first);
+							}
+						}
+						else
+						{
+							scoreContext.selectedNotes.insert(note.ID);
+						}
 					}
 
 					if (scoreContext.isNoteSelected(note))
@@ -4111,7 +4142,33 @@ namespace MikuMikuWorld
 					}
 					else
 					{
-						scoreContext.selectedSpeedChanges.insert(speedChange.ID);
+						if (speedChange.sublayer_id != 0)
+						{
+							for (const auto& n : scoreContext.score.notes)
+							{
+								if (n.second.sublayer_id == speedChange.sublayer_id)
+									scoreContext.selectedNotes.insert(n.first);
+							}
+							for (const auto& sc : scoreContext.score.speedChanges)
+							{
+								if (sc.second.sublayer_id == speedChange.sublayer_id)
+									scoreContext.selectedSpeedChanges.insert(sc.first);
+							}
+							for (const auto& ts : scoreContext.score.timeSkips)
+							{
+								if (ts.second.sublayer_id == speedChange.sublayer_id)
+									scoreContext.selectedTimeSkips.insert(ts.first);
+							}
+							for (const auto& h : scoreContext.score.hiders)
+							{
+								if (h.second.sublayer_id == speedChange.sublayer_id)
+									scoreContext.selectedHiders.insert(h.first);
+							}
+						}
+						else
+						{
+							scoreContext.selectedSpeedChanges.insert(speedChange.ID);
+						}
 					}
 
 					if (scoreContext.selectedSpeedChanges.find(speedChange.ID) !=
@@ -4160,8 +4217,8 @@ namespace MikuMikuWorld
 					if (it == prevUpdateScore.speedChanges.end())
 						continue;
 					const auto& sc = it->second;
-					float minL = minLane - sc.lane;
-					float maxL = (maxLane - sc.width + 1) - sc.lane;
+					float minL = minModifierLane - sc.lane;
+					float maxL = (maxModifierLane - sc.width + 1) - sc.lane;
 					minLaneOffset = std::max(minLaneOffset, minL);
 					maxLaneOffset = std::min(maxLaneOffset, maxL);
 				}
@@ -4171,8 +4228,19 @@ namespace MikuMikuWorld
 					if (it == prevUpdateScore.timeSkips.end())
 						continue;
 					const auto& ts = it->second;
-					float minL = minLane - ts.lane;
-					float maxL = (maxLane - ts.width + 1) - ts.lane;
+					float minL = minModifierLane - ts.lane;
+					float maxL = (maxModifierLane - ts.width + 1) - ts.lane;
+					minLaneOffset = std::max(minLaneOffset, minL);
+					maxLaneOffset = std::min(maxLaneOffset, maxL);
+				}
+				for (const auto id : scoreContext.selectedHiders)
+				{
+					const auto it = prevUpdateScore.hiders.find(id);
+					if (it == prevUpdateScore.hiders.end())
+						continue;
+					const auto& h = it->second;
+					float minL = minModifierLane - h.lane;
+					float maxL = (maxModifierLane - h.width + 1) - h.lane;
 					minLaneOffset = std::max(minLaneOffset, minL);
 					maxLaneOffset = std::min(maxLaneOffset, maxL);
 				}
@@ -4203,6 +4271,14 @@ namespace MikuMikuWorld
 					const auto& ts = it->second;
 					minTickDiff = std::max(minTickDiff, -ts.tick);
 				}
+				for (const auto id : scoreContext.selectedHiders)
+				{
+					const auto it = prevUpdateScore.hiders.find(id);
+					if (it == prevUpdateScore.hiders.end())
+						continue;
+					const auto& h = it->second;
+					minTickDiff = std::max(minTickDiff, -h.tick);
+				}
 
 				const float effectiveLaneOffset = std::clamp(snappedLaneOffset, minLaneOffset, maxLaneOffset);
 				const int effectiveTickDiff = hasLayerStart ? 0 : std::max(tickDiff, minTickDiff);
@@ -4221,8 +4297,8 @@ namespace MikuMikuWorld
 								continue;
 							SpeedChange& sc = curIt->second;
 							const SpeedChange& prevSC = prevIt->second;
-							sc.lane = std::clamp(prevSC.lane + effectiveLaneOffset, minLane,
-							                     maxLane - sc.width + 1);
+							sc.lane = std::clamp(prevSC.lane + effectiveLaneOffset, minModifierLane,
+							                     maxModifierLane - sc.width + 1);
 							sc.tick = std::max(prevSC.tick + effectiveTickDiff, 0);
 						}
 						for (const auto id : scoreContext.selectedNotes)
@@ -4245,8 +4321,8 @@ namespace MikuMikuWorld
 								continue;
 							TimeSkip& ts = curIt->second;
 							const TimeSkip& prevTS = prevIt->second;
-							ts.lane = std::clamp(prevTS.lane + effectiveLaneOffset, minLane,
-							                     maxLane - ts.width + 1);
+							ts.lane = std::clamp(prevTS.lane + effectiveLaneOffset, minModifierLane,
+							                     maxModifierLane - ts.width + 1);
 							ts.tick = std::max(prevTS.tick + effectiveTickDiff, 0);
 						}
 						for (const auto id : scoreContext.selectedHiders)
@@ -4257,8 +4333,8 @@ namespace MikuMikuWorld
 								continue;
 							Hider& h = curIt->second;
 							const Hider& prevH = prevIt->second;
-							h.lane = std::clamp(prevH.lane + effectiveLaneOffset, minLane,
-							                     maxLane - h.width + 1);
+							h.lane = std::clamp(prevH.lane + effectiveLaneOffset, minModifierLane,
+							                     maxModifierLane - h.width + 1);
 							h.tick = std::max(prevH.tick + effectiveTickDiff, 0);
 						}
 						break;
@@ -5630,7 +5706,33 @@ namespace MikuMikuWorld
 					}
 					else
 					{
-						scoreContext.selectedTimeSkips.insert(timeSkip.ID);
+						if (timeSkip.sublayer_id != 0)
+						{
+							for (const auto& n : scoreContext.score.notes)
+							{
+								if (n.second.sublayer_id == timeSkip.sublayer_id)
+									scoreContext.selectedNotes.insert(n.first);
+							}
+							for (const auto& sc : scoreContext.score.speedChanges)
+							{
+								if (sc.second.sublayer_id == timeSkip.sublayer_id)
+									scoreContext.selectedSpeedChanges.insert(sc.first);
+							}
+							for (const auto& ts : scoreContext.score.timeSkips)
+							{
+								if (ts.second.sublayer_id == timeSkip.sublayer_id)
+									scoreContext.selectedTimeSkips.insert(ts.first);
+							}
+							for (const auto& h : scoreContext.score.hiders)
+							{
+								if (h.second.sublayer_id == timeSkip.sublayer_id)
+									scoreContext.selectedHiders.insert(h.first);
+							}
+						}
+						else
+						{
+							scoreContext.selectedTimeSkips.insert(timeSkip.ID);
+						}
 					}
 
 					if (scoreContext.selectedTimeSkips.find(timeSkip.ID) !=
@@ -5678,8 +5780,8 @@ namespace MikuMikuWorld
 					if (it == prevUpdateScore.speedChanges.end())
 						continue;
 					const auto& sc = it->second;
-					float minL = minLane - sc.lane;
-					float maxL = (maxLane - sc.width + 1) - sc.lane;
+					float minL = minModifierLane - sc.lane;
+					float maxL = (maxModifierLane - sc.width + 1) - sc.lane;
 					minLaneOffset = std::max(minLaneOffset, minL);
 					maxLaneOffset = std::min(maxLaneOffset, maxL);
 				}
@@ -5689,8 +5791,19 @@ namespace MikuMikuWorld
 					if (it == prevUpdateScore.timeSkips.end())
 						continue;
 					const auto& ts = it->second;
-					float minL = minLane - ts.lane;
-					float maxL = (maxLane - ts.width + 1) - ts.lane;
+					float minL = minModifierLane - ts.lane;
+					float maxL = (maxModifierLane - ts.width + 1) - ts.lane;
+					minLaneOffset = std::max(minLaneOffset, minL);
+					maxLaneOffset = std::min(maxLaneOffset, maxL);
+				}
+				for (const auto id : scoreContext.selectedHiders)
+				{
+					const auto it = prevUpdateScore.hiders.find(id);
+					if (it == prevUpdateScore.hiders.end())
+						continue;
+					const auto& h = it->second;
+					float minL = minModifierLane - h.lane;
+					float maxL = (maxModifierLane - h.width + 1) - h.lane;
 					minLaneOffset = std::max(minLaneOffset, minL);
 					maxLaneOffset = std::min(maxLaneOffset, maxL);
 				}
@@ -5721,6 +5834,14 @@ namespace MikuMikuWorld
 					const auto& ts = it->second;
 					minTickDiff = std::max(minTickDiff, -ts.tick);
 				}
+				for (const auto id : scoreContext.selectedHiders)
+				{
+					const auto it = prevUpdateScore.hiders.find(id);
+					if (it == prevUpdateScore.hiders.end())
+						continue;
+					const auto& h = it->second;
+					minTickDiff = std::max(minTickDiff, -h.tick);
+				}
 
 				const float effectiveLaneOffset = std::clamp(snappedLaneOffset, minLaneOffset, maxLaneOffset);
 				const int effectiveTickDiff = hasLayerStart ? 0 : std::max(tickDiff, minTickDiff);
@@ -5739,8 +5860,8 @@ namespace MikuMikuWorld
 								continue;
 							SpeedChange& sc = curIt->second;
 							const SpeedChange& prevSC = prevIt->second;
-							sc.lane = std::clamp(prevSC.lane + effectiveLaneOffset, minLane,
-							                     maxLane - sc.width + 1);
+							sc.lane = std::clamp(prevSC.lane + effectiveLaneOffset, minModifierLane,
+							                     maxModifierLane - sc.width + 1);
 							sc.tick = std::max(prevSC.tick + effectiveTickDiff, 0);
 						}
 						for (const auto id : scoreContext.selectedNotes)
@@ -5763,8 +5884,8 @@ namespace MikuMikuWorld
 								continue;
 							TimeSkip& ts = curIt->second;
 							const TimeSkip& prevTS = prevIt->second;
-							ts.lane = std::clamp(prevTS.lane + effectiveLaneOffset, minLane,
-							                     maxLane - ts.width + 1);
+							ts.lane = std::clamp(prevTS.lane + effectiveLaneOffset, minModifierLane,
+							                     maxModifierLane - ts.width + 1);
 							ts.tick = std::max(prevTS.tick + effectiveTickDiff, 0);
 						}
 						for (const auto id : scoreContext.selectedHiders)
@@ -5775,8 +5896,8 @@ namespace MikuMikuWorld
 								continue;
 							Hider& h = curIt->second;
 							const Hider& prevH = prevIt->second;
-							h.lane = std::clamp(prevH.lane + effectiveLaneOffset, minLane,
-							                     maxLane - h.width + 1);
+							h.lane = std::clamp(prevH.lane + effectiveLaneOffset, minModifierLane,
+							                     maxModifierLane - h.width + 1);
 							h.tick = std::max(prevH.tick + effectiveTickDiff, 0);
 						}
 						break;
@@ -7330,7 +7451,33 @@ namespace MikuMikuWorld
 					}
 					else
 					{
-						scoreContext.selectedHiders.insert(hider.ID);
+						if (hider.sublayer_id != 0)
+						{
+							for (const auto& n : scoreContext.score.notes)
+							{
+								if (n.second.sublayer_id == hider.sublayer_id)
+									scoreContext.selectedNotes.insert(n.first);
+							}
+							for (const auto& sc : scoreContext.score.speedChanges)
+							{
+								if (sc.second.sublayer_id == hider.sublayer_id)
+									scoreContext.selectedSpeedChanges.insert(sc.first);
+							}
+							for (const auto& ts : scoreContext.score.timeSkips)
+							{
+								if (ts.second.sublayer_id == hider.sublayer_id)
+									scoreContext.selectedTimeSkips.insert(ts.first);
+							}
+							for (const auto& h : scoreContext.score.hiders)
+							{
+								if (h.second.sublayer_id == hider.sublayer_id)
+									scoreContext.selectedHiders.insert(h.first);
+							}
+						}
+						else
+						{
+							scoreContext.selectedHiders.insert(hider.ID);
+						}
 					}
 
 					if (scoreContext.selectedHiders.find(hider.ID) !=
@@ -7378,8 +7525,8 @@ namespace MikuMikuWorld
 					if (it == prevUpdateScore.speedChanges.end())
 						continue;
 					const auto& sc = it->second;
-					float minL = minLane - sc.lane;
-					float maxL = (maxLane - sc.width + 1) - sc.lane;
+					float minL = minModifierLane - sc.lane;
+					float maxL = (maxModifierLane - sc.width + 1) - sc.lane;
 					minLaneOffset = std::max(minLaneOffset, minL);
 					maxLaneOffset = std::min(maxLaneOffset, maxL);
 				}
@@ -7389,8 +7536,8 @@ namespace MikuMikuWorld
 					if (it == prevUpdateScore.timeSkips.end())
 						continue;
 					const auto& ts = it->second;
-					float minL = minLane - ts.lane;
-					float maxL = (maxLane - ts.width + 1) - ts.lane;
+					float minL = minModifierLane - ts.lane;
+					float maxL = (maxModifierLane - ts.width + 1) - ts.lane;
 					minLaneOffset = std::max(minLaneOffset, minL);
 					maxLaneOffset = std::min(maxLaneOffset, maxL);
 				}
@@ -7400,8 +7547,8 @@ namespace MikuMikuWorld
 					if (it == prevUpdateScore.hiders.end())
 						continue;
 					const auto& h = it->second;
-					float minL = minLane - h.lane;
-					float maxL = (maxLane - h.width + 1) - h.lane;
+					float minL = minModifierLane - h.lane;
+					float maxL = (maxModifierLane - h.width + 1) - h.lane;
 					minLaneOffset = std::max(minLaneOffset, minL);
 					maxLaneOffset = std::min(maxLaneOffset, maxL);
 				}
@@ -7458,8 +7605,8 @@ namespace MikuMikuWorld
 								continue;
 							SpeedChange& sc = curIt->second;
 							const SpeedChange& prevSC = prevIt->second;
-							sc.lane = std::clamp(prevSC.lane + effectiveLaneOffset, minLane,
-							                     maxLane - sc.width + 1);
+							sc.lane = std::clamp(prevSC.lane + effectiveLaneOffset, minModifierLane,
+							                     maxModifierLane - sc.width + 1);
 							sc.tick = std::max(prevSC.tick + effectiveTickDiff, 0);
 						}
 						for (const auto id : scoreContext.selectedNotes)
@@ -7482,8 +7629,8 @@ namespace MikuMikuWorld
 								continue;
 							TimeSkip& ts = curIt->second;
 							const TimeSkip& prevTS = prevIt->second;
-							ts.lane = std::clamp(prevTS.lane + effectiveLaneOffset, minLane,
-							                     maxLane - ts.width + 1);
+							ts.lane = std::clamp(prevTS.lane + effectiveLaneOffset, minModifierLane,
+							                     maxModifierLane - ts.width + 1);
 							ts.tick = std::max(prevTS.tick + effectiveTickDiff, 0);
 						}
 						for (const auto id : scoreContext.selectedHiders)
@@ -7494,8 +7641,8 @@ namespace MikuMikuWorld
 								continue;
 							Hider& h = curIt->second;
 							const Hider& prevH = prevIt->second;
-							h.lane = std::clamp(prevH.lane + effectiveLaneOffset, minLane,
-							                     maxLane - h.width + 1);
+							h.lane = std::clamp(prevH.lane + effectiveLaneOffset, minModifierLane,
+							                     maxModifierLane - h.width + 1);
 							h.tick = std::max(prevH.tick + effectiveTickDiff, 0);
 						}
 						break;

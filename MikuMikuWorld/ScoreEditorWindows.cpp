@@ -1113,6 +1113,8 @@ namespace MikuMikuWorld
 			presetManager.createPreset(context.score,
 									   context.selectedNotes,
 									   context.selectedSpeedChanges,
+									   context.selectedTimeSkips,
+									   context.selectedHiders,
 									   presetName,
 									   presetDesc);
 			presetName.clear();

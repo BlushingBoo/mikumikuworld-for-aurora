@@ -187,10 +187,12 @@ namespace MikuMikuWorld
 	void PresetManager::createPreset(const Score &score,
 									 const std::unordered_set<int> &selectedNotes,
 									 const std::unordered_set<int> &selectedSpeedChanges,
+									 const std::unordered_set<int> &selectedTimeSkips,
+									 const std::unordered_set<int> &selectedHiders,
 									 const std::string &name,
 									 const std::string &desc)
 	{
-		if (!(selectedNotes.size() + selectedSpeedChanges.size()) || !name.size())
+		if (!(selectedNotes.size() + selectedSpeedChanges.size() + selectedTimeSkips.size() + selectedHiders.size()) || !name.size())
 			return;
 
 		NotesPreset preset(nextPresetID++, name);
@@ -218,6 +220,26 @@ namespace MikuMikuWorld
 			baseTick = std::min(baseTick, score.speedChanges.at(earliestSCID).tick);
 		}
 
+		if (!selectedTimeSkips.empty())
+		{
+			int earliestTSID = *std::min_element(selectedTimeSkips.begin(), selectedTimeSkips.end(),
+				[&score](int id1, int id2)
+				{
+					return score.timeSkips.at(id1).tick < score.timeSkips.at(id2).tick;
+				});
+			baseTick = std::min(baseTick, score.timeSkips.at(earliestTSID).tick);
+		}
+
+		if (!selectedHiders.empty())
+		{
+			int earliestHiderID = *std::min_element(selectedHiders.begin(), selectedHiders.end(),
+				[&score](int id1, int id2)
+				{
+					return score.hiders.at(id1).tick < score.hiders.at(id2).tick;
+				});
+			baseTick = std::min(baseTick, score.hiders.at(earliestHiderID).tick);
+		}
+
 		if (baseTick == INT_MAX)
 		{
 			baseTick = 0;
@@ -225,6 +247,8 @@ namespace MikuMikuWorld
 		preset.data = jsonIO::serializeSelection(score,
 												 selectedNotes,
 												 selectedSpeedChanges,
+												 selectedTimeSkips,
+												 selectedHiders,
 												 baseTick);
 
 		presets[preset.getID()] = preset;
@@ -264,7 +288,9 @@ namespace MikuMikuWorld
 		const json data = presets.at(presetId).data;
 		if (jsonIO::arrayHasData(data, "notes") ||
 			jsonIO::arrayHasData(data, "holds") ||
-			jsonIO::arrayHasData(data, "speedChanges"))
+			jsonIO::arrayHasData(data, "speedChanges") ||
+			jsonIO::arrayHasData(data, "timeSkips") ||
+			jsonIO::arrayHasData(data, "hiders"))
 		{
 			context.doPasteData(data, false);
 		}

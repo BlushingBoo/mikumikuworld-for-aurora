@@ -1675,22 +1675,32 @@ namespace MikuMikuWorld
 					// Emit explicit or implicit right limit at b
 					if (hasExplicit)
 					{
-						SerializedSpeedChange sscExpl{};
-						sscExpl.tick = b;
-						sscExpl.speed = sublayerScIt->speed;
-						sscExpl.interpolation = sublayerScIt->interpolation;
-						sscExpl.lane = sublayerScIt->lane;
-						sscExpl.isExplicit = true;
-						sscExpl.originalID = sublayerScIt->ID;
-						sscExpl.width = sublayerScIt->width;
-						sscExpl.originalTimescale = sublayerScIt->speed;
-						sscExpl.marker = sublayerScIt->marker;
-						sscExpl.comment = sublayerScIt->comment;
-						emitted.push_back(sscExpl);
+						for (const auto& sc : sublayerSpeedChanges)
+						{
+							if (sc.tick == b)
+							{
+								SerializedSpeedChange sscExpl{};
+								sscExpl.tick = b;
+								sscExpl.speed = sc.speed;
+								sscExpl.interpolation = sc.interpolation;
+								sscExpl.lane = sc.lane;
+								sscExpl.isExplicit = true;
+								sscExpl.originalID = sc.ID;
+								sscExpl.width = sc.width;
+								sscExpl.originalTimescale = sc.speed;
+								sscExpl.marker = sc.marker;
+								sscExpl.comment = sc.comment;
+								emitted.push_back(sscExpl);
+							}
+						}
 
-						// If the explicit change does not interpolate but the next segment does,
+						auto lastExplicitIt = std::find_if(sublayerSpeedChanges.rbegin(), sublayerSpeedChanges.rend(), [b](const SpeedChange& sc) {
+							return sc.tick == b;
+						});
+
+						// If the last explicit change does not interpolate but the next segment does,
 						// emit implicit_post to continue linear interpolation in the exported JSON
-						if (!sublayerScIt->interpolation && nextSegmentInterpolates)
+						if (lastExplicitIt != sublayerSpeedChanges.rend() && !lastExplicitIt->interpolation && nextSegmentInterpolates)
 						{
 							SerializedSpeedChange sscPost{};
 							sscPost.tick = b;
@@ -1862,23 +1872,6 @@ namespace MikuMikuWorld
 												 });
 						}
 
-						// Direct link to next TimeScaleChange entity (skipping intermediate TimeSkips)
-						std::string nextTSC;
-						for (size_t j = i + 1; j < combinedItems.size(); ++j)
-						{
-							if (!combinedItems[j].isTimeSkip)
-							{
-								nextTSC = combinedItems[j].name;
-								break;
-							}
-						}
-						if (!nextTSC.empty())
-						{
-							entityData.push_back({{"name", "nextTimeScaleChange"},
-												  {"ref", nextTSC},
-												 });
-						}
-
 						nlohmann::json entity;
 						entity["name"] = ssc.name;
 						entity["archetype"] = "TimeScaleChange";
@@ -1978,6 +1971,53 @@ namespace MikuMikuWorld
 						{
 							entityData.push_back({{"name", "next"},
 												  {"ref", nextRef},
+												 });
+						}
+
+						// Find preceding TimeScaleChange for TimeSkip
+						std::string prevTSC;
+						for (int j = static_cast<int>(i) - 1; j >= 0; --j)
+						{
+							if (!combinedItems[j].isTimeSkip)
+							{
+								prevTSC = combinedItems[j].name;
+								break;
+							}
+						}
+						if (prevTSC.empty() && !combinedItems.empty())
+						{
+							for (size_t j = 0; j < combinedItems.size(); ++j)
+							{
+								if (!combinedItems[j].isTimeSkip)
+								{
+									prevTSC = combinedItems[j].name;
+									break;
+								}
+							}
+						}
+
+						// Find subsequent TimeScaleChange for TimeSkip
+						std::string nextTSC;
+						for (size_t j = i + 1; j < combinedItems.size(); ++j)
+						{
+							if (!combinedItems[j].isTimeSkip)
+							{
+								nextTSC = combinedItems[j].name;
+								break;
+							}
+						}
+
+						if (!prevTSC.empty())
+						{
+							entityData.push_back({{"name", "prevTimeScaleChange"},
+												  {"ref", prevTSC},
+												 });
+						}
+
+						if (!nextTSC.empty())
+						{
+							entityData.push_back({{"name", "nextTimeScaleChange"},
+												  {"ref", nextTSC},
 												 });
 						}
 
@@ -2277,20 +2317,30 @@ namespace MikuMikuWorld
 
 							if (hasExplicit)
 							{
-								SerializedHider shExpl{};
-								shExpl.tick = b;
-								shExpl.opacity = rightSum;
-								shExpl.originalOpacity = sublayerHIt->opacity / 100.0f;
-								shExpl.lane = sublayerHIt->lane;
-								shExpl.width = sublayerHIt->width;
-								shExpl.interpolation = sublayerHIt->interpolation;
-								shExpl.isExplicit = true;
-								shExpl.marker = sublayerHIt->marker;
-								shExpl.comment = sublayerHIt->comment;
-								shExpl.name = subPrefix + "e" + std::to_string(hiderNamingIndex++);
-								emitted.push_back(shExpl);
+								for (const auto& h : sublayerHiders)
+								{
+									if (h.tick == b)
+									{
+										SerializedHider shExpl{};
+										shExpl.tick = b;
+										shExpl.opacity = rightSum;
+										shExpl.originalOpacity = h.opacity / 100.0f;
+										shExpl.lane = h.lane;
+										shExpl.width = h.width;
+										shExpl.interpolation = h.interpolation;
+										shExpl.isExplicit = true;
+										shExpl.marker = h.marker;
+										shExpl.comment = h.comment;
+										shExpl.name = subPrefix + "e" + std::to_string(hiderNamingIndex++);
+										emitted.push_back(shExpl);
+									}
+								}
 
-								if (!sublayerHIt->interpolation && nextSegmentInterpolates)
+								auto lastExplicitIt = std::find_if(sublayerHiders.rbegin(), sublayerHiders.rend(), [b](const Hider& h) {
+									return h.tick == b;
+								});
+
+								if (lastExplicitIt != sublayerHiders.rend() && !lastExplicitIt->interpolation && nextSegmentInterpolates)
 								{
 									SerializedHider shPost{};
 									shPost.tick = b;

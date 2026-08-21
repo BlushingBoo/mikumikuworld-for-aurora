@@ -49,6 +49,8 @@ namespace MikuMikuWorld
 		void createPreset(const Score &score,
 						  const std::unordered_set<int> &selectedNotes,
 						  const std::unordered_set<int> &selectedSpeedChanges,
+						  const std::unordered_set<int> &selectedTimeSkips,
+						  const std::unordered_set<int> &selectedHiders,
 						  const std::string &name,
 						  const std::string &desc);
 		void removePreset(const int id);
