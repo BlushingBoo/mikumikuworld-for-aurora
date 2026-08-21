@@ -1106,6 +1106,47 @@ namespace MikuMikuWorld
 		pushHistory("Halve BPM", prev, score);
 	}
 
+	void ScoreContext::expandSublayerSelection()
+	{
+		std::unordered_set<int> sublayerIDs;
+		for (const int id : selectedNotes)
+		{
+			const auto it = score.notes.find(id);
+			if (it != score.notes.end() && it->second.sublayer_id != 0)
+				sublayerIDs.insert(it->second.sublayer_id);
+		}
+		for (const int id : selectedSpeedChanges)
+		{
+			const auto it = score.speedChanges.find(id);
+			if (it != score.speedChanges.end() && it->second.sublayer_id != 0)
+				sublayerIDs.insert(it->second.sublayer_id);
+		}
+		for (const int id : selectedTimeSkips)
+		{
+			const auto it = score.timeSkips.find(id);
+			if (it != score.timeSkips.end() && it->second.sublayer_id != 0)
+				sublayerIDs.insert(it->second.sublayer_id);
+		}
+		for (const int id : selectedHiders)
+		{
+			const auto it = score.hiders.find(id);
+			if (it != score.hiders.end() && it->second.sublayer_id != 0)
+				sublayerIDs.insert(it->second.sublayer_id);
+		}
+
+		if (sublayerIDs.empty())
+			return;
+
+		for (const auto& n : score.notes)
+			if (sublayerIDs.contains(n.second.sublayer_id)) selectedNotes.insert(n.first);
+		for (const auto& sc : score.speedChanges)
+			if (sublayerIDs.contains(sc.second.sublayer_id)) selectedSpeedChanges.insert(sc.first);
+		for (const auto& ts : score.timeSkips)
+			if (sublayerIDs.contains(ts.second.sublayer_id)) selectedTimeSkips.insert(ts.first);
+		for (const auto& h : score.hiders)
+			if (sublayerIDs.contains(h.second.sublayer_id)) selectedHiders.insert(h.first);
+	}
+
 	std::unordered_set<int> ScoreContext::getPartialSublayerIDs(const std::unordered_set<int>& notesToProcess,
 	                                                            const std::unordered_set<int>& scToProcess,
 	                                                            const std::unordered_set<int>& tsToProcess,
