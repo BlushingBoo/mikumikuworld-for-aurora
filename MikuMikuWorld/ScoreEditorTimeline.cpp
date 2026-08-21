@@ -694,11 +694,9 @@ namespace MikuMikuWorld
 		{
 			// If multiple notes are selected but the modifier is pressed while hovering one, apply
 			// the modifier to the hovered note
-			const auto concernedNotes = (effectiveHoveredNoteID >= 0 && scoreContext.selectedNotes.find(effectiveHoveredNoteID) != scoreContext.selectedNotes.end())
-				? scoreContext.selectedNotes
-				: (effectiveHoveredNoteID >= 0)
-					? std::initializer_list{ effectiveHoveredNoteID }
-					: scoreContext.selectedNotes;
+			const auto concernedNotes = (effectiveHoveredNoteID >= 0)
+				? std::initializer_list{ effectiveHoveredNoteID }
+				: scoreContext.selectedNotes;
 
 			// If the insert hold tool is selected and a modifier is pressed while above the hold
 			// start, no longer apply the modifier to the hold end
@@ -1017,11 +1015,9 @@ namespace MikuMikuWorld
 		}
 
 		int hoveredSpeedChangeID = (effectiveHoveredNoteID <= -2 && effectiveHoveredNoteID > -10000) ? (-effectiveHoveredNoteID - 2) : -1;
-		const auto concernedSpeedChanges = (hoveredSpeedChangeID >= 0 && scoreContext.selectedSpeedChanges.find(hoveredSpeedChangeID) != scoreContext.selectedSpeedChanges.end())
-			? scoreContext.selectedSpeedChanges
-			: (hoveredSpeedChangeID >= 0)
-				? std::initializer_list{ hoveredSpeedChangeID }
-				: scoreContext.selectedSpeedChanges;
+		const auto concernedSpeedChanges = (hoveredSpeedChangeID >= 0)
+			? std::initializer_list{ hoveredSpeedChangeID }
+			: scoreContext.selectedSpeedChanges;
 
 		for (int id : concernedSpeedChanges)
 		{
@@ -1067,11 +1063,9 @@ namespace MikuMikuWorld
 		}
 
 		int hoveredTimeSkipID = (effectiveHoveredNoteID <= -10000 && effectiveHoveredNoteID > -20000) ? (-effectiveHoveredNoteID - 10000) : -1;
-		const auto concernedTimeSkips = (hoveredTimeSkipID >= 0 && scoreContext.selectedTimeSkips.find(hoveredTimeSkipID) != scoreContext.selectedTimeSkips.end())
-			? scoreContext.selectedTimeSkips
-			: (hoveredTimeSkipID >= 0)
-				? std::initializer_list{ hoveredTimeSkipID }
-				: scoreContext.selectedTimeSkips;
+		const auto concernedTimeSkips = (hoveredTimeSkipID >= 0)
+			? std::initializer_list{ hoveredTimeSkipID }
+			: scoreContext.selectedTimeSkips;
 
 		for (int id : concernedTimeSkips)
 		{
@@ -1116,11 +1110,9 @@ namespace MikuMikuWorld
 		}
 
 		int hoveredHiderID = (effectiveHoveredNoteID <= -20000) ? (-effectiveHoveredNoteID - 20000) : -1;
-		const auto concernedHiders = (hoveredHiderID >= 0 && scoreContext.selectedHiders.find(hoveredHiderID) != scoreContext.selectedHiders.end())
-			? scoreContext.selectedHiders
-			: (hoveredHiderID >= 0)
-				? std::initializer_list{ hoveredHiderID }
-				: scoreContext.selectedHiders;
+		const auto concernedHiders = (hoveredHiderID >= 0)
+			? std::initializer_list{ hoveredHiderID }
+			: scoreContext.selectedHiders;
 
 		bool ZKeyActive = ImGui::IsKeyDown(ImGuiKey_Z);
 
