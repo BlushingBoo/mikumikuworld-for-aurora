@@ -162,6 +162,8 @@ namespace MikuMikuWorld
 			return;
 		}
 
+		ungroupPartialSublayers(noteList, highSpeedChangeList, timeSkipList, hiderList);
+
 		auto edited = false;
 		const auto prev = score;
 		for (const auto &id : noteList)
@@ -1114,12 +1116,96 @@ namespace MikuMikuWorld
 		deleteSelection(selectedNotes, selectedSpeedChanges, selectedTimeSkips, selectedHiders);
 	}
 
+	void ScoreContext::ungroupPartialSublayers(const std::unordered_set<int>& notesToProcess,
+	                                           const std::unordered_set<int>& scToProcess,
+	                                           const std::unordered_set<int>& tsToProcess,
+	                                           const std::unordered_set<int>& hidersToProcess)
+	{
+		std::unordered_map<int, int> selectedCounts;
+		for (const int id : notesToProcess)
+		{
+			const auto it = score.notes.find(id);
+			if (it != score.notes.end() && it->second.sublayer_id != 0)
+				selectedCounts[it->second.sublayer_id]++;
+		}
+		for (const int id : scToProcess)
+		{
+			const auto it = score.speedChanges.find(id);
+			if (it != score.speedChanges.end() && it->second.sublayer_id != 0)
+				selectedCounts[it->second.sublayer_id]++;
+		}
+		for (const int id : tsToProcess)
+		{
+			const auto it = score.timeSkips.find(id);
+			if (it != score.timeSkips.end() && it->second.sublayer_id != 0)
+				selectedCounts[it->second.sublayer_id]++;
+		}
+		for (const int id : hidersToProcess)
+		{
+			const auto it = score.hiders.find(id);
+			if (it != score.hiders.end() && it->second.sublayer_id != 0)
+				selectedCounts[it->second.sublayer_id]++;
+		}
+
+		if (selectedCounts.empty())
+			return;
+
+		std::unordered_set<int> partialSublayers;
+		for (const auto& [sublayerId, selCount] : selectedCounts)
+		{
+			int totalCount = 0;
+			for (const auto& n : score.notes)
+				if (n.second.sublayer_id == sublayerId) totalCount++;
+			for (const auto& sc : score.speedChanges)
+				if (sc.second.sublayer_id == sublayerId) totalCount++;
+			for (const auto& ts : score.timeSkips)
+				if (ts.second.sublayer_id == sublayerId) totalCount++;
+			for (const auto& h : score.hiders)
+				if (h.second.sublayer_id == sublayerId) totalCount++;
+
+			if (selCount < totalCount)
+			{
+				partialSublayers.insert(sublayerId);
+			}
+		}
+
+		if (partialSublayers.empty())
+			return;
+
+		for (auto& n : score.notes)
+		{
+			if (partialSublayers.contains(n.second.sublayer_id))
+				n.second.sublayer_id = 0;
+		}
+		for (auto& sc : score.speedChanges)
+		{
+			if (partialSublayers.contains(sc.second.sublayer_id))
+				sc.second.sublayer_id = 0;
+		}
+		for (auto& ts : score.timeSkips)
+		{
+			if (partialSublayers.contains(ts.second.sublayer_id))
+				ts.second.sublayer_id = 0;
+		}
+		for (auto& h : score.hiders)
+		{
+			if (partialSublayers.contains(h.second.sublayer_id))
+				h.second.sublayer_id = 0;
+		}
+		for (const int sublayerId : partialSublayers)
+		{
+			std::erase(score.sublayers, static_cast<uint8_t>(sublayerId));
+		}
+	}
+
 	void ScoreContext::copySelection()
 	{
 		if (selectedNotes.empty() && selectedSpeedChanges.empty() && selectedTimeSkips.empty() && selectedHiders.empty())
 		{
 			return;
 		}
+
+		ungroupPartialSublayers(selectedNotes, selectedSpeedChanges, selectedTimeSkips, selectedHiders);
 
 		copyOrCutSelected = true;
 		cutSelected = false;
