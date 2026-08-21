@@ -292,9 +292,23 @@ namespace MikuMikuWorld
 					
 					std::string sublayerStr = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "group", "");
 					uint8_t sublayer_id = 0;
+					int targetLayerID = currentLayer;
 					if (sublayerStr.size() > 1 && sublayerStr[0] == 's')
 					{
 						try { sublayer_id = static_cast<uint8_t>(std::stoi(sublayerStr.substr(1))); } catch (...) {}
+						std::string parentLayer = sublayerParentMap.contains(sublayerStr) ? sublayerParentMap[sublayerStr] : "";
+						std::string groupLayerName = "";
+						if (!parentLayer.empty() && parentLayer[0] == 'g') groupLayerName = parentLayer.substr(1);
+						else groupLayerName = parentLayer;
+						if (!groupLayerName.empty())
+						{
+							std::string mappedLayerName = uniqueLayerNames.contains(groupLayerName) ? uniqueLayerNames[groupLayerName] : groupLayerName;
+							const auto layerIter = std::ranges::find(std::as_const(score.layers), mappedLayerName, &Layer::layer_name);
+							if (layerIter != score.layers.cend())
+							{
+								targetLayerID = static_cast<int>(layerIter - score.layers.cbegin());
+							}
+						}
 					}
 
 					bool hasLane = false;
@@ -356,7 +370,7 @@ namespace MikuMikuWorld
 						tscIndex,
 						static_cast<int>(TICKS_PER_BEAT * beat),
 						speedVal,
-						currentLayer,
+						targetLayerID,
 						sublayer_id,
 						2 * jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "lane", defaultLaneVal) + NUM_LANES / 2,
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", 1.0f),
@@ -1271,7 +1285,7 @@ namespace MikuMikuWorld
 			{
 				if (elem.second.layer_id == layerID && !elem.second.sublayer_id)
 				{
-					if (elem.second.isLayerStart || (elem.second.tick == 0 && elem.second.lane == 0))
+					if (elem.second.isLayerStart)
 					{
 						return;
 					}
