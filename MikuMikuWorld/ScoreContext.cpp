@@ -1106,20 +1106,10 @@ namespace MikuMikuWorld
 		pushHistory("Halve BPM", prev, score);
 	}
 
-	void ScoreContext::cutSelection()
-	{
-		copySelection();
-
-		cutSelected = true;
-		isCutSelectionAlreadyPasted = false;
-
-		deleteSelection(selectedNotes, selectedSpeedChanges, selectedTimeSkips, selectedHiders);
-	}
-
-	void ScoreContext::ungroupPartialSublayers(const std::unordered_set<int>& notesToProcess,
-	                                           const std::unordered_set<int>& scToProcess,
-	                                           const std::unordered_set<int>& tsToProcess,
-	                                           const std::unordered_set<int>& hidersToProcess)
+	std::unordered_set<int> ScoreContext::getPartialSublayerIDs(const std::unordered_set<int>& notesToProcess,
+	                                                            const std::unordered_set<int>& scToProcess,
+	                                                            const std::unordered_set<int>& tsToProcess,
+	                                                            const std::unordered_set<int>& hidersToProcess)
 	{
 		std::unordered_map<int, int> selectedCounts;
 		for (const int id : notesToProcess)
@@ -1147,9 +1137,6 @@ namespace MikuMikuWorld
 				selectedCounts[it->second.sublayer_id]++;
 		}
 
-		if (selectedCounts.empty())
-			return;
-
 		std::unordered_set<int> partialSublayers;
 		for (const auto& [sublayerId, selCount] : selectedCounts)
 		{
@@ -1169,6 +1156,15 @@ namespace MikuMikuWorld
 			}
 		}
 
+		return partialSublayers;
+	}
+
+	void ScoreContext::ungroupPartialSublayers(const std::unordered_set<int>& notesToProcess,
+	                                           const std::unordered_set<int>& scToProcess,
+	                                           const std::unordered_set<int>& tsToProcess,
+	                                           const std::unordered_set<int>& hidersToProcess)
+	{
+		const auto partialSublayers = getPartialSublayerIDs(notesToProcess, scToProcess, tsToProcess, hidersToProcess);
 		if (partialSublayers.empty())
 			return;
 
@@ -1198,14 +1194,60 @@ namespace MikuMikuWorld
 		}
 	}
 
+	void ScoreContext::cutSelection()
+	{
+		ungroupPartialSublayers(selectedNotes, selectedSpeedChanges, selectedTimeSkips, selectedHiders);
+		copySelection();
+
+		cutSelected = true;
+		isCutSelectionAlreadyPasted = false;
+
+		deleteSelection(selectedNotes, selectedSpeedChanges, selectedTimeSkips, selectedHiders);
+	}
+
+	static void stripPartialSublayersFromJSON(nlohmann::json& data, const std::unordered_set<int>& partialSublayers)
+	{
+		if (partialSublayers.empty())
+			return;
+
+		auto checkAndScrub = [&partialSublayers](nlohmann::json& obj) {
+			if (obj.is_object() && obj.contains("sublayer_id")) {
+				int subId = obj["sublayer_id"].get<int>();
+				if (partialSublayers.contains(subId)) {
+					obj["sublayer_id"] = 0;
+				}
+			}
+		};
+
+		if (data.contains("notes") && data["notes"].is_array()) {
+			for (auto& n : data["notes"]) checkAndScrub(n);
+		}
+		if (data.contains("holds") && data["holds"].is_array()) {
+			for (auto& h : data["holds"]) {
+				if (h.contains("start")) checkAndScrub(h["start"]);
+				if (h.contains("end")) checkAndScrub(h["end"]);
+				if (h.contains("steps") && h["steps"].is_array()) {
+					for (auto& st : h["steps"]) checkAndScrub(st);
+				}
+			}
+		}
+		if (data.contains("speedChanges") && data["speedChanges"].is_array()) {
+			for (auto& sc : data["speedChanges"]) checkAndScrub(sc);
+		}
+		if (data.contains("timeSkips") && data["timeSkips"].is_array()) {
+			for (auto& ts : data["timeSkips"]) checkAndScrub(ts);
+		}
+		if (data.contains("hiders") && data["hiders"].is_array()) {
+			for (auto& hid : data["hiders"]) checkAndScrub(hid);
+		}
+	}
+
 	void ScoreContext::copySelection()
 	{
 		if (selectedNotes.empty() && selectedSpeedChanges.empty() && selectedTimeSkips.empty() && selectedHiders.empty())
 		{
 			return;
 		}
-
-		ungroupPartialSublayers(selectedNotes, selectedSpeedChanges, selectedTimeSkips, selectedHiders);
 
 		copyOrCutSelected = true;
 		cutSelected = false;
@@ -1265,7 +1307,10 @@ namespace MikuMikuWorld
 			}
 		}
 
-		const auto data = jsonIO::serializeSelection(score, selectedNotes, copyableSpeedChanges, selectedTimeSkips, selectedHiders, minTick);
+		auto data = jsonIO::serializeSelection(score, selectedNotes, copyableSpeedChanges, selectedTimeSkips, selectedHiders, minTick);
+
+		const auto partialSublayers = getPartialSublayerIDs(selectedNotes, copyableSpeedChanges, selectedTimeSkips, selectedHiders);
+		stripPartialSublayersFromJSON(data, partialSublayers);
 
 		std::string clipboard{CLIPBOARD_SIGNATURE};
 		clipboard.append(data.dump());

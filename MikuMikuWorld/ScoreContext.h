@@ -180,6 +180,7 @@ namespace MikuMikuWorld
 
 		void cutSelection();
 		void copySelection();
+		std::unordered_set<int> getPartialSublayerIDs(const std::unordered_set<int>& notesToProcess, const std::unordered_set<int>& scToProcess, const std::unordered_set<int>& tsToProcess, const std::unordered_set<int>& hidersToProcess);
 		void ungroupPartialSublayers(const std::unordered_set<int>& notesToProcess, const std::unordered_set<int>& scToProcess, const std::unordered_set<int>& tsToProcess, const std::unordered_set<int>& hidersToProcess);
 		void paste(const bool flip);
 		void duplicateSelection(const bool flip);
