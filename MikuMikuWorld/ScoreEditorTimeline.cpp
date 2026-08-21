@@ -1045,7 +1045,7 @@ namespace MikuMikuWorld
 				}
 			}
 
-			if (toggleInterpolation && !sc.isLayerStart)
+			if (toggleInterpolation)
 			{
 				if (!sc.interpolation || !sc.speedProduct)
 				{
@@ -1055,7 +1055,7 @@ namespace MikuMikuWorld
 				}
 			}
 
-			if (resetProps && !sc.isLayerStart)
+			if (resetProps)
 			{
 				if (sc.interpolation || sc.speedProduct)
 				{
@@ -1402,39 +1402,18 @@ namespace MikuMikuWorld
 
 			for (const auto& [id, sc] : context.score.speedChanges)
 			{
-				if (sc.isLayerStart)
-				{
-					const float lx =
-					    laneToPosition(MAX_LANE + context.score.metadata.laneExtension + 1) + 123;
-					const float rx =
-					    laneToPosition(MAX_LANE + context.score.metadata.laneExtension + 1) + 180;
-					const float y = -tickToPosition(sc.tick);
+				const float lx = laneToPosition(sc.lane);
+				const float rx = laneToPosition(sc.lane + sc.width);
+				const float y = -tickToPosition(sc.tick);
 
-					if (right > lx && left < rx &&
-					    (sc.layer_id == context.selectedLayer || context.showAllLayers) &&
-					    isWithinRange(y, top - yThreshold / 2, bottom + yThreshold / 2))
-					{
-						if (io.KeyAlt)
-							context.selectedSpeedChanges.erase(id);
-						else
-							context.selectedSpeedChanges.insert(id);
-					}
-				}
-				else
+				if (right > lx && left < rx &&
+				    (sc.layer_id == context.selectedLayer || context.showAllLayers) &&
+				    isWithinRange(y, top - yThreshold, bottom + yThreshold))
 				{
-					const float lx = laneToPosition(sc.lane);
-					const float rx = laneToPosition(sc.lane + sc.width);
-					const float y = -tickToPosition(sc.tick);
-
-					if (right > lx && left < rx &&
-					    (sc.layer_id == context.selectedLayer || context.showAllLayers) &&
-					    isWithinRange(y, top - yThreshold, bottom + yThreshold))
-					{
-						if (io.KeyAlt)
-							context.selectedSpeedChanges.erase(id);
-						else
-							context.selectedSpeedChanges.insert(id);
-					}
+					if (io.KeyAlt)
+						context.selectedSpeedChanges.erase(id);
+					else
+						context.selectedSpeedChanges.insert(id);
 				}
 			}
 
@@ -1653,21 +1632,7 @@ namespace MikuMikuWorld
 		drawList->AddLine(ImVec2(exX1, y), ImVec2(exX2, y), cursorColor,
 		                  primaryLineThickness + 1.f);
 
-		// Edit the speed changes (only the base one remains on the side)
-		for (auto& [id, speedChange] : context.score.speedChanges)
-		{
-			if (speedChange.isLayerStart)
-			{
-				if (speedChangeControl(speedChange))
-				{
-					eventEdit.editIndex = id;
-					eventEdit.editSpeedChange = speedChange.speed;
-					eventEdit.editInterpolation = speedChange.interpolation;
-					eventEdit.editEventType = EventType::SpeedChange;
-					ImGui::OpenPopup("edit_event");
-				}
-			}
-		}
+
 
 		// Edit the time signature changes
 		for (auto& [measure, ts] : context.score.timeSignatures)
@@ -1911,8 +1876,6 @@ namespace MikuMikuWorld
 		for (const int id : context.selectedSpeedChanges)
 		{
 			const SpeedChange& sc = context.score.speedChanges.at(id);
-			if (sc.isLayerStart)
-				continue;
 
 			if (!(context.showAllLayers || context.selectedLayer == sc.layer_id))
 			{
@@ -2126,9 +2089,6 @@ namespace MikuMikuWorld
 
 		for (auto& [id, sc] : scoreContext.score.speedChanges)
 		{
-			if (sc.isLayerStart)
-				continue; // Base speed change is not drawn on timeline
-
 			const bool layerHidden = scoreContext.score.layers.at(sc.layer_id).hidden;
 			if (layerHidden && !scoreContext.showAllLayers)
 			{
@@ -2287,9 +2247,6 @@ namespace MikuMikuWorld
 
 		for (auto& [id, sc] : scoreContext.score.speedChanges)
 		{
-			if (sc.isLayerStart)
-				continue; // Base speed change is not drawn on timeline
-
 			const bool layerHidden = scoreContext.score.layers.at(sc.layer_id).hidden;
 			if (layerHidden && !scoreContext.showAllLayers)
 			{
@@ -2377,8 +2334,6 @@ namespace MikuMikuWorld
 		// Draw speed change texts on top of the OpenGL timeline image
 		for (const auto& [_, speedChange] : scoreContext.score.speedChanges)
 		{
-			if (speedChange.isLayerStart) continue;
-
 			const bool layerHidden = scoreContext.score.layers.at(speedChange.layer_id).hidden;
 			if (layerHidden && !scoreContext.showAllLayers) continue;
 
@@ -2452,7 +2407,7 @@ namespace MikuMikuWorld
 			bool exists = false;
 			for (const auto& [_, sc] : scoreContext.score.speedChanges)
 			{
-				if (!sc.isLayerStart && sc.tick == hoverTick && sc.lane == previewLane && sc.layer_id == scoreContext.selectedLayer)
+				if (sc.tick == hoverTick && sc.lane == previewLane && sc.layer_id == scoreContext.selectedLayer)
 				{
 					exists = true;
 					break;
@@ -2737,10 +2692,6 @@ namespace MikuMikuWorld
 			    (float)speedChangeLaneFromCenterPosition(scoreContext.score, hoverLane, edit.noteWidth);
 			for (const auto& [_, sc] : scoreContext.score.speedChanges)
 			{
-				if (sc.isLayerStart)
-				{
-					continue;
-				}
 				if (sc.tick == hoverTick && sc.lane == insertLane &&
 				    sc.layer_id == scoreContext.selectedLayer)
 				{
@@ -2753,16 +2704,6 @@ namespace MikuMikuWorld
 			const auto id = nextSpeedChangeID++;
 			bool interpolation = edit.speedChangeInterpolation;
 
-			// Check if the current layer already has a layer-start SC
-			bool layerHasStart = std::ranges::any_of(scoreContext.score.speedChanges,
-				[&](const auto& pair) {
-					return pair.second.layer_id == scoreContext.selectedLayer &&
-					       pair.second.isLayerStart &&
-					       pair.second.sublayer_id == 0;
-				});
-
-			bool makeLayerStart = (hoverTick == 0 && !layerHasStart);
-
 			scoreContext.score.speedChanges[id] = {
 				id,
 				hoverTick,
@@ -2772,7 +2713,7 @@ namespace MikuMikuWorld
 				(float)speedChangeLaneFromCenterPosition(scoreContext.score, hoverLane, edit.noteWidth),
 				(float)edit.noteWidth,
 				interpolation,
-				makeLayerStart
+				false
 			};
 
 			scoreContext.clearSelection();
@@ -2963,7 +2904,7 @@ namespace MikuMikuWorld
 			bool exists = false;
 			for (const auto& [_, sc] : scoreContext.score.speedChanges)
 			{
-				if (!sc.isLayerStart && sc.tick == hoverTick && sc.lane == previewLane && sc.layer_id == scoreContext.selectedLayer)
+				if (sc.tick == hoverTick && sc.lane == previewLane && sc.layer_id == scoreContext.selectedLayer)
 				{
 					exists = true;
 					break;
@@ -3665,8 +3606,6 @@ namespace MikuMikuWorld
 						continue;
 					const auto& sc = it->second;
 					minTickDiff = std::max(minTickDiff, -sc.tick);
-					if (sc.isLayerStart)
-						hasLayerStart = true;
 				}
 				for (const auto id : scoreContext.selectedTimeSkips)
 				{
@@ -3706,8 +3645,6 @@ namespace MikuMikuWorld
 								continue;
 							SpeedChange& sc = curIt->second;
 							const SpeedChange& prevSC = prevIt->second;
-							if (sc.isLayerStart)
-								continue;
 							sc.lane = std::clamp(prevSC.lane + effectiveLaneOffset, minModifierLane,
 							                     maxModifierLane - sc.width + 1);
 							sc.tick = std::max(prevSC.tick + effectiveTickDiff, 0);
@@ -3773,8 +3710,6 @@ namespace MikuMikuWorld
 									continue;
 								SpeedChange& sc = curIt->second;
 								const SpeedChange& prevSC = prevIt->second;
-								if (sc.isLayerStart)
-									continue;
 								sc.lane = std::clamp(prevSC.lane + actualLaneShift, minModifierLane,
 								                     maxModifierLane - sc.width + 1);
 								sc.tick = std::max(prevSC.tick + actualDiff, 0);
@@ -3859,8 +3794,6 @@ namespace MikuMikuWorld
 								continue;
 							SpeedChange& sc = curIt->second;
 							const SpeedChange& prevSC = prevIt->second;
-							if (sc.isLayerStart)
-								continue;
 							const auto shiftedTick = prevSC.tick + effectiveTickDiff;
 							const float targetLane = std::round(prevSC.lane + rawLaneOffset);
 							sc.lane = std::clamp(targetLane, minModifierLane,
@@ -4261,8 +4194,6 @@ namespace MikuMikuWorld
 						continue;
 					const auto& sc = it->second;
 					minTickDiff = std::max(minTickDiff, -sc.tick);
-					if (sc.isLayerStart)
-						hasLayerStart = true;
 				}
 				for (const auto id : scoreContext.selectedTimeSkips)
 				{
@@ -4290,8 +4221,6 @@ namespace MikuMikuWorld
 								continue;
 							SpeedChange& sc = curIt->second;
 							const SpeedChange& prevSC = prevIt->second;
-							if (sc.isLayerStart)
-								continue;
 							sc.lane = std::clamp(prevSC.lane + effectiveLaneOffset, minLane,
 							                     maxLane - sc.width + 1);
 							sc.tick = std::max(prevSC.tick + effectiveTickDiff, 0);
@@ -4357,8 +4286,6 @@ namespace MikuMikuWorld
 									continue;
 								SpeedChange& sc = curIt->second;
 								const SpeedChange& prevSC = prevIt->second;
-								if (sc.isLayerStart)
-									continue;
 								sc.lane = std::clamp(prevSC.lane + actualLaneShift, minModifierLane,
 								                     maxModifierLane - sc.width + 1);
 								sc.tick = std::max(prevSC.tick + actualDiff, 0);
@@ -4427,8 +4354,6 @@ namespace MikuMikuWorld
 								continue;
 							SpeedChange& sc = curIt->second;
 							const SpeedChange& prevSC = prevIt->second;
-							if (sc.isLayerStart)
-								continue;
 							const auto shiftedTick = prevSC.tick + effectiveTickDiff;
 							const float targetLane = std::round(prevSC.lane + rawLaneOffset);
 							sc.lane = std::clamp(targetLane, minModifierLane,
@@ -4938,10 +4863,6 @@ namespace MikuMikuWorld
 			    [&note, thisNoteLane](const auto& otherSpeedChange)
 			    {
 				    const auto& sc = otherSpeedChange.second;
-				    if (sc.isLayerStart)
-				    {
-					    return false;
-				    }
 				    return sc.tick == note.tick && sc.lane == thisNoteLane;
 			    });
 			const auto overlappingTimeSkip = std::ranges::find_if(
@@ -5244,14 +5165,14 @@ namespace MikuMikuWorld
 			                          markerTex, tint, z + 1);
 		}
 
-		if (config.drawNoteOverlapWarnGlow && !speedChange.isLayerStart && speedChange.ID >= 0 && !scoreContext.pasteData.pasting && !isPreview)
+		if (config.drawNoteOverlapWarnGlow && speedChange.ID >= 0 && !scoreContext.pasteData.pasting && !isPreview)
 		{
 			const auto overlappingSpeedChange = std::ranges::find_if(
 			    scoreContext.score.speedChanges,
 			    [&speedChange](const auto& otherSpeedChange)
 			    {
 				    const auto& other = otherSpeedChange.second;
-				    return other.ID != speedChange.ID && !other.isLayerStart &&
+				    return other.ID != speedChange.ID &&
 				           other.tick == speedChange.tick && other.lane == speedChange.lane &&
 				           other.layer_id == speedChange.layer_id && other.sublayer_id == speedChange.sublayer_id;
 			    });
@@ -5369,7 +5290,7 @@ namespace MikuMikuWorld
 			    [&timeSkip](const auto& otherSpeedChange)
 			    {
 				    const auto& other = otherSpeedChange.second;
-				    return !other.isLayerStart && other.tick == timeSkip.tick && other.lane == timeSkip.lane;
+				    return other.tick == timeSkip.tick && other.lane == timeSkip.lane;
 			    });
 			const auto overlappingTimeSkip = std::ranges::find_if(
 			    scoreContext.score.timeSkips,
@@ -5791,8 +5712,6 @@ namespace MikuMikuWorld
 						continue;
 					const auto& sc = it->second;
 					minTickDiff = std::max(minTickDiff, -sc.tick);
-					if (sc.isLayerStart)
-						hasLayerStart = true;
 				}
 				for (const auto id : scoreContext.selectedTimeSkips)
 				{
@@ -5820,8 +5739,6 @@ namespace MikuMikuWorld
 								continue;
 							SpeedChange& sc = curIt->second;
 							const SpeedChange& prevSC = prevIt->second;
-							if (sc.isLayerStart)
-								continue;
 							sc.lane = std::clamp(prevSC.lane + effectiveLaneOffset, minLane,
 							                     maxLane - sc.width + 1);
 							sc.tick = std::max(prevSC.tick + effectiveTickDiff, 0);
@@ -5887,8 +5804,6 @@ namespace MikuMikuWorld
 									continue;
 								SpeedChange& sc = curIt->second;
 								const SpeedChange& prevSC = prevIt->second;
-								if (sc.isLayerStart)
-									continue;
 								sc.lane = std::clamp(prevSC.lane + actualLaneShift, minModifierLane,
 								                     maxModifierLane - sc.width + 1);
 								sc.tick = std::max(prevSC.tick + actualDiff, 0);
@@ -5957,8 +5872,6 @@ namespace MikuMikuWorld
 								continue;
 							SpeedChange& sc = curIt->second;
 							const SpeedChange& prevSC = prevIt->second;
-							if (sc.isLayerStart)
-								continue;
 							const auto shiftedTick = prevSC.tick + effectiveTickDiff;
 							const float targetLane = std::round(prevSC.lane + rawLaneOffset);
 							sc.lane = std::clamp(targetLane, minModifierLane,
@@ -6251,27 +6164,21 @@ namespace MikuMikuWorld
 					speedChange.speed = eventEdit.editSpeedChange;
 					scoreContext.pushHistory("Change speed", prev, scoreContext.score);
 				}
-				if (!speedChange.isLayerStart)
+				if (UI::addCheckboxProperty(getString("interpolation"), eventEdit.editInterpolation))
 				{
-					if (UI::addCheckboxProperty(getString("interpolation"), eventEdit.editInterpolation))
-					{
-						Score prev = scoreContext.score;
-						speedChange.interpolation = eventEdit.editInterpolation;
-						scoreContext.pushHistory("Change speed change interpolation", prev, scoreContext.score);
-					}
+					Score prev = scoreContext.score;
+					speedChange.interpolation = eventEdit.editInterpolation;
+					scoreContext.pushHistory("Change speed change interpolation", prev, scoreContext.score);
 				}
 				UI::endPropertyColumns();
-				// Cannot remove the fixed layer-start speed change
-				if (!speedChange.isLayerStart)
+
+				ImGui::Separator();
+				if (ImGui::Button(getString("remove"), ImVec2(-1, UI::btnSmall.y + 2)))
 				{
-					ImGui::Separator();
-					if (ImGui::Button(getString("remove"), ImVec2(-1, UI::btnSmall.y + 2)))
-					{
-						ImGui::CloseCurrentPopup();
-						Score prev = scoreContext.score;
-						scoreContext.score.speedChanges.erase(eventEdit.editIndex);
-						scoreContext.pushHistory("Remove speed change", prev, scoreContext.score);
-					}
+					ImGui::CloseCurrentPopup();
+					Score prev = scoreContext.score;
+					scoreContext.score.speedChanges.erase(eventEdit.editIndex);
+					scoreContext.pushHistory("Remove speed change", prev, scoreContext.score);
 				}
 			}
 			else if (eventEdit.editEventType == EventType::TimeSkip)
@@ -6563,8 +6470,6 @@ namespace MikuMikuWorld
 		for (const auto id : scoreContext.selectedSpeedChanges)
 		{
 			SpeedChange& sc = scoreContext.score.speedChanges.at(id);
-			if (sc.isLayerStart)
-				continue; // Base cannot be moved
 			int newTick = std::max((int)std::round((float)sc.tick / subdivision) * subdivision, 0);
 			if (sc.tick != newTick)
 			{
@@ -7550,8 +7455,6 @@ namespace MikuMikuWorld
 						continue;
 					const auto& sc = it->second;
 					minTickDiff = std::max(minTickDiff, -sc.tick);
-					if (sc.isLayerStart)
-						hasLayerStart = true;
 				}
 				for (const auto id : scoreContext.selectedTimeSkips)
 				{
@@ -7587,8 +7490,6 @@ namespace MikuMikuWorld
 								continue;
 							SpeedChange& sc = curIt->second;
 							const SpeedChange& prevSC = prevIt->second;
-							if (sc.isLayerStart)
-								continue;
 							sc.lane = std::clamp(prevSC.lane + effectiveLaneOffset, minLane,
 							                     maxLane - sc.width + 1);
 							sc.tick = std::max(prevSC.tick + effectiveTickDiff, 0);
@@ -7654,8 +7555,6 @@ namespace MikuMikuWorld
 									continue;
 								SpeedChange& sc = curIt->second;
 								const SpeedChange& prevSC = prevIt->second;
-								if (sc.isLayerStart)
-									continue;
 								sc.lane = std::clamp(prevSC.lane + actualLaneShift, minModifierLane,
 								                     maxModifierLane - sc.width + 1);
 								sc.tick = std::max(prevSC.tick + actualDiff, 0);
@@ -7724,8 +7623,6 @@ namespace MikuMikuWorld
 								continue;
 							SpeedChange& sc = curIt->second;
 							const SpeedChange& prevSC = prevIt->second;
-							if (sc.isLayerStart)
-								continue;
 							const auto shiftedTick = prevSC.tick + effectiveTickDiff;
 							const float targetLane = std::round(prevSC.lane + rawLaneOffset);
 							sc.lane = std::clamp(targetLane, minModifierLane,

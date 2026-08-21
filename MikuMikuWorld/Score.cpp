@@ -376,7 +376,6 @@ namespace MikuMikuWorld
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", 1.0f),
 						easeFlag,
 						speedProd,
-						false,
 						marker,
 						comment
 					};
@@ -482,7 +481,6 @@ namespace MikuMikuWorld
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", 1.0f),
 						easeFlag,
 						speedProd,
-						false,
 						marker,
 						comment
 					};
@@ -1087,41 +1085,6 @@ namespace MikuMikuWorld
 			score.notes[hold.hold_start.ID].connectorSfx = CustomSoundEffect::Default;
 		}
 
-		// Ensure each layer has exactly one fixed layer-start speed change.
-		for (int layerId = 0; layerId < static_cast<int>(score.layers.size()); ++layerId)
-		{
-			auto layerStartIt = std::ranges::find_if(score.speedChanges, [layerId](const auto &speedChange)
-			{
-				return speedChange.second.layer_id == layerId &&
-					!speedChange.second.sublayer_id &&
-					speedChange.second.isLayerStart;
-			});
-			if (layerStartIt != score.speedChanges.end())
-			{
-				continue;
-			}
-
-			decltype(score.speedChanges.begin()) candidate = score.speedChanges.end();
-			for (auto it = score.speedChanges.begin(); it != score.speedChanges.end(); ++it)
-			{
-				if (it->second.layer_id != layerId || it->second.sublayer_id)
-				{
-					continue;
-				}
-				if (candidate == score.speedChanges.end() ||
-					it->second.tick < candidate->second.tick ||
-					(it->second.tick == candidate->second.tick && it->second.lane < candidate->second.lane) ||
-					(it->second.tick == candidate->second.tick && it->second.lane == candidate->second.lane && it->first < candidate->first))
-				{
-					candidate = it;
-				}
-			}
-			if (candidate != score.speedChanges.end())
-			{
-				candidate->second.isLayerStart = true;
-			}
-		}
-
 		int maxNID = 0;
 		for (auto it = score.notes.begin(); it != score.notes.end(); ++it)
 		{
@@ -1273,7 +1236,6 @@ namespace MikuMikuWorld
 			});
 
 			auto speedChangeCompare = [](const SpeedChange& a, const SpeedChange& b) {
-				if (a.isLayerStart != b.isLayerStart) return a.isLayerStart > b.isLayerStart;
 				if (a.tick != b.tick) return a.tick < b.tick;
 				return a.lane < b.lane;
 			};
@@ -1285,10 +1247,6 @@ namespace MikuMikuWorld
 			{
 				if (elem.second.layer_id == layerID && !elem.second.sublayer_id)
 				{
-					if (elem.second.isLayerStart)
-					{
-						return;
-					}
 					CombinedLayerItem item;
 					item.name = "t" + std::to_string(elem.second.ID);
 					item.tick = elem.second.tick;
