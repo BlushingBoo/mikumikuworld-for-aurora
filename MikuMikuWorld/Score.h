@@ -105,7 +105,6 @@ namespace MikuMikuWorld
 		float width{1.0f};
 		bool interpolation{false};
 		bool speedProduct{false};
-		bool isLayerStart{false};
 		int marker{0};
 		std::string comment;
 	};
