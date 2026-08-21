@@ -1147,12 +1147,6 @@ namespace MikuMikuWorld
 				}
 			}
 
-			if (toggleConnector)
-			{
-				hider.isConnector = !hider.isConnector;
-				edited = true;
-			}
-
 			if (toggleInterpolation)
 			{
 				if (!hider.interpolation)
@@ -3619,6 +3613,17 @@ namespace MikuMikuWorld
 					minLaneOffset = std::max(minLaneOffset, minL);
 					maxLaneOffset = std::min(maxLaneOffset, maxL);
 				}
+				for (const auto id : scoreContext.selectedHiders)
+				{
+					const auto it = prevUpdateScore.hiders.find(id);
+					if (it == prevUpdateScore.hiders.end())
+						continue;
+					const auto& h = it->second;
+					float minL = minModifierLane - h.lane;
+					float maxL = (maxModifierLane - h.width + 1) - h.lane;
+					minLaneOffset = std::max(minLaneOffset, minL);
+					maxLaneOffset = std::min(maxLaneOffset, maxL);
+				}
 
 				int minTickDiff = -999999;
 				bool hasLayerStart = false;
@@ -3645,6 +3650,14 @@ namespace MikuMikuWorld
 						continue;
 					const auto& ts = it->second;
 					minTickDiff = std::max(minTickDiff, -ts.tick);
+				}
+				for (const auto id : scoreContext.selectedHiders)
+				{
+					const auto it = prevUpdateScore.hiders.find(id);
+					if (it == prevUpdateScore.hiders.end())
+						continue;
+					const auto& h = it->second;
+					minTickDiff = std::max(minTickDiff, -h.tick);
 				}
 
 				const float effectiveLaneOffset = std::clamp(snappedLaneOffset, minLaneOffset, maxLaneOffset);

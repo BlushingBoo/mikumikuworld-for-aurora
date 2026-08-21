@@ -125,7 +125,7 @@ namespace MikuMikuWorld
 		for (int id : selectedSpeedChanges)
 		{
 			const auto it = score.speedChanges.find(id);
-			if (it == score.speedChanges.end() || it->second.isLayerStart || it->second.layer_id == layer)
+			if (it == score.speedChanges.end() || it->second.layer_id == layer)
 				continue;
 			it->second.layer_id = layer;
 			edit = true;
@@ -268,9 +268,8 @@ namespace MikuMikuWorld
 		for (const auto &id : highSpeedChangeList)
 		{
 			const auto scIt = score.speedChanges.find(id);
-			if (scIt == score.speedChanges.end() || scIt->second.isLayerStart)
+			if (scIt == score.speedChanges.end())
 			{
-				// Do not allow deleting the base beat-0 speed change of a layer
 				continue;
 			}
 
@@ -435,7 +434,6 @@ namespace MikuMikuWorld
 			const auto it = score.speedChanges.find(id);
 			if (it == score.speedChanges.end() || it->second.sublayer_id != 0) continue;
 			SpeedChange &sc = it->second;
-			if (sc.isLayerStart) continue;
 			if (sc.lane < middleLane)
 			{
 				sc.lane = std::clamp(sc.lane + NOTE_TANDEM_MOVE_STEP, noteMinL, noteMaxL - sc.width + 1.0f);
@@ -543,7 +541,6 @@ namespace MikuMikuWorld
 			const auto it = score.speedChanges.find(id);
 			if (it == score.speedChanges.end() || it->second.sublayer_id != 0) continue;
 			SpeedChange &sc = it->second;
-			if (sc.isLayerStart) continue;
 			if (sc.lane < middleLane)
 			{
 				sc.lane = std::clamp(sc.lane - NOTE_TANDEM_MOVE_STEP, noteMinL, noteMaxL - sc.width + 1.0f);
@@ -1109,20 +1106,6 @@ namespace MikuMikuWorld
 
 	void ScoreContext::cutSelection()
 	{
-		if (!selectedSpeedChanges.empty())
-		{
-			for (auto it = selectedSpeedChanges.begin(); it != selectedSpeedChanges.end();)
-			{
-				const auto scIt = score.speedChanges.find(*it);
-				if (scIt != score.speedChanges.end() && scIt->second.isLayerStart)
-				{
-					it = selectedSpeedChanges.erase(it);
-					continue;
-				}
-				++it;
-			}
-		}
-
 		copySelection();
 
 		cutSelected = true;
@@ -1141,15 +1124,7 @@ namespace MikuMikuWorld
 		copyOrCutSelected = true;
 		cutSelected = false;
 
-		std::unordered_set<int> copyableSpeedChanges;
-		for (const auto id : selectedSpeedChanges)
-		{
-			const auto scIt = score.speedChanges.find(id);
-			if (scIt != score.speedChanges.end() && !scIt->second.isLayerStart)
-			{
-				copyableSpeedChanges.insert(id);
-			}
-		}
+		std::unordered_set<int> copyableSpeedChanges = selectedSpeedChanges;
 
 		auto minTick = INT_MAX;
 		if (!selectedNotes.empty())
@@ -1475,6 +1450,23 @@ namespace MikuMikuWorld
 	{
 		Score prev = score;
 
+		std::unordered_map<uint8_t, uint8_t> sublayerIDMap;
+		const auto getNewSublayerID = [this, &sublayerIDMap](uint8_t oldSublayerID) -> uint8_t
+		{
+			if (oldSublayerID == 0) return 0;
+			if (sublayerIDMap.find(oldSublayerID) != sublayerIDMap.end())
+			{
+				return sublayerIDMap[oldSublayerID];
+			}
+			uint8_t newSubID = score.nextSublayerID++;
+			sublayerIDMap[oldSublayerID] = newSubID;
+			if (std::find(score.sublayers.begin(), score.sublayers.end(), newSubID) == score.sublayers.end())
+			{
+				score.sublayers.push_back(newSubID);
+			}
+			return newSubID;
+		};
+
 		std::unordered_map<int, int> noteIDMap;
 
 		const auto getNewID = [this, &noteIDMap](int oldID) -> int
@@ -1500,6 +1492,7 @@ namespace MikuMikuWorld
 			note.lane += pasteData.offsetLane;
 			note.tick += pasteData.offsetTicks;
 			note.layer_id = selectedLayer;
+			note.sublayer_id = getNewSublayerID(note.sublayer_id);
 			score.notes[note.ID] = note;
 		}
 
@@ -1519,6 +1512,7 @@ namespace MikuMikuWorld
 		{
 			sc.ID = nextSpeedChangeID++;
 			sc.layer_id = selectedLayer;
+			sc.sublayer_id = getNewSublayerID(sc.sublayer_id);
 			sc.lane += pasteData.offsetLane;
 			sc.tick += pasteData.offsetTicks;
 			score.speedChanges[sc.ID] = sc;
@@ -1528,6 +1522,7 @@ namespace MikuMikuWorld
 		{
 			ts.ID = nextTimeSkipID++;
 			ts.layer_id = selectedLayer;
+			ts.sublayer_id = getNewSublayerID(ts.sublayer_id);
 			ts.lane += pasteData.offsetLane;
 			ts.tick += pasteData.offsetTicks;
 			score.timeSkips[ts.ID] = ts;
@@ -1537,6 +1532,7 @@ namespace MikuMikuWorld
 		{
 			h.ID = nextHiderID++;
 			h.layer_id = selectedLayer;
+			h.sublayer_id = getNewSublayerID(h.sublayer_id);
 			h.lane += pasteData.offsetLane;
 			h.tick += pasteData.offsetTicks;
 			score.hiders[h.ID] = h;
@@ -2460,8 +2456,7 @@ namespace MikuMikuWorld
 		selectedSpeedChanges.clear();
 		for (auto &it : score.speedChanges)
 		{
-			if (!it.second.isLayerStart)
-				selectedSpeedChanges.insert(it.first);
+			selectedSpeedChanges.insert(it.first);
 		}
 		selectedTimeSkips.clear();
 		for (auto &it : score.timeSkips)
