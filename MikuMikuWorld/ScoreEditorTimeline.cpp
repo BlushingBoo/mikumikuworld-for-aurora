@@ -3755,8 +3755,11 @@ namespace MikuMikuWorld
 
 		if (ImGui::IsItemDeactivated())
 		{
+			if (isMovingNote)
+			{
+				scoreContext.expandSublayerSelection();
+			}
 			isMovingNote = false;
-			scoreContext.expandSublayerSelection();
 		}
 
 		ImGui::PopID();
@@ -4327,8 +4330,11 @@ namespace MikuMikuWorld
 
 		if (ImGui::IsItemDeactivated())
 		{
+			if (isMovingNote)
+			{
+				scoreContext.expandSublayerSelection();
+			}
 			isMovingNote = false;
-			scoreContext.expandSublayerSelection();
 		}
 
 		ImGui::PopID();
@@ -5802,8 +5808,11 @@ namespace MikuMikuWorld
 
 		if (ImGui::IsItemDeactivated())
 		{
+			if (isMovingNote)
+			{
+				scoreContext.expandSublayerSelection();
+			}
 			isMovingNote = false;
-			scoreContext.expandSublayerSelection();
 		}
 		ImGui::PopID();
 	}
@@ -7489,8 +7498,11 @@ namespace MikuMikuWorld
 
 		if (ImGui::IsItemDeactivated())
 		{
+			if (isMovingNote)
+			{
+				scoreContext.expandSublayerSelection();
+			}
 			isMovingNote = false;
-			scoreContext.expandSublayerSelection();
 		}
 		ImGui::PopID();
 	}
