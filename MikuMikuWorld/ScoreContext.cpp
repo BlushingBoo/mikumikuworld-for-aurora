@@ -1147,6 +1147,45 @@ namespace MikuMikuWorld
 			if (sublayerIDs.contains(h.second.sublayer_id)) selectedHiders.insert(h.first);
 	}
 
+	void ScoreContext::deselectSublayer(int sublayer_id)
+	{
+		if (sublayer_id == 0)
+			return;
+
+		for (auto it = selectedNotes.begin(); it != selectedNotes.end(); )
+		{
+			const auto nIt = score.notes.find(*it);
+			if (nIt != score.notes.end() && nIt->second.sublayer_id == sublayer_id)
+				it = selectedNotes.erase(it);
+			else
+				++it;
+		}
+		for (auto it = selectedSpeedChanges.begin(); it != selectedSpeedChanges.end(); )
+		{
+			const auto scIt = score.speedChanges.find(*it);
+			if (scIt != score.speedChanges.end() && scIt->second.sublayer_id == sublayer_id)
+				it = selectedSpeedChanges.erase(it);
+			else
+				++it;
+		}
+		for (auto it = selectedTimeSkips.begin(); it != selectedTimeSkips.end(); )
+		{
+			const auto tsIt = score.timeSkips.find(*it);
+			if (tsIt != score.timeSkips.end() && tsIt->second.sublayer_id == sublayer_id)
+				it = selectedTimeSkips.erase(it);
+			else
+				++it;
+		}
+		for (auto it = selectedHiders.begin(); it != selectedHiders.end(); )
+		{
+			const auto hIt = score.hiders.find(*it);
+			if (hIt != score.hiders.end() && hIt->second.sublayer_id == sublayer_id)
+				it = selectedHiders.erase(it);
+			else
+				++it;
+		}
+	}
+
 	std::unordered_set<int> ScoreContext::getPartialSublayerIDs(const std::unordered_set<int>& notesToProcess,
 	                                                            const std::unordered_set<int>& scToProcess,
 	                                                            const std::unordered_set<int>& tsToProcess,
