@@ -282,8 +282,6 @@ namespace MikuMikuWorld
 		bool bpmControl(const Score &score, const Tempo &tempo);
 		bool bpmControl(const Score &score, const float bpm, const int tick, const bool enabled);
 		bool timeSignatureControl(const Score &score, const int numerator, const int denominator, const int tick, const bool enabled);
-		bool speedChangeControl(const SpeedChange &speedChange);
-		bool speedChangeControl(const int tick, const float speed, const int layer, const bool is_grouped = false, const bool is_selected = false);
 		void drawTimeSkipNote(const TimeSkip &timeSkip, const Color &tint, const int offsetTick = 0, const int offsetLane = 0, const bool isOnSelectedLayer = true, bool isPreview = false) const;
 		void drawTimeSkipText(const TimeSkip &timeSkip, const Color &tint, const int offsetTick = 0, const int offsetLane = 0, const bool isOnSelectedLayer = true, bool isPreview = false) const;
 		void updateTimeSkip(TimeSkip &timeSkip, EditArgs &edit);

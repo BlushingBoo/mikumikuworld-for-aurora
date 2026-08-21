@@ -6363,38 +6363,6 @@ namespace MikuMikuWorld
 		                    IO::formatString("%d/%d", numerator, denominator).c_str(), enabled);
 	}
 
-	bool ScoreEditorTimeline::speedChangeControl(const SpeedChange& speedChange)
-	{
-		return speedChangeControl(speedChange.tick, speedChange.speed, speedChange.layer_id,
-		                          speedChange.sublayer_id,
-		                          scoreContext.selectedSpeedChanges.find(speedChange.ID) !=
-		                              scoreContext.selectedSpeedChanges.end());
-	}
-
-	bool ScoreEditorTimeline::speedChangeControl(const int tick, const float speed, const int layer,
-	                                             const bool is_grouped, const bool is_selected)
-	{
-		const auto txt =
-		    (layer == -1 || scoreContext.selectedLayer == layer)
-		        ? IO::formatString("%.2fx %s", speed, is_grouped ? SpeedChange::GROUP_MARKER : "")
-		        : IO::formatString("%.2fx (%s) %s", speed,
-		                           scoreContext.score.layers[layer].layer_name.c_str(),
-		                           is_grouped ? SpeedChange::GROUP_MARKER : "");
-		const auto dpiScale = ImGui::GetMainViewport()->DpiScale;
-		const auto enabled =
-		    layer == -1 || scoreContext.showAllLayers || scoreContext.selectedLayer == layer;
-		const Vector2 pos{ getTimelineEndX(scoreContext.score) + (enabled ? 123 : 180) * dpiScale,
-			               position.y - tickToPosition(tick) + visualOffset };
-		const auto color = enabled && !is_grouped ? speedColor : inactiveSpeedColor;
-
-		return eventControl(
-		    getTimelineEndX(scoreContext.score), pos,
-		    is_selected ? ImGui::ColorConvertFloat4ToU32(generateHighlightColor(
-		                      generateHighlightColor(ImGui::ColorConvertU32ToFloat4(color))))
-		                : color,
-		    txt.c_str(), enabled);
-	}
-
 	bool ScoreEditorTimeline::waypointControl(const Score& score, const Waypoint& waypoint)
 	{
 		const auto dpiScale = ImGui::GetMainViewport()->DpiScale;
