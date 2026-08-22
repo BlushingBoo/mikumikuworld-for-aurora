@@ -1382,7 +1382,6 @@ namespace MikuMikuWorld
 
 			dragging = false;
 			dragBoxReleased = true;
-			context.expandSublayerSelection();
 		}
 
 
