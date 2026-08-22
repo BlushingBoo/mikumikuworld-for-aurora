@@ -3432,17 +3432,6 @@ namespace MikuMikuWorld
 		{
 			if (isMovingNote)
 			{
-				if (note.sublayer_id != 0)
-				{
-					for (const auto& n : scoreContext.score.notes)
-						if (n.second.sublayer_id == note.sublayer_id) scoreContext.selectedNotes.insert(n.first);
-					for (const auto& sc : scoreContext.score.speedChanges)
-						if (sc.second.sublayer_id == note.sublayer_id) scoreContext.selectedSpeedChanges.insert(sc.first);
-					for (const auto& ts : scoreContext.score.timeSkips)
-						if (ts.second.sublayer_id == note.sublayer_id) scoreContext.selectedTimeSkips.insert(ts.first);
-					for (const auto& h : scoreContext.score.hiders)
-						if (h.second.sublayer_id == note.sublayer_id) scoreContext.selectedHiders.insert(h.first);
-				}
 
 				const float laneOffset = positionToLane(mousePos.x) - positionToLane(dragStart.x);
 				const float snappedLaneOffset = std::round(laneOffset);
@@ -4005,17 +3994,6 @@ namespace MikuMikuWorld
 		{
 			if (isMovingNote)
 			{
-				if (speedChange.sublayer_id != 0)
-				{
-					for (const auto& n : scoreContext.score.notes)
-						if (n.second.sublayer_id == speedChange.sublayer_id) scoreContext.selectedNotes.insert(n.first);
-					for (const auto& sc : scoreContext.score.speedChanges)
-						if (sc.second.sublayer_id == speedChange.sublayer_id) scoreContext.selectedSpeedChanges.insert(sc.first);
-					for (const auto& ts : scoreContext.score.timeSkips)
-						if (ts.second.sublayer_id == speedChange.sublayer_id) scoreContext.selectedTimeSkips.insert(ts.first);
-					for (const auto& h : scoreContext.score.hiders)
-						if (h.second.sublayer_id == speedChange.sublayer_id) scoreContext.selectedHiders.insert(h.first);
-				}
 
 				const float laneOffset = positionToLane(mousePos.x) - positionToLane(dragStart.x);
 				const float snappedLaneOffset = std::round(laneOffset);
@@ -5512,17 +5490,6 @@ namespace MikuMikuWorld
 		{
 			if (isMovingNote)
 			{
-				if (timeSkip.sublayer_id != 0)
-				{
-					for (const auto& n : scoreContext.score.notes)
-						if (n.second.sublayer_id == timeSkip.sublayer_id) scoreContext.selectedNotes.insert(n.first);
-					for (const auto& sc : scoreContext.score.speedChanges)
-						if (sc.second.sublayer_id == timeSkip.sublayer_id) scoreContext.selectedSpeedChanges.insert(sc.first);
-					for (const auto& ts : scoreContext.score.timeSkips)
-						if (ts.second.sublayer_id == timeSkip.sublayer_id) scoreContext.selectedTimeSkips.insert(ts.first);
-					for (const auto& h : scoreContext.score.hiders)
-						if (h.second.sublayer_id == timeSkip.sublayer_id) scoreContext.selectedHiders.insert(h.first);
-				}
 
 				const float laneOffset = positionToLane(mousePos.x) - positionToLane(dragStart.x);
 				const float snappedLaneOffset = std::round(laneOffset);
@@ -7200,17 +7167,6 @@ namespace MikuMikuWorld
 		{
 			if (isMovingNote)
 			{
-				if (hider.sublayer_id != 0)
-				{
-					for (const auto& n : scoreContext.score.notes)
-						if (n.second.sublayer_id == hider.sublayer_id) scoreContext.selectedNotes.insert(n.first);
-					for (const auto& sc : scoreContext.score.speedChanges)
-						if (sc.second.sublayer_id == hider.sublayer_id) scoreContext.selectedSpeedChanges.insert(sc.first);
-					for (const auto& ts : scoreContext.score.timeSkips)
-						if (ts.second.sublayer_id == hider.sublayer_id) scoreContext.selectedTimeSkips.insert(ts.first);
-					for (const auto& h : scoreContext.score.hiders)
-						if (h.second.sublayer_id == hider.sublayer_id) scoreContext.selectedHiders.insert(h.first);
-				}
 
 				const float laneOffset = positionToLane(mousePos.x) - positionToLane(dragStart.x);
 				const float snappedLaneOffset = std::round(laneOffset);
