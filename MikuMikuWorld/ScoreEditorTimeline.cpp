@@ -1382,6 +1382,7 @@ namespace MikuMikuWorld
 
 			dragging = false;
 			dragBoxReleased = true;
+			context.expandSublayerSelection();
 		}
 
 
@@ -3390,7 +3391,7 @@ namespace MikuMikuWorld
 				hoveredNoteID = note.ID;
 				if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !UI::isAnyPopupOpen())
 				{
-					if (!io.KeyCtrl && !io.KeyAlt && !scoreContext.isNoteSelected(note))
+					if (!io.KeyCtrl && !io.KeyAlt)
 					{
 						scoreContext.selectedNotes.clear();
 						scoreContext.selectedSpeedChanges.clear();
@@ -3956,9 +3957,7 @@ namespace MikuMikuWorld
 
 				if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !UI::isAnyPopupOpen())
 				{
-					if (!io.KeyCtrl && !io.KeyAlt &&
-						scoreContext.selectedSpeedChanges.find(speedChange.ID) ==
-							scoreContext.selectedSpeedChanges.end())
+					if (!io.KeyCtrl && !io.KeyAlt)
 					{
 						scoreContext.selectedNotes.clear();
 						scoreContext.selectedSpeedChanges.clear();
@@ -5465,9 +5464,7 @@ namespace MikuMikuWorld
 
 				if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !UI::isAnyPopupOpen())
 				{
-					if (!io.KeyCtrl && !io.KeyAlt &&
-						scoreContext.selectedTimeSkips.find(timeSkip.ID) ==
-							scoreContext.selectedTimeSkips.end())
+					if (!io.KeyCtrl && !io.KeyAlt)
 					{
 						scoreContext.selectedNotes.clear();
 						scoreContext.selectedSpeedChanges.clear();
@@ -7155,9 +7152,7 @@ namespace MikuMikuWorld
 
 				if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !UI::isAnyPopupOpen())
 				{
-					if (!io.KeyCtrl && !io.KeyAlt &&
-						scoreContext.selectedHiders.find(hider.ID) ==
-							scoreContext.selectedHiders.end())
+					if (!io.KeyCtrl && !io.KeyAlt)
 					{
 						scoreContext.selectedNotes.clear();
 						scoreContext.selectedSpeedChanges.clear();
