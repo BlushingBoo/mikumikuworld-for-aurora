@@ -47,10 +47,16 @@ namespace MikuMikuWorld
 
 	void HoldNote::sortHoldSteps(const Score &score)
 	{
-		std::ranges::stable_sort(steps, [score](const HoldStep &s1, const HoldStep &s2)
+		std::erase_if(steps, [&score](const HoldStep& step) {
+			return score.notes.find(step.ID) == score.notes.end();
+		});
+		std::ranges::stable_sort(steps, [&score](const HoldStep &s1, const HoldStep &s2)
 		{
-			const Note &n1 = score.notes.at(s1.ID);
-			const Note &n2 = score.notes.at(s2.ID);
+			const auto it1 = score.notes.find(s1.ID);
+			const auto it2 = score.notes.find(s2.ID);
+			if (it1 == score.notes.end() || it2 == score.notes.end()) return false;
+			const Note &n1 = it1->second;
+			const Note &n2 = it2->second;
 			return n1.tick == n2.tick ? n1.lane < n2.lane : n1.tick < n2.tick;
 		});
 	}

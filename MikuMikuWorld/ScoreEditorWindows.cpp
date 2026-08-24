@@ -661,7 +661,7 @@ namespace MikuMikuWorld
 				UI::propertyLabel(getString("note_comment"));
 				char commentBuffer[2048];
 				strcpy_s(commentBuffer, sizeof(commentBuffer), note.comment.c_str());
-				if (ImGui::InputTextMultiline(UI::labelID("note_comment"), commentBuffer, sizeof(commentBuffer), ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 4)))
+				if (ImGui::InputTextMultiline(UI::labelID("note_comment"), commentBuffer, sizeof(commentBuffer), ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 4), ImGuiInputTextFlags_WordWrap))
 				{
 					for (const auto id : context.selectedNotes)
 					{
@@ -829,7 +829,7 @@ namespace MikuMikuWorld
 					UI::propertyLabel(getString("note_comment"));
 					char commentBuffer[2048];
 					strcpy_s(commentBuffer, sizeof(commentBuffer), speedChange.comment.c_str());
-					if (ImGui::InputTextMultiline(UI::labelID("note_comment"), commentBuffer, sizeof(commentBuffer), ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 4)))
+					if (ImGui::InputTextMultiline(UI::labelID("note_comment"), commentBuffer, sizeof(commentBuffer), ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 4), ImGuiInputTextFlags_WordWrap))
 					{
 						for (const auto id : context.selectedSpeedChanges)
 						{
@@ -913,7 +913,7 @@ namespace MikuMikuWorld
 					UI::propertyLabel(getString("note_comment"));
 					char commentBuffer[2048];
 					strcpy_s(commentBuffer, sizeof(commentBuffer), timeSkip.comment.c_str());
-					if (ImGui::InputTextMultiline(UI::labelID("note_comment"), commentBuffer, sizeof(commentBuffer), ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 4)))
+					if (ImGui::InputTextMultiline(UI::labelID("note_comment"), commentBuffer, sizeof(commentBuffer), ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 4), ImGuiInputTextFlags_WordWrap))
 					{
 						for (const auto id : context.selectedTimeSkips)
 						{
@@ -999,7 +999,7 @@ namespace MikuMikuWorld
 					UI::propertyLabel(getString("note_comment"));
 					char commentBuffer[2048];
 					strcpy_s(commentBuffer, sizeof(commentBuffer), hider.comment.c_str());
-					if (ImGui::InputTextMultiline(UI::labelID("note_comment"), commentBuffer, sizeof(commentBuffer), ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 4)))
+					if (ImGui::InputTextMultiline(UI::labelID("note_comment"), commentBuffer, sizeof(commentBuffer), ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 4), ImGuiInputTextFlags_WordWrap))
 					{
 						for (const auto id : context.selectedHiders)
 						{

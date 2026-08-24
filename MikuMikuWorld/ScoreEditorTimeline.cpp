@@ -2986,8 +2986,14 @@ namespace MikuMikuWorld
 
 		for (const auto& [id, hold] : scoreContext.score.holdNotes)
 		{
-			const Note& start = scoreContext.score.notes.at(hold.hold_start.ID);
-			const Note& end = scoreContext.score.notes.at(hold.hold_end.ID);
+			auto startIt = scoreContext.score.notes.find(hold.hold_start.ID);
+			auto endIt = scoreContext.score.notes.find(hold.hold_end.ID);
+			if (startIt == scoreContext.score.notes.end() || endIt == scoreContext.score.notes.end())
+			{
+				continue;
+			}
+			const Note& start = startIt->second;
+			const Note& end = endIt->second;
 
 			// Don't allow hold mid placement below a hold start
 			if (start.tick >= tick)
@@ -3006,7 +3012,8 @@ namespace MikuMikuWorld
 			int s2{ -1 }; // This is the index of the next non skipped mid
 			while (++s2 < hold.steps.size())
 			{
-				if (hold.steps[s2].step_type != HoldStepType::Skip)
+				if (hold.steps[s2].step_type != HoldStepType::Skip &&
+				    scoreContext.score.notes.find(hold.steps[s2].ID) != scoreContext.score.notes.end())
 				{
 					break;
 				}
@@ -3015,12 +3022,12 @@ namespace MikuMikuWorld
 			if (isArrayIndexInBounds(s2, hold.steps))
 			{
 				// Getting here means we found a non-skip step
+				const Note& stepNote2 = scoreContext.score.notes.at(hold.steps[s2].ID);
 				if ((scoreContext.showAllLayers || start.layer_id == scoreContext.selectedLayer ||
-				     scoreContext.score.notes.at(hold.steps[s2].ID).layer_id ==
-				         scoreContext.selectedLayer) &&
-				    scoreContext.score.notes.at(hold.steps[s2].ID).tick > tick)
+				     stepNote2.layer_id == scoreContext.selectedLayer) &&
+				    stepNote2.tick > tick)
 				{
-					float dist = getHoldPathDistanceX(start, scoreContext.score.notes.at(hold.steps[s2].ID), xt, yt);
+					float dist = getHoldPathDistanceX(start, stepNote2, xt, yt);
 					if (dist < minDistanceX)
 					{
 						minDistanceX = dist;
@@ -3031,7 +3038,8 @@ namespace MikuMikuWorld
 				s1 = s2;
 				while (++s2 < hold.steps.size())
 				{
-					if (hold.steps[s2].step_type != HoldStepType::Skip)
+					if (hold.steps[s2].step_type != HoldStepType::Skip &&
+					    scoreContext.score.notes.find(hold.steps[s2].ID) != scoreContext.score.notes.end())
 					{
 						const Note& m1 = scoreContext.score.notes.at(hold.steps[s1].ID);
 						const Note& m2 = scoreContext.score.notes.at(hold.steps[s2].ID);
@@ -3053,15 +3061,20 @@ namespace MikuMikuWorld
 				}
 
 				const int nextId = hold.steps[s1].ID;
-				if ((scoreContext.showAllLayers || start.layer_id == scoreContext.selectedLayer ||
-				     scoreContext.score.notes.at(nextId).layer_id == scoreContext.selectedLayer) &&
-				    scoreContext.score.notes.at(nextId).tick < tick)
+				auto nextIt = scoreContext.score.notes.find(nextId);
+				if (nextIt != scoreContext.score.notes.end())
 				{
-					float dist = getHoldPathDistanceX(scoreContext.score.notes.at(nextId), end, xt, yt);
-					if (dist < minDistanceX)
+					const Note& nextNote = nextIt->second;
+					if ((scoreContext.showAllLayers || start.layer_id == scoreContext.selectedLayer ||
+					     nextNote.layer_id == scoreContext.selectedLayer) &&
+					    nextNote.tick < tick)
 					{
-						minDistanceX = dist;
-						bestHoldID = id;
+						float dist = getHoldPathDistanceX(nextNote, end, xt, yt);
+						if (dist < minDistanceX)
+						{
+							minDistanceX = dist;
+							bestHoldID = id;
+						}
 					}
 				}
 			}
