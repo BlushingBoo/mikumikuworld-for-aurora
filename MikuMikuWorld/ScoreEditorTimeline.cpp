@@ -1148,7 +1148,6 @@ namespace MikuMikuWorld
 		if (ImGui::IsKeyDown(ImGuiKey_Q) || ImGui::IsAnyDown(config.input.resetNoteProps))
 		{
 			edit.hiderInterpolation = false;
-			edit.isConnectorHider = false;
 		}
 
 		drawnOverlapPositions.clear();
@@ -3341,10 +3340,12 @@ namespace MikuMikuWorld
 				noChange = noteTransformOrigin.isSame(it->second);
 			}
 
-			if (noChange && !io.KeyCtrl && !io.KeyAlt)
+			if (noChange && !isMovingNote && !io.KeyCtrl && !io.KeyAlt)
 			{
 				scoreContext.selectedNotes.clear();
 				scoreContext.selectedSpeedChanges.clear();
+				scoreContext.selectedTimeSkips.clear();
+				scoreContext.selectedHiders.clear();
 
 				scoreContext.selectedNotes.insert(note.ID);
 			}
@@ -3837,10 +3838,12 @@ namespace MikuMikuWorld
 				           noteTransformOrigin.width == it->second.width;
 			}
 
-			if (noChange && !io.KeyCtrl && !io.KeyAlt)
+			if (noChange && !isMovingNote && !io.KeyCtrl && !io.KeyAlt)
 			{
 				scoreContext.selectedNotes.clear();
 				scoreContext.selectedSpeedChanges.clear();
+				scoreContext.selectedTimeSkips.clear();
+				scoreContext.selectedHiders.clear();
 
 				scoreContext.selectedSpeedChanges.insert(speedChange.ID);
 			}
@@ -5355,11 +5358,12 @@ namespace MikuMikuWorld
 				           noteTransformOrigin.width == it->second.width;
 			}
 
-			if (noChange && !io.KeyCtrl && !io.KeyAlt)
+			if (noChange && !isMovingNote && !io.KeyCtrl && !io.KeyAlt)
 			{
 				scoreContext.selectedNotes.clear();
 				scoreContext.selectedSpeedChanges.clear();
 				scoreContext.selectedTimeSkips.clear();
+				scoreContext.selectedHiders.clear();
 
 				scoreContext.selectedTimeSkips.insert(timeSkip.ID);
 			}
@@ -7030,7 +7034,7 @@ namespace MikuMikuWorld
 				           noteTransformOrigin.width == it->second.width;
 			}
 
-			if (noChange && !io.KeyCtrl && !io.KeyAlt)
+			if (noChange && !isMovingNote && !io.KeyCtrl && !io.KeyAlt)
 			{
 				scoreContext.selectedNotes.clear();
 				scoreContext.selectedSpeedChanges.clear();

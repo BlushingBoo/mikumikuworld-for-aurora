@@ -264,13 +264,13 @@ namespace MikuMikuWorld
 							sublayerParentMap[sEntityName] = parentLayerRef;
 						}
 						const auto headRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "head", "");
-						if (!headRef.empty()) sublayerHeadSpeedChanges.insert(headRef);
+						if (!headRef.empty() && sEntityName[0] == 'g') sublayerHeadSpeedChanges.insert(headRef);
 
 						const auto headNoteRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "headNoteHider", "");
-						if (!headNoteRef.empty()) sublayerHeadNoteHiders.insert(headNoteRef);
+						if (!headNoteRef.empty() && sEntityName[0] == 'g') sublayerHeadNoteHiders.insert(headNoteRef);
 
 						const auto headConnRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "headConnectorHider", "");
-						if (!headConnRef.empty()) sublayerHeadConnectorHiders.insert(headConnRef);
+						if (!headConnRef.empty() && sEntityName[0] == 'g') sublayerHeadConnectorHiders.insert(headConnRef);
 					}
 				}
 				else
@@ -457,16 +457,11 @@ namespace MikuMikuWorld
 						}
 					}
 
-					bool isHeadTSC = (layerHeadSpeedChanges.contains(targetLayerID) && layerHeadSpeedChanges.at(targetLayerID) == sEntityName) ||
-					                 sublayerHeadSpeedChanges.contains(sEntityName) ||
-					                 (beat == 0.0f && (sEntityName[0] == 't' || std::isdigit(sEntityName[0]) || (sEntityName[0] == 's' && sEntityName.find('i') != std::string::npos && sEntityName.find('e') == std::string::npos)));
+					bool isHeadTSC = (layerHeadSpeedChanges.contains(targetLayerID) && layerHeadSpeedChanges.at(targetLayerID) == sEntityName);
 
 					if (isHeadTSC)
 					{
-						if (layerHeadSpeedChanges.contains(targetLayerID) && layerHeadSpeedChanges.at(targetLayerID) == sEntityName)
-						{
-							score.layers[targetLayerID].initial_speed = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#TIMESCALE", 1.0f);
-						}
+						score.layers[targetLayerID].initial_speed = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#TIMESCALE", 1.0f);
 						continue;
 					}
 
@@ -682,30 +677,20 @@ namespace MikuMikuWorld
 					}
 					
 					bool isHeadNoteHider = (sEntityArchetype == "NoteHider") &&
-					    ((layerHeadNoteHiders.contains(targetLayerID) && layerHeadNoteHiders.at(targetLayerID) == sEntityName) ||
-					     sublayerHeadNoteHiders.contains(sEntityName) ||
-					     (!layerHeadNoteHiders.contains(targetLayerID) && beat == 0.0f && lane == 0.0f && (sEntityName == "nh0" || sEntityName.starts_with("nh") || (sEntityName.starts_with("s") && sEntityName.find("ni") != std::string::npos))));
+					    (layerHeadNoteHiders.contains(targetLayerID) && layerHeadNoteHiders.at(targetLayerID) == sEntityName);
 
 					if (isHeadNoteHider)
 					{
-						if (layerHeadNoteHiders.contains(targetLayerID) && layerHeadNoteHiders.at(targetLayerID) == sEntityName)
-						{
-							score.layers[targetLayerID].initial_note_opacity = std::round(opacityVal * 100.0f);
-						}
+						score.layers[targetLayerID].initial_note_opacity = std::round(opacityVal * 100.0f);
 						continue;
 					}
 
 					bool isHeadConnectorHider = (sEntityArchetype == "ConnectorHider") &&
-					    ((layerHeadConnectorHiders.contains(targetLayerID) && layerHeadConnectorHiders.at(targetLayerID) == sEntityName) ||
-					     sublayerHeadConnectorHiders.contains(sEntityName) ||
-					     (!layerHeadConnectorHiders.contains(targetLayerID) && beat == 0.0f && lane == 0.0f && (sEntityName == "ch0" || sEntityName.starts_with("ch") || (sEntityName.starts_with("s") && sEntityName.find("ci") != std::string::npos))));
+					    (layerHeadConnectorHiders.contains(targetLayerID) && layerHeadConnectorHiders.at(targetLayerID) == sEntityName);
 
 					if (isHeadConnectorHider)
 					{
-						if (layerHeadConnectorHiders.contains(targetLayerID) && layerHeadConnectorHiders.at(targetLayerID) == sEntityName)
-						{
-							score.layers[targetLayerID].initial_connector_opacity = std::round(opacityVal * 100.0f);
-						}
+						score.layers[targetLayerID].initial_connector_opacity = std::round(opacityVal * 100.0f);
 						continue;
 					}
 

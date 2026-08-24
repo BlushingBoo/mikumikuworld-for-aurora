@@ -727,85 +727,49 @@ namespace MikuMikuWorld
 	{
 		Score prev = score;
 
-		std::ranges::for_each(selectedNotes, [&selected_entities{score.notes}, &sublayer_ids{score.sublayers}](const auto id)
+		std::unordered_set<int> sublayerIDsToErase;
+		for (int id : selectedNotes)
 		{
-			const auto it = selected_entities.find(id);
-			if (it == selected_entities.end()) return;
-			const auto sublayer_id = it->second.sublayer_id;
-
-			if (!sublayer_id)
-			{
-				return;
-			}
-
-			const auto sublayer_id_it = std::ranges::find(sublayer_ids, sublayer_id);
-			if (sublayer_id_it != sublayer_ids.end())
-			{
-				sublayer_ids.erase(sublayer_id_it);
-			}
-
-			it->second.sublayer_id = 0;
-		});
-
-		std::ranges::for_each(selectedSpeedChanges, [&selected_entities{score.speedChanges}, &sublayer_ids{score.sublayers}](const auto id)
+			auto it = score.notes.find(id);
+			if (it != score.notes.end() && it->second.sublayer_id != 0)
+				sublayerIDsToErase.insert(it->second.sublayer_id);
+		}
+		for (int id : selectedSpeedChanges)
 		{
-			const auto it = selected_entities.find(id);
-			if (it == selected_entities.end()) return;
-			const auto sublayer_id = it->second.sublayer_id;
-
-			if (!sublayer_id)
-			{
-				return;
-			}
-
-			const auto sublayer_id_it = std::ranges::find(sublayer_ids, sublayer_id);
-			if (sublayer_id_it != sublayer_ids.end())
-			{
-				sublayer_ids.erase(sublayer_id_it);
-			}
-
-			it->second.sublayer_id = 0;
-		});
-
-		std::ranges::for_each(selectedTimeSkips, [&selected_entities{score.timeSkips}, &sublayer_ids{score.sublayers}](const auto id)
+			auto it = score.speedChanges.find(id);
+			if (it != score.speedChanges.end() && it->second.sublayer_id != 0)
+				sublayerIDsToErase.insert(it->second.sublayer_id);
+		}
+		for (int id : selectedTimeSkips)
 		{
-			const auto it = selected_entities.find(id);
-			if (it == selected_entities.end()) return;
-			const auto sublayer_id = it->second.sublayer_id;
-
-			if (!sublayer_id)
-			{
-				return;
-			}
-
-			const auto sublayer_id_it = std::ranges::find(sublayer_ids, sublayer_id);
-			if (sublayer_id_it != sublayer_ids.end())
-			{
-				sublayer_ids.erase(sublayer_id_it);
-			}
-
-			it->second.sublayer_id = 0;
-		});
-
-		std::ranges::for_each(selectedHiders, [&selected_entities{score.hiders}, &sublayer_ids{score.sublayers}](const auto id)
+			auto it = score.timeSkips.find(id);
+			if (it != score.timeSkips.end() && it->second.sublayer_id != 0)
+				sublayerIDsToErase.insert(it->second.sublayer_id);
+		}
+		for (int id : selectedHiders)
 		{
-			const auto it = selected_entities.find(id);
-			if (it == selected_entities.end()) return;
-			const auto sublayer_id = it->second.sublayer_id;
+			auto it = score.hiders.find(id);
+			if (it != score.hiders.end() && it->second.sublayer_id != 0)
+				sublayerIDsToErase.insert(it->second.sublayer_id);
+		}
 
-			if (!sublayer_id)
+		for (int sublayer_id : sublayerIDsToErase)
+		{
+			auto sublayer_id_it = std::ranges::find(score.sublayers, sublayer_id);
+			if (sublayer_id_it != score.sublayers.end())
 			{
-				return;
+				score.sublayers.erase(sublayer_id_it);
 			}
 
-			const auto sublayer_id_it = std::ranges::find(sublayer_ids, sublayer_id);
-			if (sublayer_id_it != sublayer_ids.end())
-			{
-				sublayer_ids.erase(sublayer_id_it);
-			}
-
-			it->second.sublayer_id = 0;
-		});
+			for (auto& [id, n] : score.notes)
+				if (n.sublayer_id == sublayer_id) n.sublayer_id = 0;
+			for (auto& [id, sc] : score.speedChanges)
+				if (sc.sublayer_id == sublayer_id) sc.sublayer_id = 0;
+			for (auto& [id, ts] : score.timeSkips)
+				if (ts.sublayer_id == sublayer_id) ts.sublayer_id = 0;
+			for (auto& [id, h] : score.hiders)
+				if (h.sublayer_id == sublayer_id) h.sublayer_id = 0;
+		}
 
 		pushHistory("Ungroup notes & speed changes", prev, score);
 	}

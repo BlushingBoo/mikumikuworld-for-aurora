@@ -58,9 +58,11 @@ namespace MikuMikuWorld
 
 		if (data.find("notes") == data.end() &&
 			data.find("holds") == data.end() &&
-			data.find("speedChanges") == data.end())
+			data.find("speedChanges") == data.end() &&
+			data.find("timeSkips") == data.end() &&
+			data.find("hiders") == data.end())
 			return Result(ResultStatus::Warning,
-						  "The preset " + name + " does not contain any notes or speed changes data. Skipping...");
+						  "The preset " + name + " does not contain any notes, speed changes, time skips, or hiders data. Skipping...");
 
 		return Result::Ok();
 	}
