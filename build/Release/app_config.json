@@ -127,6 +127,9 @@
             "reset_note": [
                 "Q"
             ],
+            "reset_note_sfx": [
+                "F5"
+            ],
             "save": [
                 "Ctrl + S"
             ],
@@ -176,10 +179,10 @@
                 "5",
                 "Keypad5"
             ],
-            "timeline_flick_down": null,
-            "timeline_flick_left": null,
-            "timeline_flick_right": null,
-            "timeline_flick_up": null,
+            "timeline_hider": [
+                "6",
+                "Keypad6"
+            ],
             "timeline_hold": [
                 "2",
                 "Keypad2"
@@ -203,6 +206,10 @@
             "timeline_time_signature": [
                 "6",
                 "Keypad6"
+            ],
+            "timeline_time_skip": [
+                "5",
+                "Keypad5"
             ],
             "toggle_playback": [
                 "Space"
@@ -278,6 +285,7 @@
             "r": 0.800000011920929
         },
         "notes_height": 26,
+        "noteskin": 0,
         "return_to_last_tick_on_pause": false,
         "scroll_speed_fast": 5.0,
         "scroll_speed_normal": 2.0,
@@ -303,7 +311,7 @@
     "window": {
         "maximized": true,
         "position": {
-            "x": 0.0,
+            "x": 150.0,
             "y": 34.0
         },
         "show_fps": false,

@@ -354,19 +354,22 @@ namespace MikuMikuWorld
 			return std::make_pair(std::nullopt, std::nullopt);
 		}
 
-		const auto &holdNote = score.holdNotes.at(parentID);
+		auto holdIt = score.holdNotes.find(parentID);
+		if (holdIt == score.holdNotes.end())
+		{
+			return std::make_pair(std::nullopt, std::nullopt);
+		}
+		const auto &holdNote = holdIt->second;
 
 		const auto holdMidIndex = holdNote.getHoldStepIndex(ID);
-
 		if (holdMidIndex == -1)
 		{
-			// This should never happen
 			return std::make_pair(std::nullopt, std::nullopt);
 		}
 
 		// The neighbours are sought by taking advantage of the fact that the hold steps are always sorted ascendingly by tick
 		auto holdNoteBelow = holdNote.hold_start;
-		for (int8_t i = holdMidIndex - 1; i >= 0; i--)
+		for (int i = holdMidIndex - 1; i >= 0; i--)
 		{
 			if (holdNote.steps[i].step_type != HoldStepType::Skip)
 			{
@@ -376,7 +379,7 @@ namespace MikuMikuWorld
 		}
 
 		auto holdNoteAbove = holdNote.hold_end;
-		for (uint8_t i = holdMidIndex + 1; i < holdNote.steps.size(); i++)
+		for (size_t i = holdMidIndex + 1; i < holdNote.steps.size(); i++)
 		{
 			if (holdNote.steps[i].step_type != HoldStepType::Skip)
 			{
@@ -385,9 +388,13 @@ namespace MikuMikuWorld
 			}
 		}
 
-		const auto belowNote = std::cref(score.notes.at(holdNoteBelow.ID));
-		const auto aboveNote = std::cref(score.notes.at(holdNoteAbove.ID));
+		auto belowIt = score.notes.find(holdNoteBelow.ID);
+		auto aboveIt = score.notes.find(holdNoteAbove.ID);
+		if (belowIt == score.notes.end() || aboveIt == score.notes.end())
+		{
+			return std::make_pair(std::nullopt, std::nullopt);
+		}
 
-		return std::make_pair(std::make_optional(belowNote), std::make_optional(aboveNote));
+		return std::make_pair(std::make_optional(std::cref(belowIt->second)), std::make_optional(std::cref(aboveIt->second)));
 	}
 }

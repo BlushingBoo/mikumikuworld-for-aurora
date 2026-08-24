@@ -500,9 +500,22 @@ namespace MikuMikuWorld
 		const auto holds = scoreContext.getHoldsFromSelection();
 		for (const auto id : holds)
 		{
-			HoldNote& hold = scoreContext.score.holdNotes.at(id);
-			Note& start = scoreContext.score.notes.at(id);
-			Note& end = scoreContext.score.notes.at(hold.hold_end.ID);
+			auto holdIt = scoreContext.score.holdNotes.find(id);
+			auto startIt = scoreContext.score.notes.find(id);
+			if (holdIt == scoreContext.score.holdNotes.end() || startIt == scoreContext.score.notes.end())
+			{
+				continue;
+			}
+
+			HoldNote& hold = holdIt->second;
+			Note& start = startIt->second;
+
+			auto endIt = scoreContext.score.notes.find(hold.hold_end.ID);
+			if (endIt == scoreContext.score.notes.end())
+			{
+				continue;
+			}
+			Note& end = endIt->second;
 
 			// Ensure the start is below the end
 			if (start.tick > end.tick)
@@ -520,53 +533,8 @@ namespace MikuMikuWorld
 			if (hold.steps.size())
 			{
 				hold.sortHoldSteps(scoreContext.score);
-
-				Note& firstMid = scoreContext.score.notes.at(hold.steps[0].ID);
-				if (start.tick > firstMid.tick)
-				{
-					// Enable undo/redo mechanism for these changes
-					auto prev = scoreContext.score;
-
-					std::swap(start.tick, firstMid.tick);
-					std::swap(start.lane, firstMid.lane);
-					start.lane = std::clamp(start.lane, minLane, maxLane - start.width + 1);
-					firstMid.lane =
-					    std::clamp(firstMid.lane, minLane, maxLane - firstMid.width + 1);
-
-					scoreContext.pushHistory("Swap hold start with the first hold mid", prev,
-					                         scoreContext.score);
-				}
-
-				// Moving mids above ends handling
-				Note& lastMid = scoreContext.score.notes.at(hold.steps[hold.steps.size() - 1].ID);
-				if (end.tick < lastMid.tick)
-				{
-					if (!end.isFlick())
-					{
-						end.setType(NoteType::HoldMid);
-					}
-					if (!lastMid.isFlick())
-					{
-						lastMid.setType(NoteType::HoldEnd);
-					}
-
-					// Swap the hold mid with the hold end
-					hold.hold_end.ID = lastMid.ID;
-					hold.steps.back().ID = end.ID;
-
-					if (lastMid.getStepType() == HoldStepType::Skip)
-					{
-						lastMid.setHoldType(scoreContext.score.holdNotes, HoldStepType::Normal);
-					}
-					else
-					{
-						lastMid.setHoldType(scoreContext.score.holdNotes, lastMid.getStepType());
-					}
-					end.setHoldType(scoreContext.score.holdNotes, end.getStepType());
-				}
 			}
 
-			hold.sortHoldSteps(scoreContext.score);
 			skipUpdateAfterSortingSteps = true;
 		}
 	}
@@ -1975,14 +1943,24 @@ namespace MikuMikuWorld
 			}
 		}
 
+		auto isLayerHidden = [&](int layerId) -> bool {
+			return (layerId >= 0 && layerId < static_cast<int>(scoreContext.score.layers.size()))
+				? scoreContext.score.layers[layerId].hidden
+				: false;
+		};
+
 		for (auto& [id, hold] : scoreContext.score.holdNotes)
 		{
-			Note& start = scoreContext.score.notes.at(hold.hold_start.ID);
-			Note& end = scoreContext.score.notes.at(hold.hold_end.ID);
+			auto startIt = scoreContext.score.notes.find(hold.hold_start.ID);
+			auto endIt = scoreContext.score.notes.find(hold.hold_end.ID);
+			if (startIt == scoreContext.score.notes.end() || endIt == scoreContext.score.notes.end())
+			{
+				continue;
+			}
+			Note& start = startIt->second;
+			Note& end = endIt->second;
 
-			const auto startLayerHidden = scoreContext.score.layers.at(start.layer_id).hidden;
-			const auto endLayerHidden = scoreContext.score.layers.at(end.layer_id).hidden;
-			if ((startLayerHidden || endLayerHidden) && !scoreContext.showAllLayers)
+			if ((isLayerHidden(start.layer_id) || isLayerHidden(end.layer_id)) && !scoreContext.showAllLayers)
 			{
 				continue;
 			}
@@ -1999,7 +1977,12 @@ namespace MikuMikuWorld
 
 			for (const auto& step : hold.steps)
 			{
-				Note& mid = scoreContext.score.notes.at(step.ID);
+				auto midIt = scoreContext.score.notes.find(step.ID);
+				if (midIt == scoreContext.score.notes.end())
+				{
+					continue;
+				}
+				Note& mid = midIt->second;
 
 				if (isNoteVisible(mid))
 				{
@@ -2018,8 +2001,7 @@ namespace MikuMikuWorld
 
 		for (auto& [id, sc] : scoreContext.score.speedChanges)
 		{
-			const bool layerHidden = scoreContext.score.layers.at(sc.layer_id).hidden;
-			if (layerHidden && !scoreContext.showAllLayers)
+			if (isLayerHidden(sc.layer_id) && !scoreContext.showAllLayers)
 			{
 				continue;
 			}
@@ -2037,8 +2019,7 @@ namespace MikuMikuWorld
 
 		for (auto& [id, ts] : scoreContext.score.timeSkips)
 		{
-			const bool layerHidden = scoreContext.score.layers.at(ts.layer_id).hidden;
-			if (layerHidden && !scoreContext.showAllLayers)
+			if (isLayerHidden(ts.layer_id) && !scoreContext.showAllLayers)
 			{
 				continue;
 			}
@@ -2055,8 +2036,7 @@ namespace MikuMikuWorld
 
 		for (auto& [id, h] : scoreContext.score.hiders)
 		{
-			const bool layerHidden = scoreContext.score.layers.at(h.layer_id).hidden;
-			if (layerHidden && !scoreContext.showAllLayers)
+			if (isLayerHidden(h.layer_id) && !scoreContext.showAllLayers)
 			{
 				continue;
 			}
@@ -2077,12 +2057,16 @@ namespace MikuMikuWorld
 
 		for (auto& [id, hold] : scoreContext.score.holdNotes)
 		{
-			Note& start = scoreContext.score.notes.at(hold.hold_start.ID);
-			Note& end = scoreContext.score.notes.at(hold.hold_end.ID);
+			auto startIt = scoreContext.score.notes.find(hold.hold_start.ID);
+			auto endIt = scoreContext.score.notes.find(hold.hold_end.ID);
+			if (startIt == scoreContext.score.notes.end() || endIt == scoreContext.score.notes.end())
+			{
+				continue;
+			}
+			Note& start = startIt->second;
+			Note& end = endIt->second;
 
-			const auto startLayerHidden = scoreContext.score.layers.at(start.layer_id).hidden;
-			const auto endLayerHidden = scoreContext.score.layers.at(end.layer_id).hidden;
-			if ((startLayerHidden || endLayerHidden) && !scoreContext.showAllLayers)
+			if ((isLayerHidden(start.layer_id) || isLayerHidden(end.layer_id)) && !scoreContext.showAllLayers)
 			{
 				continue;
 			}
@@ -2137,8 +2121,7 @@ namespace MikuMikuWorld
 
 		for (auto& [id, note] : scoreContext.score.notes)
 		{
-			const bool layerHidden = scoreContext.score.layers.at(note.layer_id).hidden;
-			if (!isNoteVisible(note) || (layerHidden && !scoreContext.showAllLayers))
+			if (!isNoteVisible(note) || (isLayerHidden(note.layer_id) && !scoreContext.showAllLayers))
 			{
 				continue;
 			}
@@ -2159,12 +2142,16 @@ namespace MikuMikuWorld
 
 		for (auto& [id, hold] : scoreContext.score.holdNotes)
 		{
-			Note& start = scoreContext.score.notes.at(hold.hold_start.ID);
-			Note& end = scoreContext.score.notes.at(hold.hold_end.ID);
+			auto startIt = scoreContext.score.notes.find(hold.hold_start.ID);
+			auto endIt = scoreContext.score.notes.find(hold.hold_end.ID);
+			if (startIt == scoreContext.score.notes.end() || endIt == scoreContext.score.notes.end())
+			{
+				continue;
+			}
+			Note& start = startIt->second;
+			Note& end = endIt->second;
 
-			const auto startLayerHidden = scoreContext.score.layers.at(start.layer_id).hidden;
-			const auto endLayerHidden = scoreContext.score.layers.at(end.layer_id).hidden;
-			if ((startLayerHidden || endLayerHidden) && !scoreContext.showAllLayers)
+			if ((isLayerHidden(start.layer_id) || isLayerHidden(end.layer_id)) && !scoreContext.showAllLayers)
 			{
 				continue;
 			}
@@ -2176,8 +2163,7 @@ namespace MikuMikuWorld
 
 		for (auto& [id, sc] : scoreContext.score.speedChanges)
 		{
-			const bool layerHidden = scoreContext.score.layers.at(sc.layer_id).hidden;
-			if (layerHidden && !scoreContext.showAllLayers)
+			if (isLayerHidden(sc.layer_id) && !scoreContext.showAllLayers)
 			{
 				continue;
 			}
@@ -2204,8 +2190,7 @@ namespace MikuMikuWorld
 
 		for (auto& [id, ts] : scoreContext.score.timeSkips)
 		{
-			const bool layerHidden = scoreContext.score.layers.at(ts.layer_id).hidden;
-			if (layerHidden && !scoreContext.showAllLayers)
+			if (isLayerHidden(ts.layer_id) && !scoreContext.showAllLayers)
 			{
 				continue;
 			}
@@ -2228,8 +2213,7 @@ namespace MikuMikuWorld
 
 		for (auto& [id, h] : scoreContext.score.hiders)
 		{
-			const bool layerHidden = scoreContext.score.layers.at(h.layer_id).hidden;
-			if (layerHidden && !scoreContext.showAllLayers)
+			if (isLayerHidden(h.layer_id) && !scoreContext.showAllLayers)
 			{
 				continue;
 			}
@@ -2263,8 +2247,7 @@ namespace MikuMikuWorld
 		// Draw speed change texts on top of the OpenGL timeline image
 		for (const auto& [_, speedChange] : scoreContext.score.speedChanges)
 		{
-			const bool layerHidden = scoreContext.score.layers.at(speedChange.layer_id).hidden;
-			if (layerHidden && !scoreContext.showAllLayers) continue;
+			if (isLayerHidden(speedChange.layer_id) && !scoreContext.showAllLayers) continue;
 
 			// Check if visible
 			float yPos = getNoteYPosFromTick(speedChange.tick);
@@ -2276,8 +2259,7 @@ namespace MikuMikuWorld
 		// Draw time skip texts on top of the OpenGL timeline image
 		for (const auto& [_, ts] : scoreContext.score.timeSkips)
 		{
-			const bool layerHidden = scoreContext.score.layers.at(ts.layer_id).hidden;
-			if (layerHidden && !scoreContext.showAllLayers) continue;
+			if (isLayerHidden(ts.layer_id) && !scoreContext.showAllLayers) continue;
 
 			float yPos = getNoteYPosFromTick(ts.tick);
 			if (yPos < 0.f || yPos > size.y + position.y + 100.f) continue;
@@ -2290,8 +2272,7 @@ namespace MikuMikuWorld
 		// Draw hider texts on top of the OpenGL timeline image
 		for (const auto& [_, h] : scoreContext.score.hiders)
 		{
-			const bool layerHidden = scoreContext.score.layers.at(h.layer_id).hidden;
-			if (layerHidden && !scoreContext.showAllLayers) continue;
+			if (isLayerHidden(h.layer_id) && !scoreContext.showAllLayers) continue;
 
 			float yPos = getNoteYPosFromTick(h.tick);
 			if (yPos < 0.f || yPos > size.y + position.y + 100.f) continue;
@@ -3104,7 +3085,12 @@ namespace MikuMikuWorld
 		std::map<float, std::vector<int>> distancesList;
 		for (const auto& [id, hold] : scoreContext.score.holdNotes)
 		{
-			const Note& end = scoreContext.score.notes.at(hold.hold_end.ID);
+			auto endIt = scoreContext.score.notes.find(hold.hold_end.ID);
+			if (endIt == scoreContext.score.notes.end())
+			{
+				continue;
+			}
+			const Note& end = endIt->second;
 
 			if (end.tick >= tick ||
 			    tick - end.tick > TICKS_PER_BEAT * config.hold_extension_max_measure_count)
@@ -3149,7 +3135,12 @@ namespace MikuMikuWorld
 					continue;
 				}
 
-				const Note& end = scoreContext.score.notes.at(hold.hold_end.ID);
+				auto endIt = scoreContext.score.notes.find(hold.hold_end.ID);
+				if (endIt == scoreContext.score.notes.end())
+				{
+					continue;
+				}
+				const Note& end = endIt->second;
 
 				const auto tickDistance = tick - end.tick;
 				const auto laneDistance = lane - end.lane;
@@ -4445,8 +4436,15 @@ namespace MikuMikuWorld
 	                                       const int offsetLane, bool drawNotes, bool drawConnectors,
 	                                       bool isPreview)
 	{
-		auto& holdStart = notes.at(hold_note.hold_start.ID);
-		auto& holdEnd = notes.at(hold_note.hold_end.ID);
+		auto startIt = notes.find(hold_note.hold_start.ID);
+		auto endIt = notes.find(hold_note.hold_end.ID);
+		if (startIt == notes.end() || endIt == notes.end())
+		{
+			return;
+		}
+
+		auto& holdStart = startIt->second;
+		auto& holdEnd = endIt->second;
 		const auto holdHeight = abs(holdEnd.tick - holdStart.tick);
 		auto tint = tint_;
 
@@ -4526,8 +4524,15 @@ namespace MikuMikuWorld
 					for (int i = 0; i < hold_note.steps.size(); ++i)
 					{
 						s2 = i;
-						const Note& raw_n1 = s1 == -1 ? holdStart : notes.at(hold_note.steps[s1].ID);
-						const Note& raw_n2 = notes.at(hold_note.steps[s2].ID);
+						auto n1It = s1 == -1 ? startIt : notes.find(hold_note.steps[s1].ID);
+						auto n2It = notes.find(hold_note.steps[s2].ID);
+						if (n1It == notes.end() || n2It == notes.end())
+						{
+							continue;
+						}
+
+						const Note& raw_n1 = n1It->second;
+						const Note& raw_n2 = n2It->second;
 
 						Note n1 = getEffectiveNote(raw_n1);
 						Note n2 = getEffectiveNote(raw_n2);
@@ -4541,15 +4546,19 @@ namespace MikuMikuWorld
 						s1 = s2;
 					}
 
-					const Note& raw_n1 = s1 == -1 ? holdStart : notes.at(hold_note.steps[s1].ID);
-					Note n1 = getEffectiveNote(raw_n1);
-					Note n2 = getEffectiveNote(holdEnd);
+					auto n1It = s1 == -1 ? startIt : notes.find(hold_note.steps[s1].ID);
+					if (n1It != notes.end())
+					{
+						const Note& raw_n1 = n1It->second;
+						Note n1 = getEffectiveNote(raw_n1);
+						Note n2 = getEffectiveNote(holdEnd);
 
-					CustomSoundEffect segmentSfx = holdEnd.connectorSfx;
-					Color segmentTint = getSegmentTint(segmentSfx, tint_);
+						CustomSoundEffect segmentSfx = holdEnd.connectorSfx;
+						Color segmentTint = getSegmentTint(segmentSfx, tint_);
 
-					drawHoldCurve(n1, n2, segmentTint, offsetTicks, offsetLane, 1, 1,
-					              selectedLayer, segmentSfx, isPreview);
+						drawHoldCurve(n1, n2, segmentTint, offsetTicks, offsetLane, 1, 1,
+						              selectedLayer, segmentSfx, isPreview);
+					}
 				}
 			}
 			else
@@ -4585,7 +4594,12 @@ namespace MikuMikuWorld
 				// Draw the (visible) hold mids
 				for (int i = 0; i < hold_note.steps.size(); ++i)
 				{
-					auto& holdMid = notes.at(hold_note.steps[i].ID);
+					auto midIt = notes.find(hold_note.steps[i].ID);
+					if (midIt == notes.end())
+					{
+						continue;
+					}
+					auto& holdMid = midIt->second;
 
 					// Find first non-skipped step
 					s2 = std::distance(hold_note.steps.cbegin(),
