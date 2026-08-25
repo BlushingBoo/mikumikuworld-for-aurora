@@ -264,13 +264,13 @@ namespace MikuMikuWorld
 							sublayerParentMap[sEntityName] = parentLayerRef;
 						}
 						const auto headRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "head", "");
-						if (!headRef.empty() && sEntityName[0] == 'g') sublayerHeadSpeedChanges.insert(headRef);
+						if (!headRef.empty()) sublayerHeadSpeedChanges.insert(headRef);
 
 						const auto headNoteRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "headNoteHider", "");
-						if (!headNoteRef.empty() && sEntityName[0] == 'g') sublayerHeadNoteHiders.insert(headNoteRef);
+						if (!headNoteRef.empty()) sublayerHeadNoteHiders.insert(headNoteRef);
 
 						const auto headConnRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "headConnectorHider", "");
-						if (!headConnRef.empty() && sEntityName[0] == 'g') sublayerHeadConnectorHiders.insert(headConnRef);
+						if (!headConnRef.empty()) sublayerHeadConnectorHiders.insert(headConnRef);
 					}
 				}
 				else
@@ -1193,6 +1193,7 @@ namespace MikuMikuWorld
 
 		// Serialize layers, sublayers and speed changes
 		int namingIndex = 0;
+		std::map<int, std::string> layerHeadSpeedName;
 		for (const auto &layer : score.layers)
 		{
 			const auto layerID = &layer - &score.layers[0];
@@ -1273,6 +1274,7 @@ namespace MikuMikuWorld
 			}
 
 			std::string headSpeedName = "t" + std::to_string(namingIndex++);
+			layerHeadSpeedName[layerID] = headSpeedName;
 			std::string firstUserItemRef = combinedLayerItems.empty() ? "" : combinedLayerItems[0].name;
 
 			entityData.push_back({{"name", "head"}, {"ref", headSpeedName}});
@@ -1426,7 +1428,7 @@ namespace MikuMikuWorld
 					}
 
 					// Find preceding TimeScaleChange for TimeSkip
-					std::string prevTSC = headSpeedName;
+					std::string prevTSC;
 					for (int j = static_cast<int>(i) - 1; j >= 0; --j)
 					{
 						if (!combinedLayerItems[j].isTimeSkip)
@@ -1434,6 +1436,10 @@ namespace MikuMikuWorld
 							prevTSC = combinedLayerItems[j].name;
 							break;
 						}
+					}
+					if (prevTSC.empty())
+					{
+						prevTSC = headSpeedName;
 					}
 
 					// Find subsequent TimeScaleChange for TimeSkip
@@ -1979,6 +1985,17 @@ namespace MikuMikuWorld
 									break;
 								}
 							}
+							if (prevTSC.empty())
+							{
+								prevTSC = combinedItems[0].name;
+							}
+						}
+
+						if (!prevTSC.empty())
+						{
+							entityData.push_back({{"name", "prevTimeScaleChange"},
+												  {"ref", prevTSC},
+												 });
 						}
 
 						// Find subsequent TimeScaleChange for TimeSkip
@@ -1990,13 +2007,6 @@ namespace MikuMikuWorld
 								nextTSC = combinedItems[j].name;
 								break;
 							}
-						}
-
-						if (!prevTSC.empty())
-						{
-							entityData.push_back({{"name", "prevTimeScaleChange"},
-												  {"ref", prevTSC},
-												 });
 						}
 
 						if (!nextTSC.empty())
@@ -2050,6 +2060,11 @@ namespace MikuMikuWorld
 			if (timeSkip.speedProduct)
 			{
 				tsData.push_back({{"name", "originalSkip"}, {"value", timeSkip.skip}});
+			}
+			const auto headSpeedIt = layerHeadSpeedName.find(timeSkip.layer_id);
+			if (headSpeedIt != layerHeadSpeedName.end())
+			{
+				tsData.push_back({{"name", "prevTimeScaleChange"}, {"ref", headSpeedIt->second}});
 			}
 			entity["data"] = tsData;
 			entities.push_back(entity);

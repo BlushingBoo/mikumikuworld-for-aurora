@@ -1273,6 +1273,7 @@ namespace MikuMikuWorld
 				context.selectedHiders.clear();
 			}
 
+			std::unordered_set<int> sublayersToDeselect;
 			const float yThreshold = (notesHeight * .5f) + 2.f;
 			for (const auto& [id, note] : context.score.notes)
 			{
@@ -1290,9 +1291,14 @@ namespace MikuMikuWorld
 				    isWithinRange(y, top - yThreshold, bottom + yThreshold))
 				{
 					if (io.KeyAlt)
+					{
 						context.selectedNotes.erase(id);
+						if (note.sublayer_id != 0) sublayersToDeselect.insert(note.sublayer_id);
+					}
 					else
+					{
 						context.selectedNotes.insert(id);
+					}
 				}
 			}
 
@@ -1307,9 +1313,14 @@ namespace MikuMikuWorld
 				    isWithinRange(y, top - yThreshold, bottom + yThreshold))
 				{
 					if (io.KeyAlt)
+					{
 						context.selectedSpeedChanges.erase(id);
+						if (sc.sublayer_id != 0) sublayersToDeselect.insert(sc.sublayer_id);
+					}
 					else
+					{
 						context.selectedSpeedChanges.insert(id);
+					}
 				}
 			}
 
@@ -1324,9 +1335,14 @@ namespace MikuMikuWorld
 				    isWithinRange(y, top - yThreshold, bottom + yThreshold))
 				{
 					if (io.KeyAlt)
+					{
 						context.selectedTimeSkips.erase(id);
+						if (ts.sublayer_id != 0) sublayersToDeselect.insert(ts.sublayer_id);
+					}
 					else
+					{
 						context.selectedTimeSkips.insert(id);
+					}
 				}
 			}
 
@@ -1341,9 +1357,22 @@ namespace MikuMikuWorld
 				    isWithinRange(y, top - yThreshold, bottom + yThreshold))
 				{
 					if (io.KeyAlt)
+					{
 						context.selectedHiders.erase(id);
+						if (h.sublayer_id != 0) sublayersToDeselect.insert(h.sublayer_id);
+					}
 					else
+					{
 						context.selectedHiders.insert(id);
+					}
+				}
+			}
+
+			if (io.KeyAlt)
+			{
+				for (int subId : sublayersToDeselect)
+				{
+					context.deselectSublayer(subId);
 				}
 			}
 
@@ -3752,7 +3781,6 @@ namespace MikuMikuWorld
 		if (ImGui::IsItemDeactivated())
 		{
 			isMovingNote = false;
-			scoreContext.expandSublayerSelection();
 		}
 
 		ImGui::PopID();
@@ -4316,7 +4344,6 @@ namespace MikuMikuWorld
 		if (ImGui::IsItemDeactivated())
 		{
 			isMovingNote = false;
-			scoreContext.expandSublayerSelection();
 		}
 
 		ImGui::PopID();
@@ -5805,7 +5832,6 @@ namespace MikuMikuWorld
 		if (ImGui::IsItemDeactivated())
 		{
 			isMovingNote = false;
-			scoreContext.expandSublayerSelection();
 		}
 		ImGui::PopID();
 	}
@@ -7482,7 +7508,6 @@ namespace MikuMikuWorld
 		if (ImGui::IsItemDeactivated())
 		{
 			isMovingNote = false;
-			scoreContext.expandSublayerSelection();
 		}
 		ImGui::PopID();
 	}

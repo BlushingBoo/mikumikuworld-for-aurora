@@ -162,10 +162,10 @@ namespace MikuMikuWorld
 			return;
 		}
 
+		const auto prev = score;
 		ungroupPartialSublayers(noteList, highSpeedChangeList, timeSkipList, hiderList);
 
 		auto edited = false;
-		const auto prev = score;
 		for (const auto &id : noteList)
 		{
 			const auto notePos = score.notes.find(id);
@@ -575,7 +575,7 @@ namespace MikuMikuWorld
 	{
 		struct TargetEntity
 		{
-			enum class Type { Note, SpeedChange, TimeSkip } type;
+			enum class Type { Note, SpeedChange, TimeSkip, Hider } type;
 			int id;
 			int tick;
 			float lane;
@@ -585,23 +585,30 @@ namespace MikuMikuWorld
 		for (int id : selectedNotes)
 		{
 			const auto it = score.notes.find(id);
-			if (it == score.notes.end() || it->second.sublayer_id != 0) continue;
+			if (it == score.notes.end()) continue;
 			const auto &n = it->second;
 			targets.push_back({ TargetEntity::Type::Note, id, n.tick, n.lane });
 		}
 		for (int id : selectedSpeedChanges)
 		{
 			const auto it = score.speedChanges.find(id);
-			if (it == score.speedChanges.end() || it->second.sublayer_id != 0) continue;
+			if (it == score.speedChanges.end()) continue;
 			const auto &sc = it->second;
 			targets.push_back({ TargetEntity::Type::SpeedChange, id, sc.tick, sc.lane });
 		}
 		for (int id : selectedTimeSkips)
 		{
 			const auto it = score.timeSkips.find(id);
-			if (it == score.timeSkips.end() || it->second.sublayer_id != 0) continue;
+			if (it == score.timeSkips.end()) continue;
 			const auto &ts = it->second;
 			targets.push_back({ TargetEntity::Type::TimeSkip, id, ts.tick, ts.lane });
+		}
+		for (int id : selectedHiders)
+		{
+			const auto it = score.hiders.find(id);
+			if (it == score.hiders.end()) continue;
+			const auto &h = it->second;
+			targets.push_back({ TargetEntity::Type::Hider, id, h.tick, h.lane });
 		}
 
 		if (targets.size() < 3)
@@ -623,8 +630,6 @@ namespace MikuMikuWorld
 			return;
 		}
 
-		float horizontalLinearInterpolationFactor = (highestLane - lowestLane) / (highestTick - lowestTick);
-
 		Score prev = score;
 		for (const auto &t : targets)
 		{
@@ -633,7 +638,9 @@ namespace MikuMikuWorld
 				continue;
 			}
 
-			float newLane = std::lerp(lowestLane, (float)(t.tick - lowestTick), horizontalLinearInterpolationFactor);
+			float ratio = (float)(t.tick - lowestTick) / (float)(highestTick - lowestTick);
+			float newLane = std::lerp(lowestLane, highestLane, ratio);
+
 			if (t.type == TargetEntity::Type::Note)
 			{
 				score.notes[t.id].lane = newLane;
@@ -642,9 +649,13 @@ namespace MikuMikuWorld
 			{
 				score.speedChanges[t.id].lane = newLane;
 			}
-			else
+			else if (t.type == TargetEntity::Type::TimeSkip)
 			{
 				score.timeSkips[t.id].lane = newLane;
+			}
+			else if (t.type == TargetEntity::Type::Hider)
+			{
+				score.hiders[t.id].lane = newLane;
 			}
 		}
 
@@ -655,7 +666,7 @@ namespace MikuMikuWorld
 	{
 		struct TargetEntity
 		{
-			enum class Type { Note, SpeedChange, TimeSkip } type;
+			enum class Type { Note, SpeedChange, TimeSkip, Hider } type;
 			int id;
 			int tick;
 			float lane;
@@ -665,23 +676,30 @@ namespace MikuMikuWorld
 		for (int id : selectedNotes)
 		{
 			const auto it = score.notes.find(id);
-			if (it == score.notes.end() || it->second.sublayer_id != 0) continue;
+			if (it == score.notes.end()) continue;
 			const auto &n = it->second;
 			targets.push_back({ TargetEntity::Type::Note, id, n.tick, n.lane });
 		}
 		for (int id : selectedSpeedChanges)
 		{
 			const auto it = score.speedChanges.find(id);
-			if (it == score.speedChanges.end() || it->second.sublayer_id != 0) continue;
+			if (it == score.speedChanges.end()) continue;
 			const auto &sc = it->second;
 			targets.push_back({ TargetEntity::Type::SpeedChange, id, sc.tick, sc.lane });
 		}
 		for (int id : selectedTimeSkips)
 		{
 			const auto it = score.timeSkips.find(id);
-			if (it == score.timeSkips.end() || it->second.sublayer_id != 0) continue;
+			if (it == score.timeSkips.end()) continue;
 			const auto &ts = it->second;
 			targets.push_back({ TargetEntity::Type::TimeSkip, id, ts.tick, ts.lane });
+		}
+		for (int id : selectedHiders)
+		{
+			const auto it = score.hiders.find(id);
+			if (it == score.hiders.end()) continue;
+			const auto &h = it->second;
+			targets.push_back({ TargetEntity::Type::Hider, id, h.tick, h.lane });
 		}
 
 		return targets.size() >= 3;
@@ -1150,13 +1168,36 @@ namespace MikuMikuWorld
 		}
 	}
 
+	std::unordered_set<int> ScoreContext::getExpandedNotes(const std::unordered_set<int>& notesToProcess) const
+	{
+		std::unordered_set<int> expanded = notesToProcess;
+		for (const int id : notesToProcess)
+		{
+			const auto it = score.notes.find(id);
+			if (it == score.notes.end()) continue;
+			int parentID = (it->second.parentID != -1) ? it->second.parentID : (score.holdNotes.contains(it->second.ID) ? it->second.ID : -1);
+			if (parentID != -1 && score.holdNotes.contains(parentID))
+			{
+				const auto& hold = score.holdNotes.at(parentID);
+				expanded.insert(hold.hold_start.ID);
+				expanded.insert(hold.hold_end.ID);
+				for (const auto& step : hold.steps)
+				{
+					expanded.insert(step.ID);
+				}
+			}
+		}
+		return expanded;
+	}
+
 	std::unordered_set<int> ScoreContext::getPartialSublayerIDs(const std::unordered_set<int>& notesToProcess,
 	                                                            const std::unordered_set<int>& scToProcess,
 	                                                            const std::unordered_set<int>& tsToProcess,
 	                                                            const std::unordered_set<int>& hidersToProcess)
 	{
+		const auto expandedNotes = getExpandedNotes(notesToProcess);
 		std::unordered_map<int, int> selectedCounts;
-		for (const int id : notesToProcess)
+		for (const int id : expandedNotes)
 		{
 			const auto it = score.notes.find(id);
 			if (it != score.notes.end() && it->second.sublayer_id != 0)
@@ -1240,7 +1281,6 @@ namespace MikuMikuWorld
 
 	void ScoreContext::cutSelection()
 	{
-		ungroupPartialSublayers(selectedNotes, selectedSpeedChanges, selectedTimeSkips, selectedHiders);
 		copySelection();
 
 		cutSelected = true;
