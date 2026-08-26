@@ -1288,10 +1288,11 @@ namespace MikuMikuWorld
 			entityData.clear();
 
 			// Serialize beat 0 initial TimeScaleChange entity
+			float initialHeadSpeed = ungroupedLayerSpeedChanges.empty() ? 1.0f : ungroupedLayerSpeedChanges.front().speed;
 			entityData.push_back({{"name", "group"}, {"ref", "g" + layer.layer_name}});
 			entityData.push_back({{"name", "#BEAT"}, {"value", 0.0f}});
 			entityData.push_back({{"name", "lane"}, {"value", 0.0f}});
-			entityData.push_back({{"name", "#TIMESCALE"}, {"value", 1.0f}});
+			entityData.push_back({{"name", "#TIMESCALE"}, {"value", initialHeadSpeed}});
 			if (!firstUserItemRef.empty())
 			{
 				entityData.push_back({{"name", "next"}, {"ref", firstUserItemRef}});
@@ -1514,8 +1515,8 @@ namespace MikuMikuWorld
 				std::vector<SpeedChange> parentScs = ungroupedLayerSpeedChanges;
 				std::vector<SpeedChange> sublayerScs = sublayerSpeedChanges;
 
-				// Ensure parentScs has an entry at tick 0
-				if (parentScs.empty() || parentScs.front().tick > 0)
+				// Ensure parentScs has an entry at tick 0 (inheriting firstmost parent speed change if available, without ease)
+				if (parentScs.empty())
 				{
 					SpeedChange pc0{};
 					pc0.ID = -1;
@@ -1523,6 +1524,14 @@ namespace MikuMikuWorld
 					pc0.speed = 1.0f;
 					pc0.sublayer_id = 0;
 					pc0.layer_id = layerID;
+					pc0.interpolation = false;
+					parentScs.insert(parentScs.begin(), pc0);
+				}
+				else if (parentScs.front().tick > 0)
+				{
+					SpeedChange pc0 = parentScs.front();
+					pc0.ID = -1;
+					pc0.tick = 0;
 					pc0.interpolation = false;
 					parentScs.insert(parentScs.begin(), pc0);
 				}
@@ -2181,10 +2190,19 @@ namespace MikuMikuWorld
 						std::string hPrefix = isConnector ? "ch" : "nh";
 						SerializedHider initSh;
 						initSh.tick = 0;
-						initSh.opacity = 1.0f;
+						if (!parentHiders.empty())
+						{
+							initSh.opacity = parentHiders.front().opacity / 100.0f;
+							initSh.lane = parentHiders.front().lane;
+							initSh.width = parentHiders.front().width;
+						}
+						else
+						{
+							initSh.opacity = 1.0f;
+							initSh.lane = 0.0f;
+							initSh.width = 1.0f;
+						}
 						initSh.originalOpacity = initSh.opacity;
-						initSh.lane = 0.0f;
-						initSh.width = 1.0f;
 						initSh.interpolation = false;
 						initSh.isExplicit = true;
 						initSh.name = hPrefix + std::to_string(baseHiderIndex++);
@@ -2213,7 +2231,7 @@ namespace MikuMikuWorld
 						std::vector<Hider> parentHidersWithZero = parentHiders;
 						std::vector<Hider> sublayerHidersWithZero = sublayerHiders;
 
-						if (parentHidersWithZero.empty() || parentHidersWithZero.front().tick > 0)
+						if (parentHidersWithZero.empty())
 						{
 							Hider h0{};
 							h0.ID = -1;
@@ -2222,6 +2240,14 @@ namespace MikuMikuWorld
 							h0.layer_id = layerID;
 							h0.sublayer_id = 0;
 							h0.isConnector = isConnector;
+							h0.interpolation = false;
+							parentHidersWithZero.insert(parentHidersWithZero.begin(), h0);
+						}
+						else if (parentHidersWithZero.front().tick > 0)
+						{
+							Hider h0 = parentHidersWithZero.front();
+							h0.ID = -1;
+							h0.tick = 0;
 							h0.interpolation = false;
 							parentHidersWithZero.insert(parentHidersWithZero.begin(), h0);
 						}
