@@ -1270,11 +1270,12 @@ namespace MikuMikuWorld
 				item.name = "t" + std::to_string(namingIndex++);
 			}
 
-			std::string headSpeedName = "t" + std::to_string(namingIndex++);
-			layerHeadSpeedName[layerID] = headSpeedName;
-			std::string firstUserItemRef = combinedLayerItems.empty() ? "" : combinedLayerItems[0].name;
-
-			entityData.push_back({{"name", "head"}, {"ref", headSpeedName}});
+			if (!combinedLayerItems.empty())
+			{
+				std::string headSpeedName = combinedLayerItems[0].name;
+				layerHeadSpeedName[layerID] = headSpeedName;
+				entityData.push_back({{"name", "head"}, {"ref", headSpeedName}});
+			}
 			if (layer.note_speed.size())
 			{
 				entityData.push_back({{"name", "noteSpeed"},
@@ -1283,21 +1284,6 @@ namespace MikuMikuWorld
 			}
 			entities.push_back({{"name", "g" + layer.layer_name},
 								{"archetype", "TimeScaleGroup"},
-								{"data", entityData},
-							   });
-			entityData.clear();
-
-			// Serialize beat 0 initial TimeScaleChange entity
-			entityData.push_back({{"name", "group"}, {"ref", "g" + layer.layer_name}});
-			entityData.push_back({{"name", "#BEAT"}, {"value", 0.0f}});
-			entityData.push_back({{"name", "lane"}, {"value", 0.0f}});
-			entityData.push_back({{"name", "#TIMESCALE"}, {"value", 1.0f}});
-			if (!firstUserItemRef.empty())
-			{
-				entityData.push_back({{"name", "next"}, {"ref", firstUserItemRef}});
-			}
-			entities.push_back({{"name", headSpeedName},
-								{"archetype", "TimeScaleChange"},
 								{"data", entityData},
 							   });
 			entityData.clear();
@@ -1436,7 +1422,11 @@ namespace MikuMikuWorld
 					}
 					if (prevTSC.empty())
 					{
-						prevTSC = headSpeedName;
+						const auto headSpeedIt = layerHeadSpeedName.find(layerID);
+						if (headSpeedIt != layerHeadSpeedName.end())
+						{
+							prevTSC = headSpeedIt->second;
+						}
 					}
 
 					// Find subsequent TimeScaleChange for TimeSkip
@@ -2187,30 +2177,9 @@ namespace MikuMikuWorld
 					if (sublayerID == 0)
 					{
 						std::string hPrefix = isConnector ? "ch" : "nh";
-						SerializedHider initSh;
-						initSh.tick = 0;
-						if (!parentHiders.empty())
+						for (size_t idx = 0; idx < parentHiders.size(); ++idx)
 						{
-							initSh.opacity = parentHiders.front().opacity / 100.0f;
-							initSh.lane = parentHiders.front().lane;
-							initSh.width = parentHiders.front().width;
-						}
-						else
-						{
-							initSh.opacity = 1.0f;
-							initSh.lane = 0.0f;
-							initSh.width = 1.0f;
-						}
-						initSh.originalOpacity = initSh.opacity;
-						initSh.interpolation = false;
-						initSh.isExplicit = true;
-						initSh.name = hPrefix + std::to_string(baseHiderIndex++);
-						if (!isConnector) groupHeadNoteHider[groupRef] = initSh.name;
-						else groupHeadConnectorHider[groupRef] = initSh.name;
-						emitted.push_back(initSh);
-
-						for (const auto &h : parentHiders)
-						{
+							const auto &h = parentHiders[idx];
 							SerializedHider sh;
 							sh.tick = h.tick;
 							sh.opacity = h.opacity / 100.0f;
@@ -2222,6 +2191,11 @@ namespace MikuMikuWorld
 							sh.marker = h.marker;
 							sh.comment = h.comment;
 							sh.name = hPrefix + std::to_string(baseHiderIndex++);
+							if (idx == 0)
+							{
+								if (!isConnector) groupHeadNoteHider[groupRef] = sh.name;
+								else groupHeadConnectorHider[groupRef] = sh.name;
+							}
 							emitted.push_back(sh);
 						}
 					}
