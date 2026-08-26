@@ -325,6 +325,24 @@ namespace MikuMikuWorld
 			leftmostLane = std::min(leftmostLane, note.lane);
 			rightmostLane = std::max(rightmostLane, note.lane);
 		}
+		for (const auto id : selectedSpeedChanges)
+		{
+			const SpeedChange &sc = score.speedChanges.at(id);
+			leftmostLane = std::min(leftmostLane, sc.lane);
+			rightmostLane = std::max(rightmostLane, sc.lane);
+		}
+		for (const auto id : selectedTimeSkips)
+		{
+			const TimeSkip &ts = score.timeSkips.at(id);
+			leftmostLane = std::min(leftmostLane, ts.lane);
+			rightmostLane = std::max(rightmostLane, ts.lane);
+		}
+		for (const auto id : selectedHiders)
+		{
+			const Hider &h = score.hiders.at(id);
+			leftmostLane = std::min(leftmostLane, h.lane);
+			rightmostLane = std::max(rightmostLane, h.lane);
+		}
 
 		const auto refLane = leftmostLane + rightmostLane;
 
@@ -334,6 +352,21 @@ namespace MikuMikuWorld
 			Note &note = score.notes.at(id);
 			note.lane = refLane - note.lane - note.width + 1;
 			note.flip();
+		}
+		for (const auto id : selectedSpeedChanges)
+		{
+			SpeedChange &sc = score.speedChanges.at(id);
+			sc.lane = refLane - sc.lane - sc.width + 1;
+		}
+		for (const auto id : selectedTimeSkips)
+		{
+			TimeSkip &ts = score.timeSkips.at(id);
+			ts.lane = refLane - ts.lane - ts.width + 1;
+		}
+		for (const auto id : selectedHiders)
+		{
+			Hider &h = score.hiders.at(id);
+			h.lane = refLane - h.lane - h.width + 1;
 		}
 
 		pushHistory("Flip selection", prev, score);
@@ -358,6 +391,21 @@ namespace MikuMikuWorld
 			Note &note = score.notes.at(id);
 			note.lane = MAX_LANE - note.lane - note.width + 1;
 			note.flip();
+		}
+		for (const auto id : selectedSpeedChanges)
+		{
+			SpeedChange &sc = score.speedChanges.at(id);
+			sc.lane = MAX_LANE - sc.lane - sc.width + 1;
+		}
+		for (const auto id : selectedTimeSkips)
+		{
+			TimeSkip &ts = score.timeSkips.at(id);
+			ts.lane = MAX_LANE - ts.lane - ts.width + 1;
+		}
+		for (const auto id : selectedHiders)
+		{
+			Hider &h = score.hiders.at(id);
+			h.lane = MAX_LANE - h.lane - h.width + 1;
 		}
 
 		pushHistory("Mirror selection", prev, score);
@@ -1545,20 +1593,47 @@ namespace MikuMikuWorld
 
 		if (flip)
 		{
-			float leftmostNoteLane = 1e9f, rightmostNoteLane = -1e9f;
+			float leftmostItemLane = 1e9f, rightmostItemLane = -1e9f;
 			for (const auto &[_, note] : pasteData.notes)
 			{
-				leftmostNoteLane = std::min((float)leftmostNoteLane, note.lane);
-				rightmostNoteLane = std::max((float)rightmostNoteLane, note.lane + note.width - 1);
+				leftmostItemLane = std::min((float)leftmostItemLane, note.lane);
+				rightmostItemLane = std::max((float)rightmostItemLane, note.lane + note.width - 1);
+			}
+			for (const auto &[_, sc] : pasteData.speedChanges)
+			{
+				leftmostItemLane = std::min((float)leftmostItemLane, sc.lane);
+				rightmostItemLane = std::max((float)rightmostItemLane, sc.lane + sc.width - 1);
+			}
+			for (const auto &[_, ts] : pasteData.timeSkips)
+			{
+				leftmostItemLane = std::min((float)leftmostItemLane, ts.lane);
+				rightmostItemLane = std::max((float)rightmostItemLane, ts.lane + ts.width - 1);
+			}
+			for (const auto &[_, h] : pasteData.hiders)
+			{
+				leftmostItemLane = std::min((float)leftmostItemLane, h.lane);
+				rightmostItemLane = std::max((float)rightmostItemLane, h.lane + h.width - 1);
 			}
 
-			if (leftmostNoteLane != 1e9f)
+			if (leftmostItemLane != 1e9f)
 			{
-				float refLane = leftmostNoteLane + rightmostNoteLane;
+				float refLane = leftmostItemLane + rightmostItemLane;
 				for (auto &[_, note] : pasteData.notes)
 				{
 					note.lane = refLane - note.lane - note.width + 1;
 					note.flip();
+				}
+				for (auto &[_, sc] : pasteData.speedChanges)
+				{
+					sc.lane = refLane - sc.lane - sc.width + 1;
+				}
+				for (auto &[_, ts] : pasteData.timeSkips)
+				{
+					ts.lane = refLane - ts.lane - ts.width + 1;
+				}
+				for (auto &[_, h] : pasteData.hiders)
+				{
+					h.lane = refLane - h.lane - h.width + 1;
 				}
 			}
 		}
@@ -1828,20 +1903,47 @@ namespace MikuMikuWorld
 	{
 		if (!pasteData.pasting) return;
 
-		float leftmostNoteLane = 1e9f, rightmostNoteLane = -1e9f;
+		float leftmostItemLane = 1e9f, rightmostItemLane = -1e9f;
 		for (const auto &[_, note] : pasteData.notes)
 		{
-			leftmostNoteLane = std::min((float)leftmostNoteLane, note.lane);
-			rightmostNoteLane = std::max((float)rightmostNoteLane, note.lane + note.width - 1);
+			leftmostItemLane = std::min((float)leftmostItemLane, note.lane);
+			rightmostItemLane = std::max((float)rightmostItemLane, note.lane + note.width - 1);
+		}
+		for (const auto &[_, sc] : pasteData.speedChanges)
+		{
+			leftmostItemLane = std::min((float)leftmostItemLane, sc.lane);
+			rightmostItemLane = std::max((float)rightmostItemLane, sc.lane + sc.width - 1);
+		}
+		for (const auto &[_, ts] : pasteData.timeSkips)
+		{
+			leftmostItemLane = std::min((float)leftmostItemLane, ts.lane);
+			rightmostItemLane = std::max((float)rightmostItemLane, ts.lane + ts.width - 1);
+		}
+		for (const auto &[_, h] : pasteData.hiders)
+		{
+			leftmostItemLane = std::min((float)leftmostItemLane, h.lane);
+			rightmostItemLane = std::max((float)rightmostItemLane, h.lane + h.width - 1);
 		}
 
-		if (leftmostNoteLane != 1e9f)
+		if (leftmostItemLane != 1e9f)
 		{
-			float refLane = leftmostNoteLane + rightmostNoteLane;
+			float refLane = leftmostItemLane + rightmostItemLane;
 			for (auto &[_, note] : pasteData.notes)
 			{
 				note.lane = refLane - note.lane - note.width + 1;
 				note.flip();
+			}
+			for (auto &[_, sc] : pasteData.speedChanges)
+			{
+				sc.lane = refLane - sc.lane - sc.width + 1;
+			}
+			for (auto &[_, ts] : pasteData.timeSkips)
+			{
+				ts.lane = refLane - ts.lane - ts.width + 1;
+			}
+			for (auto &[_, h] : pasteData.hiders)
+			{
+				h.lane = refLane - h.lane - h.width + 1;
 			}
 		}
 
@@ -1933,6 +2035,18 @@ namespace MikuMikuWorld
 		{
 			note.lane = MAX_LANE - note.lane - note.width + 1;
 			note.flip();
+		}
+		for (auto &[_, sc] : pasteData.speedChanges)
+		{
+			sc.lane = MAX_LANE - sc.lane - sc.width + 1;
+		}
+		for (auto &[_, ts] : pasteData.timeSkips)
+		{
+			ts.lane = MAX_LANE - ts.lane - ts.width + 1;
+		}
+		for (auto &[_, h] : pasteData.hiders)
+		{
+			h.lane = MAX_LANE - h.lane - h.width + 1;
 		}
 
 		float left = 1e9f, right = -1e9f;

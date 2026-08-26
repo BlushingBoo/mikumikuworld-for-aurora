@@ -37,15 +37,6 @@ namespace MikuMikuWorld
 		/// @brief Player speed override (originally note_speed)
 		std::string note_speed;
 
-		/// @brief Initial speed at beat 0
-		float initial_speed{1.0f};
-
-		/// @brief Initial note opacity at beat 0
-		float initial_note_opacity{100.0f};
-
-		/// @brief Initial connector opacity at beat 0
-		float initial_connector_opacity{100.0f};
-
 		/// @brief The layer's visibility
 		bool hidden{};
 	};

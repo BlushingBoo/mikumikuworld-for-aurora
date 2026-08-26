@@ -461,7 +461,6 @@ namespace MikuMikuWorld
 
 					if (isHeadTSC)
 					{
-						score.layers[targetLayerID].initial_speed = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#TIMESCALE", 1.0f);
 						continue;
 					}
 
@@ -681,7 +680,6 @@ namespace MikuMikuWorld
 
 					if (isHeadNoteHider)
 					{
-						score.layers[targetLayerID].initial_note_opacity = std::round(opacityVal * 100.0f);
 						continue;
 					}
 
@@ -690,7 +688,6 @@ namespace MikuMikuWorld
 
 					if (isHeadConnectorHider)
 					{
-						score.layers[targetLayerID].initial_connector_opacity = std::round(opacityVal * 100.0f);
 						continue;
 					}
 
@@ -1294,7 +1291,7 @@ namespace MikuMikuWorld
 			entityData.push_back({{"name", "group"}, {"ref", "g" + layer.layer_name}});
 			entityData.push_back({{"name", "#BEAT"}, {"value", 0.0f}});
 			entityData.push_back({{"name", "lane"}, {"value", 0.0f}});
-			entityData.push_back({{"name", "#TIMESCALE"}, {"value", layer.initial_speed}});
+			entityData.push_back({{"name", "#TIMESCALE"}, {"value", 1.0f}});
 			if (!firstUserItemRef.empty())
 			{
 				entityData.push_back({{"name", "next"}, {"ref", firstUserItemRef}});
@@ -1523,7 +1520,7 @@ namespace MikuMikuWorld
 					SpeedChange pc0{};
 					pc0.ID = -1;
 					pc0.tick = 0;
-					pc0.speed = layer.initial_speed;
+					pc0.speed = 1.0f;
 					pc0.sublayer_id = 0;
 					pc0.layer_id = layerID;
 					pc0.interpolation = false;
@@ -2184,7 +2181,7 @@ namespace MikuMikuWorld
 						std::string hPrefix = isConnector ? "ch" : "nh";
 						SerializedHider initSh;
 						initSh.tick = 0;
-						initSh.opacity = (isConnector ? layer.initial_connector_opacity : layer.initial_note_opacity) / 100.0f;
+						initSh.opacity = 1.0f;
 						initSh.originalOpacity = initSh.opacity;
 						initSh.lane = 0.0f;
 						initSh.width = 1.0f;
@@ -2221,7 +2218,7 @@ namespace MikuMikuWorld
 							Hider h0{};
 							h0.ID = -1;
 							h0.tick = 0;
-							h0.opacity = static_cast<int>(isConnector ? layer.initial_connector_opacity : layer.initial_note_opacity);
+							h0.opacity = 100;
 							h0.layer_id = layerID;
 							h0.sublayer_id = 0;
 							h0.isConnector = isConnector;

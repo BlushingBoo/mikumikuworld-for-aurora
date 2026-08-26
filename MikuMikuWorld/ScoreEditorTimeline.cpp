@@ -525,6 +525,7 @@ namespace MikuMikuWorld
 
 				std::swap(start.tick, end.tick);
 				std::swap(start.lane, end.lane);
+				std::swap(start.width, end.width);
 
 				scoreContext.pushHistory("Swap hold start with hold end", prev, scoreContext.score);
 			}
@@ -1754,17 +1755,77 @@ namespace MikuMikuWorld
 
 		handleGroupSelection();
 
-		if (ImGui::IsMouseClicked(ImGuiMouseButton_Middle) && mouseInTimeline)
+		if (ImGui::IsMouseClicked(ImGuiMouseButton_Middle) && mouseInTimeline && !playing && !pasting && !UI::isAnyPopupOpen())
 		{
 			ImGui::SetWindowFocus();
-		}
+			if (isHoveringNote)
+			{
+				const bool ctrlDown = io.KeyCtrl;
+				int sublayerID = 0;
+				int noteID = -1, scID = -1, tsID = -1, hiderID = -1;
 
-		// Update cursor tick after determining whether a note is hovered
-		// The cursor tick should not change if a note is hovered
-		if (((ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
-		      currentMode == TimelineMode::Select) ||
-		     ImGui::IsMouseClicked(ImGuiMouseButton_Middle)) &&
-		    !isHoveringNote && mouseInTimeline && !playing && !pasting && !UI::isAnyPopupOpen())
+				if (hoveredNoteID >= 0)
+				{
+					noteID = hoveredNoteID;
+					if (auto it = context.score.notes.find(noteID); it != context.score.notes.end())
+						sublayerID = it->second.sublayer_id;
+				}
+				else if (hoveredNoteID <= -2 && hoveredNoteID > -10000)
+				{
+					scID = -hoveredNoteID - 2;
+					if (auto it = context.score.speedChanges.find(scID); it != context.score.speedChanges.end())
+						sublayerID = it->second.sublayer_id;
+				}
+				else if (hoveredNoteID <= -10000 && hoveredNoteID > -20000)
+				{
+					tsID = -hoveredNoteID - 10000;
+					if (auto it = context.score.timeSkips.find(tsID); it != context.score.timeSkips.end())
+						sublayerID = it->second.sublayer_id;
+				}
+				else if (hoveredNoteID <= -20000)
+				{
+					hiderID = -hoveredNoteID - 20000;
+					if (auto it = context.score.hiders.find(hiderID); it != context.score.hiders.end())
+						sublayerID = it->second.sublayer_id;
+				}
+
+				if (!ctrlDown)
+				{
+					context.selectedNotes.clear();
+					context.selectedSpeedChanges.clear();
+					context.selectedTimeSkips.clear();
+					context.selectedHiders.clear();
+				}
+
+				if (sublayerID != 0)
+				{
+					for (const auto& [id, n] : context.score.notes)
+						if (n.sublayer_id == sublayerID) context.selectedNotes.insert(id);
+					for (const auto& [id, sc] : context.score.speedChanges)
+						if (sc.sublayer_id == sublayerID) context.selectedSpeedChanges.insert(id);
+					for (const auto& [id, ts] : context.score.timeSkips)
+						if (ts.sublayer_id == sublayerID) context.selectedTimeSkips.insert(id);
+					for (const auto& [id, h] : context.score.hiders)
+						if (h.sublayer_id == sublayerID) context.selectedHiders.insert(id);
+				}
+				else
+				{
+					if (noteID != -1) context.selectedNotes.insert(noteID);
+					if (scID != -1) context.selectedSpeedChanges.insert(scID);
+					if (tsID != -1) context.selectedTimeSkips.insert(tsID);
+					if (hiderID != -1) context.selectedHiders.insert(hiderID);
+				}
+			}
+			else
+			{
+				context.cursorTick = hoverTick;
+				lastSelectedTick = context.cursorTick;
+				context.scoreStats.calculateStats(context.score, context.cursorTick);
+			}
+		}
+		else if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+		         currentMode == TimelineMode::Select &&
+		         !isHoveringNote && mouseInTimeline && !playing && !pasting && !UI::isAnyPopupOpen())
 		{
 			ImGui::SetWindowFocus();
 			context.cursorTick = hoverTick;
@@ -3436,10 +3497,7 @@ namespace MikuMikuWorld
 					{
 						if (scoreContext.isNoteSelected(note))
 						{
-							if (note.sublayer_id != 0)
-								scoreContext.deselectSublayer(note.sublayer_id);
-							else
-								scoreContext.selectedNotes.erase(note.ID);
+							scoreContext.selectedNotes.erase(note.ID);
 						}
 						else
 						{
@@ -3774,9 +3832,16 @@ namespace MikuMikuWorld
 					default:
 						throw std::runtime_error("Invalid snap mode (Unreachable)");
 					}
+				for (const auto id : scoreContext.getHoldsFromSelection())
+				{
+					if (auto holdIt = scoreContext.score.holdNotes.find(id); holdIt != scoreContext.score.holdNotes.end())
+					{
+						holdIt->second.sortHoldSteps(scoreContext.score);
+					}
 				}
 			}
 		}
+	}
 
 		if (ImGui::IsItemDeactivated())
 		{
@@ -3993,10 +4058,7 @@ namespace MikuMikuWorld
 						if (scoreContext.selectedSpeedChanges.find(speedChange.ID) !=
 							scoreContext.selectedSpeedChanges.end())
 						{
-							if (speedChange.sublayer_id != 0)
-								scoreContext.deselectSublayer(speedChange.sublayer_id);
-							else
-								scoreContext.selectedSpeedChanges.erase(speedChange.ID);
+							scoreContext.selectedSpeedChanges.erase(speedChange.ID);
 						}
 						else
 						{
@@ -4934,7 +4996,7 @@ namespace MikuMikuWorld
 		float initOpacity = 100.0f;
 		if (selectedLayer >= 0 && selectedLayer < scoreContext.score.layers.size())
 		{
-			initOpacity = isConnector ? scoreContext.score.layers[selectedLayer].initial_connector_opacity : scoreContext.score.layers[selectedLayer].initial_note_opacity;
+			initOpacity = 100.0f;
 		}
 
 		if (currentLayerHiders.empty())
@@ -5512,10 +5574,7 @@ namespace MikuMikuWorld
 						if (scoreContext.selectedTimeSkips.find(timeSkip.ID) !=
 							scoreContext.selectedTimeSkips.end())
 						{
-							if (timeSkip.sublayer_id != 0)
-								scoreContext.deselectSublayer(timeSkip.sublayer_id);
-							else
-								scoreContext.selectedTimeSkips.erase(timeSkip.ID);
+							scoreContext.selectedTimeSkips.erase(timeSkip.ID);
 						}
 						else
 						{
@@ -7188,10 +7247,7 @@ namespace MikuMikuWorld
 						if (scoreContext.selectedHiders.find(hider.ID) !=
 							scoreContext.selectedHiders.end())
 						{
-							if (hider.sublayer_id != 0)
-								scoreContext.deselectSublayer(hider.sublayer_id);
-							else
-								scoreContext.selectedHiders.erase(hider.ID);
+							scoreContext.selectedHiders.erase(hider.ID);
 						}
 						else
 						{

@@ -397,7 +397,7 @@ remove,Remove
 edit_time_signature,Edit Time Signature
 measure,Measure
 speed_change,Speed Change
-speed_changes,Speed Changes
+speed_changes,Modifiers
 edit_speed_change,Edit Speed Change
 speed_change_speed,Speed
 layer,Layer

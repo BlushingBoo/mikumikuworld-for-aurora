@@ -2466,9 +2466,6 @@ namespace MikuMikuWorld
 						layerIndex = index;
 						layerName = layer.layer_name;
 						layerNoteSpeed = layer.note_speed;
-						layerInitialSpeed = layer.initial_speed;
-						layerInitialNoteOpacity = layer.initial_note_opacity;
-						layerInitialConnectorOpacity = layer.initial_connector_opacity;
 						dialogOpen = true;
 					}
 
@@ -2521,9 +2518,6 @@ namespace MikuMikuWorld
 				layerIndex = -1;
 				layerName.clear();
 				layerNoteSpeed.clear();
-				layerInitialSpeed = 1.0f;
-				layerInitialNoteOpacity = 100.0f;
-				layerInitialConnectorOpacity = 100.0f;
 			}
 
 			ImGui::PopStyleColor();
@@ -2784,9 +2778,6 @@ namespace MikuMikuWorld
 			{
 				context.score.layers[layerIndex].layer_name = getUniqueLayerName(context.score, layerName, layerIndex);
 				context.score.layers[layerIndex].note_speed = layerNoteSpeed;
-				context.score.layers[layerIndex].initial_speed = layerInitialSpeed;
-				context.score.layers[layerIndex].initial_note_opacity = layerInitialNoteOpacity;
-				context.score.layers[layerIndex].initial_connector_opacity = layerInitialConnectorOpacity;
 				layerIndex = -1;
 			}
 			else
@@ -2794,16 +2785,10 @@ namespace MikuMikuWorld
 				std::string uniqueName = getUniqueLayerName(context.score, layerName);
 				context.score.layers.push_back(Layer{
 					uniqueName,
-					layerNoteSpeed,
-					layerInitialSpeed,
-					layerInitialNoteOpacity,
-				layerInitialConnectorOpacity
+					layerNoteSpeed
 				});
 				layerName.clear();
 				layerNoteSpeed.clear();
-				layerInitialSpeed = 1.0f;
-				layerInitialNoteOpacity = 100.0f;
-				layerInitialConnectorOpacity = 100.0f;
 			}
 		}
 	}
@@ -2826,25 +2811,7 @@ namespace MikuMikuWorld
 			ImGui::SetNextItemWidth(-1);
 			ImGui::InputText("##layer_name", &layerName);
 
-			ImGui::Text("%s", getString("initial_speed"));
-			ImGui::SetNextItemWidth(-1);
-			if (ImGui::InputFloat("##layer_initial_speed", &layerInitialSpeed, 0.1f, 1.0f, "%.2fx"))
-			{
-				if (layerInitialSpeed <= 0.0f)
-				{
-					layerInitialSpeed = 1.0f;
-				}
-			}
 
-			ImGui::Text("%s", getString("initial_note_opacity"));
-			ImGui::SetNextItemWidth(-1);
-			ImGui::InputFloat("##layer_initial_note_opacity", &layerInitialNoteOpacity, 1.0f, 10.0f, "%.0f%%");
-			layerInitialNoteOpacity = std::clamp(layerInitialNoteOpacity, -100.0f, 100.0f);
-
-			ImGui::Text("%s", getString("initial_connector_opacity"));
-			ImGui::SetNextItemWidth(-1);
-			ImGui::InputFloat("##layer_initial_connector_opacity", &layerInitialConnectorOpacity, 1.0f, 10.0f, "%.0f%%");
-			layerInitialConnectorOpacity = std::clamp(layerInitialConnectorOpacity, -100.0f, 100.0f);
 
 			ImGui::Text("%s", getString("player_speed_override"));
 			ImGui::SetNextItemWidth(-1); // Match the dialog width

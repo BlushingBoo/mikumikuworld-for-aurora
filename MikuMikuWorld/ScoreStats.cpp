@@ -58,12 +58,11 @@ namespace MikuMikuWorld
 			avg_diff = avg_diff_from_start = avg_diff_in_segment = 0.f;
 			hardest_segm = easiest_segm = 0.f;
 
-			speed_changes = score.speedChanges.size();
+			speed_changes = score.speedChanges.size() + score.timeSkips.size() + score.hiders.size();
 
-			speed_changes_from_start = std::ranges::count_if(score.speedChanges, [cursorTick](const auto &s)
-			{
-				return s.second.tick <= cursorTick;
-			});
+			speed_changes_from_start = std::ranges::count_if(score.speedChanges, [cursorTick](const auto &s) { return s.second.tick <= cursorTick; }) +
+				std::ranges::count_if(score.timeSkips, [cursorTick](const auto &s) { return s.second.tick <= cursorTick; }) +
+				std::ranges::count_if(score.hiders, [cursorTick](const auto &s) { return s.second.tick <= cursorTick; });
 
 			int lowerWaypointTick = 0;
 			int upperWaypointTick = INT_MAX;
@@ -79,10 +78,9 @@ namespace MikuMikuWorld
 				upperWaypointTick = aboveWaypoint != score.waypoints.cend() ? aboveWaypoint->tick : INT_MAX;
 			}
 
-			speed_changes_in_segment = std::ranges::count_if(score.speedChanges, [lowerWaypointTick, upperWaypointTick](const auto &s)
-			{
-				return s.second.tick >= lowerWaypointTick && s.second.tick < upperWaypointTick;
-			});
+			speed_changes_in_segment = std::ranges::count_if(score.speedChanges, [lowerWaypointTick, upperWaypointTick](const auto &s) { return s.second.tick >= lowerWaypointTick && s.second.tick < upperWaypointTick; }) +
+				std::ranges::count_if(score.timeSkips, [lowerWaypointTick, upperWaypointTick](const auto &s) { return s.second.tick >= lowerWaypointTick && s.second.tick < upperWaypointTick; }) +
+				std::ranges::count_if(score.hiders, [lowerWaypointTick, upperWaypointTick](const auto &s) { return s.second.tick >= lowerWaypointTick && s.second.tick < upperWaypointTick; });
 
 			total = speed_changes;
 			total_from_start = speed_changes_from_start;
@@ -255,17 +253,15 @@ namespace MikuMikuWorld
 				note.tick < upperWaypointTick;
 		});
 
-		speed_changes = score.speedChanges.size();
+		speed_changes = score.speedChanges.size() + score.timeSkips.size() + score.hiders.size();
 
-		speed_changes_from_start = std::ranges::count_if(score.speedChanges, [cursorTick](const auto &s)
-		{
-			return s.second.tick <= cursorTick;
-		});
+		speed_changes_from_start = std::ranges::count_if(score.speedChanges, [cursorTick](const auto &s) { return s.second.tick <= cursorTick; }) +
+			std::ranges::count_if(score.timeSkips, [cursorTick](const auto &s) { return s.second.tick <= cursorTick; }) +
+			std::ranges::count_if(score.hiders, [cursorTick](const auto &s) { return s.second.tick <= cursorTick; });
 
-		speed_changes_in_segment = std::ranges::count_if(score.speedChanges, [lowerWaypointTick, upperWaypointTick](const auto &s)
-		{
-			return s.second.tick >= lowerWaypointTick && s.second.tick < upperWaypointTick;
-		});
+		speed_changes_in_segment = std::ranges::count_if(score.speedChanges, [lowerWaypointTick, upperWaypointTick](const auto &s) { return s.second.tick >= lowerWaypointTick && s.second.tick < upperWaypointTick; }) +
+			std::ranges::count_if(score.timeSkips, [lowerWaypointTick, upperWaypointTick](const auto &s) { return s.second.tick >= lowerWaypointTick && s.second.tick < upperWaypointTick; }) +
+			std::ranges::count_if(score.hiders, [lowerWaypointTick, upperWaypointTick](const auto &s) { return s.second.tick >= lowerWaypointTick && s.second.tick < upperWaypointTick; });
 
 		total = score.notes.size() + speed_changes;
 		total_from_start = std::ranges::count_if(score.notes, [cursorTick](const auto &n)
