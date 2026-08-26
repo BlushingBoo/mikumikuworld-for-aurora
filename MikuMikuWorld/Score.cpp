@@ -457,13 +457,7 @@ namespace MikuMikuWorld
 						}
 					}
 
-					bool isHeadTSC = (layerHeadSpeedChanges.contains(targetLayerID) && layerHeadSpeedChanges.at(targetLayerID) == sEntityName);
-
-					if (isHeadTSC)
-					{
-						continue;
-					}
-
+					// Read speed change entity
 					score.speedChanges[tscIndex] = SpeedChange
 					{
 						tscIndex,
@@ -675,22 +669,6 @@ namespace MikuMikuWorld
 						}
 					}
 					
-					bool isHeadNoteHider = (sEntityArchetype == "NoteHider") &&
-					    (layerHeadNoteHiders.contains(targetLayerID) && layerHeadNoteHiders.at(targetLayerID) == sEntityName);
-
-					if (isHeadNoteHider)
-					{
-						continue;
-					}
-
-					bool isHeadConnectorHider = (sEntityArchetype == "ConnectorHider") &&
-					    (layerHeadConnectorHiders.contains(targetLayerID) && layerHeadConnectorHiders.at(targetLayerID) == sEntityName);
-
-					if (isHeadConnectorHider)
-					{
-						continue;
-					}
-
 					score.hiders[hIndex] = Hider{
 						hIndex,
 						static_cast<int>(TICKS_PER_BEAT * beat),
@@ -1667,7 +1645,7 @@ namespace MikuMikuWorld
 							{
 								SerializedSpeedChange sscExpl{};
 								sscExpl.tick = b;
-								sscExpl.speed = sc.speed;
+								sscExpl.speed = rightProduct;
 								sscExpl.interpolation = sc.interpolation;
 								sscExpl.lane = sc.lane;
 								sscExpl.isExplicit = true;
