@@ -1795,25 +1795,79 @@ namespace MikuMikuWorld
 					context.selectedSpeedChanges.clear();
 					context.selectedTimeSkips.clear();
 					context.selectedHiders.clear();
-				}
 
-				if (sublayerID != 0)
-				{
-					for (const auto& [id, n] : context.score.notes)
-						if (n.sublayer_id == sublayerID) context.selectedNotes.insert(id);
-					for (const auto& [id, sc] : context.score.speedChanges)
-						if (sc.sublayer_id == sublayerID) context.selectedSpeedChanges.insert(id);
-					for (const auto& [id, ts] : context.score.timeSkips)
-						if (ts.sublayer_id == sublayerID) context.selectedTimeSkips.insert(id);
-					for (const auto& [id, h] : context.score.hiders)
-						if (h.sublayer_id == sublayerID) context.selectedHiders.insert(id);
+					if (sublayerID != 0)
+					{
+						for (const auto& [id, n] : context.score.notes)
+							if (n.sublayer_id == sublayerID) context.selectedNotes.insert(id);
+						for (const auto& [id, sc] : context.score.speedChanges)
+							if (sc.sublayer_id == sublayerID) context.selectedSpeedChanges.insert(id);
+						for (const auto& [id, ts] : context.score.timeSkips)
+							if (ts.sublayer_id == sublayerID) context.selectedTimeSkips.insert(id);
+						for (const auto& [id, h] : context.score.hiders)
+							if (h.sublayer_id == sublayerID) context.selectedHiders.insert(id);
+					}
+					else
+					{
+						if (noteID != -1) context.selectedNotes.insert(noteID);
+						if (scID != -1) context.selectedSpeedChanges.insert(scID);
+						if (tsID != -1) context.selectedTimeSkips.insert(tsID);
+						if (hiderID != -1) context.selectedHiders.insert(hiderID);
+					}
 				}
 				else
 				{
-					if (noteID != -1) context.selectedNotes.insert(noteID);
-					if (scID != -1) context.selectedSpeedChanges.insert(scID);
-					if (tsID != -1) context.selectedTimeSkips.insert(tsID);
-					if (hiderID != -1) context.selectedHiders.insert(hiderID);
+					if (sublayerID != 0)
+					{
+						bool allSelected = true;
+						for (const auto& [id, n] : context.score.notes)
+							if (n.sublayer_id == sublayerID && !context.selectedNotes.contains(id)) { allSelected = false; break; }
+						if (allSelected)
+						{
+							for (const auto& [id, sc] : context.score.speedChanges)
+								if (sc.sublayer_id == sublayerID && !context.selectedSpeedChanges.contains(id)) { allSelected = false; break; }
+						}
+						if (allSelected)
+						{
+							for (const auto& [id, ts] : context.score.timeSkips)
+								if (ts.sublayer_id == sublayerID && !context.selectedTimeSkips.contains(id)) { allSelected = false; break; }
+						}
+						if (allSelected)
+						{
+							for (const auto& [id, h] : context.score.hiders)
+								if (h.sublayer_id == sublayerID && !context.selectedHiders.contains(id)) { allSelected = false; break; }
+						}
+
+						if (allSelected)
+						{
+							for (const auto& [id, n] : context.score.notes)
+								if (n.sublayer_id == sublayerID) context.selectedNotes.erase(id);
+							for (const auto& [id, sc] : context.score.speedChanges)
+								if (sc.sublayer_id == sublayerID) context.selectedSpeedChanges.erase(id);
+							for (const auto& [id, ts] : context.score.timeSkips)
+								if (ts.sublayer_id == sublayerID) context.selectedTimeSkips.erase(id);
+							for (const auto& [id, h] : context.score.hiders)
+								if (h.sublayer_id == sublayerID) context.selectedHiders.erase(id);
+						}
+						else
+						{
+							for (const auto& [id, n] : context.score.notes)
+								if (n.sublayer_id == sublayerID) context.selectedNotes.insert(id);
+							for (const auto& [id, sc] : context.score.speedChanges)
+								if (sc.sublayer_id == sublayerID) context.selectedSpeedChanges.insert(id);
+							for (const auto& [id, ts] : context.score.timeSkips)
+								if (ts.sublayer_id == sublayerID) context.selectedTimeSkips.insert(id);
+							for (const auto& [id, h] : context.score.hiders)
+								if (h.sublayer_id == sublayerID) context.selectedHiders.insert(id);
+						}
+					}
+					else
+					{
+						if (noteID != -1) { if (context.selectedNotes.contains(noteID)) context.selectedNotes.erase(noteID); else context.selectedNotes.insert(noteID); }
+						if (scID != -1) { if (context.selectedSpeedChanges.contains(scID)) context.selectedSpeedChanges.erase(scID); else context.selectedSpeedChanges.insert(scID); }
+						if (tsID != -1) { if (context.selectedTimeSkips.contains(tsID)) context.selectedTimeSkips.erase(tsID); else context.selectedTimeSkips.insert(tsID); }
+						if (hiderID != -1) { if (context.selectedHiders.contains(hiderID)) context.selectedHiders.erase(hiderID); else context.selectedHiders.insert(hiderID); }
+					}
 				}
 			}
 			else

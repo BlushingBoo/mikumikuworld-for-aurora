@@ -1288,11 +1288,10 @@ namespace MikuMikuWorld
 			entityData.clear();
 
 			// Serialize beat 0 initial TimeScaleChange entity
-			float initialHeadSpeed = ungroupedLayerSpeedChanges.empty() ? 1.0f : ungroupedLayerSpeedChanges.front().speed;
 			entityData.push_back({{"name", "group"}, {"ref", "g" + layer.layer_name}});
 			entityData.push_back({{"name", "#BEAT"}, {"value", 0.0f}});
 			entityData.push_back({{"name", "lane"}, {"value", 0.0f}});
-			entityData.push_back({{"name", "#TIMESCALE"}, {"value", initialHeadSpeed}});
+			entityData.push_back({{"name", "#TIMESCALE"}, {"value", 1.0f}});
 			if (!firstUserItemRef.empty())
 			{
 				entityData.push_back({{"name", "next"}, {"ref", firstUserItemRef}});

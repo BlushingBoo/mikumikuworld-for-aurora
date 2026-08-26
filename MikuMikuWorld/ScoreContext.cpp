@@ -2683,7 +2683,7 @@ namespace MikuMikuWorld
 			return false;
 		}
 
-		if (selectedNotes.size() + selectedSpeedChanges.size() + selectedTimeSkips.size() + selectedHiders.size() < 2)
+		if (selectedNotes.size() < 1 || (selectedSpeedChanges.size() + selectedTimeSkips.size() + selectedHiders.size()) < 1)
 		{
 			return false;
 		}
