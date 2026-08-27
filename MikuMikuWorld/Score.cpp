@@ -1320,6 +1320,10 @@ namespace MikuMikuWorld
 						entityData.push_back({{"name", "width"}, {"value", ungroupedSpeedChange.width}});
 					if (ungroupedSpeedChange.interpolation)
 						entityData.push_back({{"name", "ease"}, {"value", 1.0f}});
+					if (ungroupedSpeedChange.speedProduct)
+						entityData.push_back({{"name", "speed_product"}, {"value", 1.0f}});
+					if (ungroupedSpeedChange.speedAddition)
+						entityData.push_back({{"name", "speed_addition"}, {"value", 1.0f}});
 
 					if (!nextRef.empty())
 					{
