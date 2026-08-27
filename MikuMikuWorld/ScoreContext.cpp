@@ -1452,6 +1452,7 @@ namespace MikuMikuWorld
 	void ScoreContext::cancelPaste()
 	{
 		pasteData.pasting = false;
+		pasteData.isFlipped = false;
 	}
 
 	void ScoreContext::doPasteData(const json &data, const bool flip)
@@ -1548,6 +1549,7 @@ namespace MikuMikuWorld
 				sc.width = jsonIO::tryGetValue<float>(entry, "width", 1.0f);
 				sc.interpolation = jsonIO::tryGetValue<bool>(entry, "interpolation", false);
 				sc.speedProduct = jsonIO::tryGetValue<bool>(entry, "speed_product", false);
+				sc.speedAddition = jsonIO::tryGetValue<bool>(entry, "speed_addition", false);
 				sc.marker = jsonIO::tryGetValue<int>(entry, "marker", 0);
 				sc.comment = jsonIO::tryGetValue<std::string>(entry, "comment", "");
 				sc.layer_id = selectedLayer;
@@ -1644,6 +1646,7 @@ namespace MikuMikuWorld
 							  pasteData.timeSkips.empty() &&
 							  pasteData.hiders.empty()
 							  );
+		pasteData.isFlipped = pasteData.pasting ? flip : false;
 		if (pasteData.pasting)
 		{
 			// find the lane in which the cursor is in the middle of pasted notes
@@ -1862,6 +1865,7 @@ namespace MikuMikuWorld
 		});
 
 		pasteData.pasting = false;
+		pasteData.isFlipped = false;
 
 		if (cutSelected && !isCutSelectionAlreadyPasted)
 		{
@@ -1877,7 +1881,7 @@ namespace MikuMikuWorld
 	{
 		if (pasteData.pasting)
 		{
-			if (flip)
+			if (flip != pasteData.isFlipped)
 			{
 				flipPasteData();
 			}
@@ -2025,6 +2029,8 @@ namespace MikuMikuWorld
 		{
 			pasteData.midLane = (left + right) / 2;
 		}
+
+		pasteData.isFlipped = !pasteData.isFlipped;
 	}
 
 	void ScoreContext::mirrorPasteData()
@@ -2620,7 +2626,10 @@ namespace MikuMikuWorld
 		std::unordered_set<int> holds;
 		for (const auto id : selectedNotes)
 		{
-			const auto &note = score.notes.at(id);
+			const auto it = score.notes.find(id);
+			if (it == score.notes.end())
+				continue;
+			const auto &note = it->second;
 			if (note.isHoldStart(score.holdNotes))
 			{
 				holds.insert(note.ID);
@@ -2632,6 +2641,146 @@ namespace MikuMikuWorld
 		}
 
 		return holds;
+	}
+
+	void ScoreContext::normalizeHold(int holdID)
+	{
+		auto holdIt = score.holdNotes.find(holdID);
+		if (holdIt == score.holdNotes.end())
+		{
+			return;
+		}
+
+		HoldNote hold = holdIt->second;
+		std::vector<int> allNoteIDs;
+		allNoteIDs.push_back(hold.hold_start.ID);
+		for (const auto& step : hold.steps)
+		{
+			allNoteIDs.push_back(step.ID);
+		}
+		allNoteIDs.push_back(hold.hold_end.ID);
+
+		std::vector<Note*> notesList;
+		for (int nid : allNoteIDs)
+		{
+			auto nIt = score.notes.find(nid);
+			if (nIt != score.notes.end())
+			{
+				if (std::find(notesList.begin(), notesList.end(), &nIt->second) == notesList.end())
+				{
+					notesList.push_back(&nIt->second);
+				}
+			}
+		}
+
+		if (notesList.size() < 2)
+		{
+			return;
+		}
+
+		// Separate non-skip notes from skip notes
+		std::vector<Note*> nonSkipNotes;
+		std::vector<Note*> skipNotes;
+		for (Note* n : notesList)
+		{
+			if (n->getStepType() == HoldStepType::Skip)
+			{
+				skipNotes.push_back(n);
+			}
+			else
+			{
+				nonSkipNotes.push_back(n);
+			}
+		}
+
+		if (nonSkipNotes.size() < 2)
+		{
+			std::stable_sort(notesList.begin(), notesList.end(), [](const Note* a, const Note* b) {
+				return a->tick == b->tick ? a->lane < b->lane : a->tick < b->tick;
+			});
+			notesList.front()->setStepType(HoldStepType::Normal);
+			notesList.back()->setStepType(HoldStepType::Normal);
+			nonSkipNotes.clear();
+			skipNotes.clear();
+			for (Note* n : notesList)
+			{
+				if (n->getStepType() == HoldStepType::Skip)
+					skipNotes.push_back(n);
+				else
+					nonSkipNotes.push_back(n);
+			}
+		}
+
+		std::stable_sort(nonSkipNotes.begin(), nonSkipNotes.end(), [](const Note* a, const Note* b) {
+			return a->tick == b->tick ? a->lane < b->lane : a->tick < b->tick;
+		});
+
+		Note* startNotePtr = nonSkipNotes.front();
+		Note* endNotePtr = nonSkipNotes.back();
+
+		for (Note* s : skipNotes)
+		{
+			s->tick = std::clamp(s->tick, startNotePtr->tick, endNotePtr->tick);
+		}
+
+		std::stable_sort(notesList.begin(), notesList.end(), [](const Note* a, const Note* b) {
+			return a->tick == b->tick ? a->lane < b->lane : a->tick < b->tick;
+		});
+
+		int oldStartID = holdID;
+		int newStartID = startNotePtr->ID;
+
+		if (newStartID != oldStartID)
+		{
+			score.holdNotes.erase(oldStartID);
+			score.holdNotes[newStartID] = hold;
+			holdIt = score.holdNotes.find(newStartID);
+		}
+
+		HoldNote& curHold = holdIt->second;
+
+		// 1. Hold Start
+		Note& newStart = *startNotePtr;
+		newStart.parentID = -1;
+		if (!newStart.isFlick())
+		{
+			newStart.setType(NoteType::HoldStart);
+		}
+		if (newStart.getStepType() == HoldStepType::Skip)
+		{
+			newStart.setStepType(HoldStepType::Normal);
+		}
+		curHold.hold_start.ID = newStart.ID;
+		curHold.hold_start.step_type = newStart.getStepType();
+
+		// 2. Hold End
+		Note& newEnd = *endNotePtr;
+		newEnd.parentID = newStartID;
+		if (!newEnd.isFlick())
+		{
+			newEnd.setType(NoteType::HoldEnd);
+		}
+		if (newEnd.getStepType() == HoldStepType::Skip)
+		{
+			newEnd.setStepType(HoldStepType::Normal);
+		}
+		curHold.hold_end.ID = newEnd.ID;
+		curHold.hold_end.step_type = newEnd.getStepType();
+
+		// 3. Hold Mids
+		curHold.steps.clear();
+		for (Note* mid : notesList)
+		{
+			if (mid->ID == newStart.ID || mid->ID == newEnd.ID)
+				continue;
+
+			mid->parentID = newStartID;
+			if (!mid->isFlick())
+			{
+				mid->setType(NoteType::HoldMid);
+			}
+			curHold.steps.push_back({ mid->ID, mid->getStepType() });
+		}
 	}
 
 	double ScoreContext::getTimeAtCurrentTick() const

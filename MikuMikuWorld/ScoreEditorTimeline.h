@@ -302,6 +302,7 @@ namespace MikuMikuWorld
 
 		/// @brief Displays the copied elements in a shade after pasting (and before clicking to place)
 		void previewPaste();
+		void drawDragBoundIndicators();
 
 		void executeInput(const EditArgs &edit);
 		void insertTap(const EditArgs &edit) const;

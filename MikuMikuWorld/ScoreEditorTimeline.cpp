@@ -493,49 +493,10 @@ namespace MikuMikuWorld
 
 	void ScoreEditorTimeline::updateHolds()
 	{
-		// This is where we extend a hold note if the user places a hold mid above a hold end
-		const float minLane = MIN_LANE - 2 - scoreContext.score.metadata.laneExtension;
-		const float maxLane = MAX_LANE + 2 + scoreContext.score.metadata.laneExtension;
-
 		const auto holds = scoreContext.getHoldsFromSelection();
 		for (const auto id : holds)
 		{
-			auto holdIt = scoreContext.score.holdNotes.find(id);
-			auto startIt = scoreContext.score.notes.find(id);
-			if (holdIt == scoreContext.score.holdNotes.end() || startIt == scoreContext.score.notes.end())
-			{
-				continue;
-			}
-
-			HoldNote& hold = holdIt->second;
-			Note& start = startIt->second;
-
-			auto endIt = scoreContext.score.notes.find(hold.hold_end.ID);
-			if (endIt == scoreContext.score.notes.end())
-			{
-				continue;
-			}
-			Note& end = endIt->second;
-
-			// Ensure the start is below the end
-			if (start.tick > end.tick)
-			{
-				// Enable undo/redo mechanism for these changes
-				auto prev = scoreContext.score;
-
-				std::swap(start.tick, end.tick);
-				std::swap(start.lane, end.lane);
-				std::swap(start.width, end.width);
-
-				scoreContext.pushHistory("Swap hold start with hold end", prev, scoreContext.score);
-			}
-
-			// Ensure the mids are between the start and the end
-			if (hold.steps.size())
-			{
-				hold.sortHoldSteps(scoreContext.score);
-			}
-
+			scoreContext.normalizeHold(id);
 			skipUpdateAfterSortingSteps = true;
 		}
 	}
@@ -636,10 +597,11 @@ namespace MikuMikuWorld
 				if (scIt == scoreContext.score.speedChanges.end())
 					continue;
 				auto& speedChange = scIt->second;
-				if (speedChange.speed != 1.0f || speedChange.speedProduct)
+				if (speedChange.speed != 1.0f || speedChange.speedProduct || speedChange.speedAddition)
 				{
 					speedChange.speed = 1.0f;
 					speedChange.speedProduct = false;
+					speedChange.speedAddition = false;
 					speedChange.interpolation = false;
 					edited = true;
 				}
@@ -1020,12 +982,22 @@ namespace MikuMikuWorld
 				}
 			}
 
+			if (toggleConnector)
+			{
+				if (!sc.speedAddition)
+				{
+					sc.speedAddition = true;
+					edited = true;
+				}
+			}
+
 			if (resetProps)
 			{
-				if (sc.interpolation || sc.speedProduct)
+				if (sc.interpolation || sc.speedProduct || sc.speedAddition)
 				{
 					sc.interpolation = false;
 					sc.speedProduct = false;
+					sc.speedAddition = false;
 					edited = true;
 				}
 			}
@@ -1117,11 +1089,21 @@ namespace MikuMikuWorld
 				}
 			}
 
+			if (toggleConnector)
+			{
+				if (!hider.opacityMultiplication)
+				{
+					hider.opacityMultiplication = true;
+					edited = true;
+				}
+			}
+
 			if (resetProps)
 			{
-				if (hider.interpolation)
+				if (hider.interpolation || hider.opacityMultiplication)
 				{
 					hider.interpolation = false;
+					hider.opacityMultiplication = false;
 					edited = true;
 				}
 			}
@@ -2220,21 +2202,26 @@ namespace MikuMikuWorld
 		}
 
 		const auto pasting = scoreContext.pasteData.pasting;
-		if (pasting && mouseInTimeline && !playing)
+		if (pasting && !playing)
 		{
-			scoreContext.pasteData.offsetTicks = hoverTick;
-			if (!scoreContext.pasteData.notes.empty())
+			if (mouseInTimeline)
 			{
+				scoreContext.pasteData.offsetTicks = hoverTick;
 				hoverLane = std::floor(positionToLane(mousePos.x));
 			}
-			else
-			{
-				hoverLane = std::floor(positionToLane(mousePos.x));
-			}
+
 			previewPaste();
-			if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+
+			if (mouseInTimeline)
 			{
-				scoreContext.confirmPaste();
+				if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+				{
+					scoreContext.confirmPaste();
+				}
+				else if (ImGui::IsMouseClicked(ImGuiMouseButton_Right))
+				{
+					scoreContext.cancelPaste();
+				}
 			}
 			else if (ImGui::IsMouseClicked(ImGuiMouseButton_Right))
 			{
@@ -2376,6 +2363,7 @@ namespace MikuMikuWorld
 			    0, 0, h.layer_id == scoreContext.selectedLayer,
 			    false); // isPreview = false
 		}
+		drawDragBoundIndicators();
 		skipUpdateAfterSortingSteps = false;
 
 		scoreRenderer->endBatch();
@@ -2837,6 +2825,7 @@ namespace MikuMikuWorld
 				(float)edit.noteWidth,
 				edit.speedChangeInterpolation || edit.hiderInterpolation,
 				isConnector,
+				false,
 				0,
 				""
 			};
@@ -3888,10 +3877,49 @@ namespace MikuMikuWorld
 					}
 				for (const auto id : scoreContext.getHoldsFromSelection())
 				{
-					if (auto holdIt = scoreContext.score.holdNotes.find(id); holdIt != scoreContext.score.holdNotes.end())
+					auto holdIt = scoreContext.score.holdNotes.find(id);
+					if (holdIt == scoreContext.score.holdNotes.end())
+						continue;
+
+					const auto& hold = holdIt->second;
+					auto startIt = scoreContext.score.notes.find(hold.hold_start.ID);
+					auto endIt = scoreContext.score.notes.find(hold.hold_end.ID);
+					if (startIt == scoreContext.score.notes.end() || endIt == scoreContext.score.notes.end())
+						continue;
+
+					Note& startNote = startIt->second;
+					Note& endNote = endIt->second;
+
+					int minSkipTick = std::numeric_limits<int>::max();
+					int maxSkipTick = std::numeric_limits<int>::min();
+					bool hasSkip = false;
+
+					for (const auto& step : hold.steps)
 					{
-						holdIt->second.sortHoldSteps(scoreContext.score);
+						auto stepIt = scoreContext.score.notes.find(step.ID);
+						if (stepIt != scoreContext.score.notes.end() && stepIt->second.getStepType() == HoldStepType::Skip)
+						{
+							hasSkip = true;
+							Note& skipNote = stepIt->second;
+							skipNote.tick = std::clamp(skipNote.tick, startNote.tick, endNote.tick);
+							minSkipTick = std::min(minSkipTick, skipNote.tick);
+							maxSkipTick = std::max(maxSkipTick, skipNote.tick);
+						}
 					}
+
+					if (hasSkip)
+					{
+						if (startNote.tick > minSkipTick)
+						{
+							startNote.tick = minSkipTick;
+						}
+						if (endNote.tick < maxSkipTick)
+						{
+							endNote.tick = maxSkipTick;
+						}
+					}
+
+					scoreContext.normalizeHold(id);
 				}
 			}
 		}
@@ -4523,7 +4551,7 @@ namespace MikuMikuWorld
 			const auto xl2 = std::lerp(startX1, endX1, percent2) - 2;
 			const auto xr2 = std::lerp(startX2, endX2, percent2) + 2;
 
-			const int baseZ = isPreview ? 50 : 0;
+			const int baseZ = isPreview ? 80 : 0;
 			const auto z =
 			    baseZ + ((selectedLayer == -1 || ((y < steps / 2) ? n1 : n2).layer_id == selectedLayer)
 			        ? 10
@@ -4616,113 +4644,78 @@ namespace MikuMikuWorld
 
 		if (drawConnectors)
 		{
-			if (hold_note.steps.size())
+			// Collect all valid note IDs in this hold
+			std::vector<int> nodeIDs;
+			if (notes.find(hold_note.hold_start.ID) != notes.end())
+				nodeIDs.push_back(hold_note.hold_start.ID);
+			for (const auto& step : hold_note.steps)
 			{
-				// Draw the hold mids and the necessary hold connectors of hold notes with at least 1
-				// hold mid
-				static constexpr auto isSkipStep = [](const HoldStep& step)
-				{ return step.step_type == HoldStepType::Skip; };
-
-				int s1 = -1;
-				int s2 = -1;
-
-				// Draw the hold connectors
-				if (holdHeight)
-				{
-					auto getSegmentTint = [](CustomSoundEffect connSfx, Color baseTint) -> Color
-					{
-						if (connSfx == CustomSoundEffect::Alt2)
-							return Color(1.0f, 0.5f, 0.0f, baseTint.a);
-						else if (connSfx == CustomSoundEffect::Alt3)
-							return Color(0.0f, 0.75f, 0.75f, baseTint.a);
-						else if (connSfx == CustomSoundEffect::Alt4)
-							return Color(0.5f, 0.0f, 0.5f, baseTint.a);
-						else if (connSfx == CustomSoundEffect::Mute)
-							return Color(1.0f, 0.0f, 0.0f, baseTint.a);
-						return baseTint;
-					};
-
-					auto getEffectiveNote = [this, &notes](const Note& n) -> Note
-					{
-						if (n.getStepType() == HoldStepType::Skip)
-						{
-							Note copy = n;
-							const auto [holdNoteBelow, holdNoteAbove] =
-							    n.getNonSkippedHoldStepNeighbours(scoreContext.score);
-
-							if (holdNoteBelow.has_value() && holdNoteAbove.has_value())
-							{
-								const float ySelf = tickToPosition(n.tick);
-								const float yBelow = tickToPosition(holdNoteBelow.value().get().tick);
-								const float yAbove = tickToPosition(holdNoteAbove.value().get().tick);
-								const float ratio = (ySelf - yBelow) / (yAbove - yBelow);
-
-								copy.lane = std::lerp(holdNoteBelow.value().get().lane,
-								                      holdNoteAbove.value().get().lane, ratio);
-								copy.width = std::lerp(holdNoteBelow.value().get().width,
-								                       holdNoteAbove.value().get().width, ratio);
-							}
-							return copy;
-						}
-						return n;
-					};
-
-					for (int i = 0; i < hold_note.steps.size(); ++i)
-					{
-						s2 = i;
-						auto n1It = s1 == -1 ? startIt : notes.find(hold_note.steps[s1].ID);
-						auto n2It = notes.find(hold_note.steps[s2].ID);
-						if (n1It == notes.end() || n2It == notes.end())
-						{
-							continue;
-						}
-
-						const Note& raw_n1 = n1It->second;
-						const Note& raw_n2 = n2It->second;
-
-						Note n1 = getEffectiveNote(raw_n1);
-						Note n2 = getEffectiveNote(raw_n2);
-						
-						CustomSoundEffect segmentSfx = n2.connectorSfx;
-						Color segmentTint = getSegmentTint(segmentSfx, tint_);
-
-						drawHoldCurve(n1, n2, segmentTint, offsetTicks, offsetLane, 1, 1,
-						              selectedLayer, segmentSfx, isPreview);
-
-						s1 = s2;
-					}
-
-					auto n1It = s1 == -1 ? startIt : notes.find(hold_note.steps[s1].ID);
-					if (n1It != notes.end())
-					{
-						const Note& raw_n1 = n1It->second;
-						Note n1 = getEffectiveNote(raw_n1);
-						Note n2 = getEffectiveNote(holdEnd);
-
-						CustomSoundEffect segmentSfx = holdEnd.connectorSfx;
-						Color segmentTint = getSegmentTint(segmentSfx, tint_);
-
-						drawHoldCurve(n1, n2, segmentTint, offsetTicks, offsetLane, 1, 1,
-						              selectedLayer, segmentSfx, isPreview);
-					}
-				}
+				if (notes.find(step.ID) != notes.end())
+					nodeIDs.push_back(step.ID);
 			}
-			else
-			{
-				// Draw hold connectors of hold notes with no mids (i.e. hold notes composed of only
-				// start and end notes)
-				CustomSoundEffect segmentSfx = holdEnd.connectorSfx;
-				Color segmentTint = tint_;
-				if (segmentSfx == CustomSoundEffect::Alt2)
-					segmentTint = Color(1.0f, 0.5f, 0.0f, tint_.a);
-				else if (segmentSfx == CustomSoundEffect::Alt3)
-					segmentTint = Color(0.0f, 0.75f, 0.75f, tint_.a);
-				else if (segmentSfx == CustomSoundEffect::Alt4)
-					segmentTint = Color(0.5f, 0.0f, 0.5f, tint_.a);
-				else if (segmentSfx == CustomSoundEffect::Mute)
-					segmentTint = Color(1.0f, 0.0f, 0.0f, tint_.a);
+			if (notes.find(hold_note.hold_end.ID) != notes.end())
+				nodeIDs.push_back(hold_note.hold_end.ID);
 
-				drawHoldCurve(holdStart, holdEnd, segmentTint, offsetTicks, offsetLane, 1, 1,
+			// Sort by tick ascending (and lane if tick is same)
+			std::stable_sort(nodeIDs.begin(), nodeIDs.end(), [&notes](int a, int b) {
+				const auto itA = notes.find(a);
+				const auto itB = notes.find(b);
+				if (itA == notes.end() || itB == notes.end()) return false;
+				const auto& nA = itA->second;
+				const auto& nB = itB->second;
+				return nA.tick == nB.tick ? nA.lane < nB.lane : nA.tick < nB.tick;
+			});
+
+			auto getSegmentTint = [](CustomSoundEffect connSfx, Color baseTint) -> Color
+			{
+				if (connSfx == CustomSoundEffect::Alt2)
+					return Color(1.0f, 0.5f, 0.0f, baseTint.a);
+				else if (connSfx == CustomSoundEffect::Alt3)
+					return Color(0.0f, 0.75f, 0.75f, baseTint.a);
+				else if (connSfx == CustomSoundEffect::Alt4)
+					return Color(0.5f, 0.0f, 0.5f, baseTint.a);
+				else if (connSfx == CustomSoundEffect::Mute)
+					return Color(1.0f, 0.0f, 0.0f, baseTint.a);
+				return baseTint;
+			};
+
+			auto getEffectiveNote = [this, &notes, &hold_note](const Note& n) -> Note
+			{
+				if (n.getStepType() == HoldStepType::Skip)
+				{
+					Note copy = n;
+					const auto [holdNoteBelow, holdNoteAbove] =
+					    n.getNonSkippedHoldStepNeighbours(hold_note, notes);
+
+					if (holdNoteBelow.has_value() && holdNoteAbove.has_value())
+					{
+						const float ySelf = tickToPosition(n.tick);
+						const float yBelow = tickToPosition(holdNoteBelow.value().get().tick);
+						const float yAbove = tickToPosition(holdNoteAbove.value().get().tick);
+						const float ratio = (yAbove == yBelow) ? 0.0f : ((ySelf - yBelow) / (yAbove - yBelow));
+
+						copy.lane = std::lerp(holdNoteBelow.value().get().lane,
+						                      holdNoteAbove.value().get().lane, ratio);
+						copy.width = std::lerp(holdNoteBelow.value().get().width,
+						                       holdNoteAbove.value().get().width, ratio);
+					}
+					return copy;
+				}
+				return n;
+			};
+
+			for (size_t i = 0; i + 1 < nodeIDs.size(); ++i)
+			{
+				const Note& raw_n1 = notes.find(nodeIDs[i])->second;
+				const Note& raw_n2 = notes.find(nodeIDs[i + 1])->second;
+
+				Note n1 = getEffectiveNote(raw_n1);
+				Note n2 = getEffectiveNote(raw_n2);
+
+				CustomSoundEffect segmentSfx = n2.connectorSfx;
+				Color segmentTint = getSegmentTint(segmentSfx, tint_);
+
+				drawHoldCurve(n1, n2, segmentTint, offsetTicks, offsetLane, 1, 1,
 				              selectedLayer, segmentSfx, isPreview);
 			}
 		}
@@ -4802,7 +4795,7 @@ namespace MikuMikuWorld
 		Vector2 notePosition{ laneToPosition(note.lane + offsetLane),
 			                  getNoteYPosFromTick(note.tick + offsetTick) };
 
-		const int baseZ = isPreview ? 50 : (isOnSelectedLayer ? 70 : 30);
+		const int baseZ = isPreview ? 90 : (isOnSelectedLayer ? 70 : 30);
 		const auto z = baseZ + (int)ZIndex::Note;
 
 		if (note.getStepType() == HoldStepType::Skip)
@@ -4813,26 +4806,32 @@ namespace MikuMikuWorld
 			                          "timeline_hold_step_skipped", tint, z + 1);
 
 			// Set the display lane of the skipped hold step
-			const auto [holdNoteBelow, holdNoteAbove] =
-			    note.getNonSkippedHoldStepNeighbours(scoreContext.score);
-
-			if (holdNoteBelow.has_value() && holdNoteAbove.has_value())
+			const auto& holdsMap = isPreview ? scoreContext.pasteData.holds : scoreContext.score.holdNotes;
+			const auto& notesMap = isPreview ? scoreContext.pasteData.notes : scoreContext.score.notes;
+			const auto holdIt = holdsMap.find(note.parentID);
+			if (holdIt != holdsMap.end())
 			{
-				const float ySelf = tickToPosition(note.tick);
-				const float yBelow = tickToPosition(holdNoteBelow.value().get().tick);
-				const float yAbove = tickToPosition(holdNoteAbove.value().get().tick);
-				const float ratio = (ySelf - yBelow) / (yAbove - yBelow);
+				const auto [holdNoteBelow, holdNoteAbove] =
+				    note.getNonSkippedHoldStepNeighbours(holdIt->second, notesMap);
 
-				// The note itself is drawn at the interpolation point not at the placement point
-				// Hence, all subsequent note decorations will be positioned relative to the
-				// interpolation point
-				notePosition.x =
-				    std::lerp(laneToPosition(holdNoteBelow.value().get().lane + offsetLane),
-				              laneToPosition(holdNoteAbove.value().get().lane + offsetLane), ratio);
+				if (holdNoteBelow.has_value() && holdNoteAbove.has_value())
+				{
+					const float ySelf = tickToPosition(note.tick);
+					const float yBelow = tickToPosition(holdNoteBelow.value().get().tick);
+					const float yAbove = tickToPosition(holdNoteAbove.value().get().tick);
+					const float ratio = (yAbove == yBelow) ? 0.0f : ((ySelf - yBelow) / (yAbove - yBelow));
 
-				// Store the lane of the interpolated position of the note for overlapping detection
-				// purposes
-				note.skip_lane = positionToLane(notePosition.x);
+					// The note itself is drawn at the interpolation point not at the placement point
+					// Hence, all subsequent note decorations will be positioned relative to the
+					// interpolation point
+					notePosition.x =
+					    std::lerp(laneToPosition(holdNoteBelow.value().get().lane + offsetLane),
+					              laneToPosition(holdNoteAbove.value().get().lane + offsetLane), ratio);
+
+					// Store the lane of the interpolated position of the note for overlapping detection
+					// purposes
+					note.skip_lane = positionToLane(notePosition.x);
+				}
 			}
 		}
 
@@ -4934,7 +4933,7 @@ namespace MikuMikuWorld
 				    const auto& h = otherHider.second;
 				    return h.tick == note.tick && h.lane == thisNoteLane;
 			    });
-			const auto nonWarnedOverlappingNote = std::ranges::find_if(
+			const auto overlappingNote = std::ranges::find_if(
 			    scoreContext.score.notes,
 			    [&note, thisNoteLane](const auto& otherNote)
 			    {
@@ -4945,30 +4944,14 @@ namespace MikuMikuWorld
 
 				    return note.ID >= 0 && otherNote.first != note.ID && otherNoteLane == thisNoteLane &&
 				           otherNote.second.tick == note.tick &&
-				           !otherNote.second.overlapWarnShown &&
 				           otherNoteHoldType != HoldStepType::Hidden;
 			    });
-			const auto warnedOverlappingNote = std::ranges::find_if(
-			    scoreContext.score.notes,
-			    [&note, thisNoteLane](const auto& otherNote)
-			    {
-				    const auto otherNoteHoldType = otherNote.second.getStepType();
-				    const auto otherNoteLane = otherNoteHoldType == HoldStepType::Skip
-				                                   ? otherNote.second.skip_lane
-				                                   : otherNote.second.lane;
 
-				    return note.ID >= 0 && otherNote.first != note.ID && otherNoteLane == thisNoteLane &&
-				           otherNote.second.tick == note.tick &&
-				           otherNote.second.overlapWarnShown &&
-				           otherNoteHoldType != HoldStepType::Hidden;
-			    });
-			if ((nonWarnedOverlappingNote != scoreContext.score.notes.cend() ||
-			     overlappingSpeedChange != scoreContext.score.speedChanges.cend() ||
-			     overlappingTimeSkip != scoreContext.score.timeSkips.cend() ||
-			     overlappingHider != scoreContext.score.hiders.cend()) &&
-			    warnedOverlappingNote == scoreContext.score.notes.cend())
+			if (overlappingNote != scoreContext.score.notes.cend() ||
+			    overlappingSpeedChange != scoreContext.score.speedChanges.cend() ||
+			    overlappingTimeSkip != scoreContext.score.timeSkips.cend() ||
+			    overlappingHider != scoreContext.score.hiders.cend())
 			{
-				note.overlapWarnShown = true;
 				int roundedLane = std::round(thisNoteLane);
 				if (drawnOverlapPositions.find({note.tick, roundedLane}) == drawnOverlapPositions.end())
 				{
@@ -4998,7 +4981,7 @@ namespace MikuMikuWorld
 		{
 			if (other.ID == sc.ID)
 				continue;
-			if (other.layer_id == sc.layer_id && other.sublayer_id == sc.sublayer_id)
+			if (other.layer_id == sc.layer_id && other.sublayer_id == sc.sublayer_id && other.speedAddition == sc.speedAddition)
 			{
 				if (other.tick < sc.tick || (other.tick == sc.tick && other.lane < sc.lane))
 				{
@@ -5110,7 +5093,8 @@ namespace MikuMikuWorld
 
 		for (const auto& [_, other] : scoreContext.score.hiders)
 		{
-			if (other.layer_id == hider.layer_id && other.sublayer_id == hider.sublayer_id && other.isConnector == hider.isConnector)
+			if (other.layer_id == hider.layer_id && other.sublayer_id == hider.sublayer_id &&
+			    other.isConnector == hider.isConnector && other.opacityMultiplication == hider.opacityMultiplication)
 			{
 				if (other.ID == hider.ID)
 					continue;
@@ -5170,7 +5154,7 @@ namespace MikuMikuWorld
 		if (notePosition.y < 0.f || notePosition.y > size.y + position.y + 100.f)
 			return; // Visibility check
 
-		const int baseZ = isPreview ? 50 : (isOnSelectedLayer ? 70 : 30);
+		const int baseZ = isPreview ? 90 : (isOnSelectedLayer ? 70 : 30);
 		const auto z = baseZ + (int)ZIndex::Note;
 
 		bool pos = speedChange.speed >= 0;
@@ -5207,6 +5191,16 @@ namespace MikuMikuWorld
 			    { laneWidth / 3.0f, laneWidth / 2.5f }, "note_grouped_marker", tint, z);
 		}
 
+		if (speedChange.speedAddition)
+		{
+			float badgeSize = laneWidth * 0.33f;
+			float badgeX = drawX + actualWidth * 0.5f + laneWidth * 0.40f;
+			float badgeY = notePosition.y - laneWidth * 0.12f;
+			scoreRenderer->drawSprite(
+			    { badgeX, badgeY },
+			    { badgeSize, badgeSize }, "timeline_speed_addition", tint, z + 1);
+		}
+
 		if (speedChange.marker > 0)
 		{
 			const char* markerTex = speedChange.marker == 1   ? "timeline_mistake_comment"
@@ -5220,27 +5214,55 @@ namespace MikuMikuWorld
 			                          markerTex, tint, z + 1);
 		}
 
+		bool isAdditiveOutsideSublayer = (speedChange.speedAddition && speedChange.sublayer_id == 0);
+		bool isOverlapping = false;
 		if (config.drawNoteOverlapWarnGlow && speedChange.ID >= 0 && !scoreContext.pasteData.pasting && !isPreview)
 		{
+			const auto overlappingNote = std::ranges::find_if(
+			    scoreContext.score.notes,
+			    [&speedChange](const auto& otherNote)
+			    {
+				    const auto otherNoteHoldType = otherNote.second.getStepType();
+				    const auto otherNoteLane = otherNoteHoldType == HoldStepType::Skip ? otherNote.second.skip_lane : otherNote.second.lane;
+				    return otherNote.second.tick == speedChange.tick && otherNoteLane == speedChange.lane && otherNoteHoldType != HoldStepType::Hidden;
+			    });
 			const auto overlappingSpeedChange = std::ranges::find_if(
 			    scoreContext.score.speedChanges,
 			    [&speedChange](const auto& otherSpeedChange)
 			    {
 				    const auto& other = otherSpeedChange.second;
 				    return other.ID != speedChange.ID &&
-				           other.tick == speedChange.tick && other.lane == speedChange.lane &&
-				           other.layer_id == speedChange.layer_id && other.sublayer_id == speedChange.sublayer_id;
+				           other.tick == speedChange.tick && other.lane == speedChange.lane;
 			    });
-			if (overlappingSpeedChange != scoreContext.score.speedChanges.cend())
+			const auto overlappingTimeSkip = std::ranges::find_if(
+			    scoreContext.score.timeSkips,
+			    [&speedChange](const auto& otherTimeSkip)
+			    {
+				    const auto& other = otherTimeSkip.second;
+				    return other.tick == speedChange.tick && other.lane == speedChange.lane;
+			    });
+			const auto overlappingHider = std::ranges::find_if(
+			    scoreContext.score.hiders,
+			    [&speedChange](const auto& otherHider)
+			    {
+				    const auto& other = otherHider.second;
+				    return other.tick == speedChange.tick && other.lane == speedChange.lane;
+			    });
+			isOverlapping = (overlappingNote != scoreContext.score.notes.cend() ||
+			                 overlappingSpeedChange != scoreContext.score.speedChanges.cend() ||
+			                 overlappingTimeSkip != scoreContext.score.timeSkips.cend() ||
+			                 overlappingHider != scoreContext.score.hiders.cend());
+		}
+
+		if ((isAdditiveOutsideSublayer || isOverlapping) && speedChange.ID >= 0 && !scoreContext.pasteData.pasting && !isPreview)
+		{
+			int roundedLane = std::round(speedChange.lane);
+			if (drawnOverlapPositions.find({speedChange.tick, roundedLane}) == drawnOverlapPositions.end())
 			{
-				int roundedLane = std::round(speedChange.lane);
-				if (drawnOverlapPositions.find({speedChange.tick, roundedLane}) == drawnOverlapPositions.end())
-				{
-					drawnOverlapPositions.insert({speedChange.tick, roundedLane});
-					scoreRenderer->drawSprite(
-					    { drawX + actualWidth * 0.5f - laneWidth * 1.75f, notePosition.y },
-					    { laneWidth * 3.5f, laneWidth * 3.5f }, "note_overlap_warn", tint, z - 1);
-				}
+				drawnOverlapPositions.insert({speedChange.tick, roundedLane});
+				scoreRenderer->drawSprite(
+				    { drawX + actualWidth * 0.5f - laneWidth * 1.75f, notePosition.y },
+				    { laneWidth * 3.5f, laneWidth * 3.5f }, "note_overlap_warn", tint, z - 1);
 			}
 		}
 	}
@@ -5294,7 +5316,7 @@ namespace MikuMikuWorld
 		if (notePosition.y < 0.f || notePosition.y > size.y + position.y + 100.f)
 			return;
 
-		const int baseZ = isPreview ? 50 : (isOnSelectedLayer ? 70 : 30);
+		const int baseZ = isPreview ? 90 : (isOnSelectedLayer ? 70 : 30);
 		const auto z = baseZ + (int)ZIndex::Note;
 
 		bool pos = timeSkip.skip >= 0;
@@ -6992,7 +7014,7 @@ namespace MikuMikuWorld
 		if (notePosition.y < 0.f || notePosition.y > size.y + position.y + 100.f)
 			return;
 
-		const int baseZ = isPreview ? 50 : (isOnSelectedLayer ? 70 : 30);
+		const int baseZ = isPreview ? 90 : (isOnSelectedLayer ? 70 : 30);
 		const auto z = baseZ + (int)ZIndex::Note;
 
 		const char* texName = getHiderTextureName(hider);
@@ -7012,6 +7034,16 @@ namespace MikuMikuWorld
 			    { laneWidth / 3.0f, laneWidth / 2.5f }, "note_grouped_marker", tint, z);
 		}
 
+		if (hider.opacityMultiplication)
+		{
+			float badgeSize = laneWidth * 0.33f;
+			float badgeX = drawX + actualWidth * 0.5f + laneWidth * 0.40f;
+			float badgeY = notePosition.y - laneWidth * 0.12f;
+			scoreRenderer->drawSprite(
+			    { badgeX, badgeY },
+			    { badgeSize, badgeSize }, "timeline_opacity_multiplication", tint, z + 1);
+		}
+
 		if (hider.marker > 0)
 		{
 			const char* markerTex = hider.marker == 1   ? "timeline_mistake_comment"
@@ -7025,26 +7057,54 @@ namespace MikuMikuWorld
 			                          markerTex, tint, z + 1);
 		}
 
+		bool isMultiplicativeOutsideSublayer = (hider.opacityMultiplication && hider.sublayer_id == 0);
+		bool isOverlapping = false;
 		if (config.drawNoteOverlapWarnGlow && hider.ID >= 0 && !scoreContext.pasteData.pasting && !isPreview)
 		{
+			const auto overlappingNote = std::ranges::find_if(
+			    scoreContext.score.notes,
+			    [&hider](const auto& otherNote)
+			    {
+				    const auto otherNoteHoldType = otherNote.second.getStepType();
+				    const auto otherNoteLane = otherNoteHoldType == HoldStepType::Skip ? otherNote.second.skip_lane : otherNote.second.lane;
+				    return otherNote.second.tick == hider.tick && otherNoteLane == hider.lane && otherNoteHoldType != HoldStepType::Hidden;
+			    });
+			const auto overlappingSpeedChange = std::ranges::find_if(
+			    scoreContext.score.speedChanges,
+			    [&hider](const auto& otherSpeedChange)
+			    {
+				    const auto& other = otherSpeedChange.second;
+				    return other.tick == hider.tick && other.lane == hider.lane;
+			    });
+			const auto overlappingTimeSkip = std::ranges::find_if(
+			    scoreContext.score.timeSkips,
+			    [&hider](const auto& otherTimeSkip)
+			    {
+				    const auto& other = otherTimeSkip.second;
+				    return other.tick == hider.tick && other.lane == hider.lane;
+			    });
 			const auto overlappingHider = std::ranges::find_if(
 			    scoreContext.score.hiders,
 			    [&hider](const auto& otherHider)
 			    {
 				    const auto& other = otherHider.second;
-				    return other.ID != hider.ID && other.tick == hider.tick && other.lane == hider.lane
-				        && other.layer_id == hider.layer_id && other.sublayer_id == hider.sublayer_id;
+				    return other.ID != hider.ID && other.tick == hider.tick && other.lane == hider.lane;
 			    });
-			if (overlappingHider != scoreContext.score.hiders.cend())
+			isOverlapping = (overlappingNote != scoreContext.score.notes.cend() ||
+			                 overlappingSpeedChange != scoreContext.score.speedChanges.cend() ||
+			                 overlappingTimeSkip != scoreContext.score.timeSkips.cend() ||
+			                 overlappingHider != scoreContext.score.hiders.cend());
+		}
+
+		if ((isMultiplicativeOutsideSublayer || isOverlapping) && hider.ID >= 0 && !scoreContext.pasteData.pasting && !isPreview)
+		{
+			int roundedLane = std::round(hider.lane);
+			if (drawnOverlapPositions.find({hider.tick, roundedLane}) == drawnOverlapPositions.end())
 			{
-				int roundedLane = std::round(hider.lane);
-				if (drawnOverlapPositions.find({hider.tick, roundedLane}) == drawnOverlapPositions.end())
-				{
-					drawnOverlapPositions.insert({hider.tick, roundedLane});
-					scoreRenderer->drawSprite(
-					    { drawX + actualWidth * 0.5f - laneWidth * 1.75f, notePosition.y },
-					    { laneWidth * 3.5f, laneWidth * 3.5f }, "note_overlap_warn", tint, z - 1);
-				}
+				drawnOverlapPositions.insert({hider.tick, roundedLane});
+				scoreRenderer->drawSprite(
+				    { drawX + actualWidth * 0.5f - laneWidth * 1.75f, notePosition.y },
+				    { laneWidth * 3.5f, laneWidth * 3.5f }, "note_overlap_warn", tint, z - 1);
 			}
 		}
 	}
@@ -7620,6 +7680,177 @@ namespace MikuMikuWorld
 			isMovingNote = false;
 		}
 		ImGui::PopID();
+	}
+
+	void ScoreEditorTimeline::drawDragBoundIndicators()
+	{
+		const bool pasting = scoreContext.pasteData.pasting;
+		if (!isMovingNote && !pasting)
+			return;
+
+		struct DragItem
+		{
+			bool isNote;
+			float lane;
+			float width;
+			int tick;
+			float y;
+		};
+
+		std::vector<DragItem> items;
+
+		if (isMovingNote)
+		{
+			for (int id : scoreContext.selectedNotes)
+			{
+				if (auto it = scoreContext.score.notes.find(id); it != scoreContext.score.notes.end())
+				{
+					const auto& n = it->second;
+					items.push_back({ true, n.lane, n.width, n.tick, getNoteYPosFromTick(n.tick) });
+				}
+			}
+			for (int id : scoreContext.selectedSpeedChanges)
+			{
+				if (auto it = scoreContext.score.speedChanges.find(id); it != scoreContext.score.speedChanges.end())
+				{
+					const auto& sc = it->second;
+					items.push_back({ false, sc.lane, sc.width, sc.tick, getNoteYPosFromTick(sc.tick) });
+				}
+			}
+			for (int id : scoreContext.selectedTimeSkips)
+			{
+				if (auto it = scoreContext.score.timeSkips.find(id); it != scoreContext.score.timeSkips.end())
+				{
+					const auto& ts = it->second;
+					items.push_back({ false, ts.lane, ts.width, ts.tick, getNoteYPosFromTick(ts.tick) });
+				}
+			}
+			for (int id : scoreContext.selectedHiders)
+			{
+				if (auto it = scoreContext.score.hiders.find(id); it != scoreContext.score.hiders.end())
+				{
+					const auto& h = it->second;
+					items.push_back({ false, h.lane, h.width, h.tick, getNoteYPosFromTick(h.tick) });
+				}
+			}
+		}
+		else if (pasting)
+		{
+			const int offsetTicks = scoreContext.pasteData.offsetTicks;
+			const int offsetLane = scoreContext.pasteData.offsetLane;
+			for (const auto& [_, n] : scoreContext.pasteData.notes)
+			{
+				items.push_back({ true, n.lane + offsetLane, n.width, n.tick + offsetTicks, getNoteYPosFromTick(n.tick + offsetTicks) });
+			}
+			for (const auto& [_, sc] : scoreContext.pasteData.speedChanges)
+			{
+				items.push_back({ false, sc.lane + offsetLane, sc.width, sc.tick + offsetTicks, getNoteYPosFromTick(sc.tick + offsetTicks) });
+			}
+			for (const auto& [_, ts] : scoreContext.pasteData.timeSkips)
+			{
+				items.push_back({ false, ts.lane + offsetLane, ts.width, ts.tick + offsetTicks, getNoteYPosFromTick(ts.tick + offsetTicks) });
+			}
+			for (const auto& [_, h] : scoreContext.pasteData.hiders)
+			{
+				items.push_back({ false, h.lane + offsetLane, h.width, h.tick + offsetTicks, getNoteYPosFromTick(h.tick + offsetTicks) });
+			}
+		}
+
+		if (items.empty())
+			return;
+
+		const float topFrustumY = position.y + size.y;
+		const float bottomFrustumY = position.y;
+
+		std::vector<DragItem> topItems;
+		std::vector<DragItem> bottomItems;
+
+		for (const auto& item : items)
+		{
+			if (item.y > topFrustumY)
+				topItems.push_back(item);
+			else if (item.y < bottomFrustumY)
+				bottomItems.push_back(item);
+		}
+
+		const auto whiteTexture = std::ranges::find(std::as_const(ResourceManager::app_textures), "timeline_note_drag_indicator", &Texture::getName);
+		const auto redTexture = std::ranges::find(std::as_const(ResourceManager::app_textures), "timeline_modifier_drag_indicator", &Texture::getName);
+
+		if (whiteTexture == ResourceManager::app_textures.cend() || redTexture == ResourceManager::app_textures.cend())
+			return;
+
+		auto renderIndicatorsForGroup = [&](const std::vector<DragItem>& group, bool isTop)
+		{
+			if (group.empty())
+				return;
+
+			bool hasNotes = false;
+			float minNoteLane = 1e9f, maxNoteLane = -1e9f;
+			bool hasModifiers = false;
+			float minModLane = 1e9f, maxModLane = -1e9f;
+
+			for (const auto& item : group)
+			{
+				if (item.isNote)
+				{
+					hasNotes = true;
+					minNoteLane = std::min(minNoteLane, item.lane);
+					maxNoteLane = std::max(maxNoteLane, item.lane + item.width - 1.0f);
+				}
+				else
+				{
+					hasModifiers = true;
+					minModLane = std::min(minModLane, item.lane);
+					maxModLane = std::max(maxModLane, item.lane + item.width - 1.0f);
+				}
+			}
+
+			const Vector2 arrowSize{ laneWidth * 1.1f, laneWidth * 1.3f };
+			const float yPos = isTop ? (position.y + size.y - 18.0f) : (position.y + 18.0f);
+			const float rotation = isTop ? 0.0f : 180.0f;
+			const int zIndex = 200;
+
+			std::vector<std::pair<float, bool>> lanesToDraw;
+
+			if (hasNotes)
+			{
+				lanesToDraw.push_back({ minNoteLane, true });
+				if (maxNoteLane > minNoteLane)
+				{
+					lanesToDraw.push_back({ maxNoteLane, true });
+				}
+
+				if (hasModifiers)
+				{
+					if (minModLane < minNoteLane)
+					{
+						lanesToDraw.push_back({ minModLane, false });
+					}
+					if (maxModLane > maxNoteLane)
+					{
+						lanesToDraw.push_back({ maxModLane, false });
+					}
+				}
+			}
+			else if (hasModifiers)
+			{
+				lanesToDraw.push_back({ minModLane, false });
+				if (maxModLane > minModLane)
+				{
+					lanesToDraw.push_back({ maxModLane, false });
+				}
+			}
+
+			for (const auto& [lane, isWhite] : lanesToDraw)
+			{
+				const float xPos = laneToPosition(lane) + laneWidth * 0.5f;
+				const Texture& tex = isWhite ? *whiteTexture : *redTexture;
+				scoreRenderer->drawSprite({ xPos, yPos }, rotation, arrowSize, AnchorType::MiddleCenter, tex, 0, { 1.0f, 1.0f, 1.0f, 1.0f }, zIndex);
+			}
+		};
+
+		renderIndicatorsForGroup(topItems, true);
+		renderIndicatorsForGroup(bottomItems, false);
 	}
 
 } // namespace MikuMikuWorld

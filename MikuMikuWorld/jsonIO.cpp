@@ -190,6 +190,7 @@ namespace jsonIO
 			scData["width"] = sc.width;
 			scData["interpolation"] = sc.interpolation;
 			scData["speed_product"] = sc.speedProduct;
+			scData["speed_addition"] = sc.speedAddition;
 			if (sc.marker > 0)
 			{
 				scData["marker"] = sc.marker;
@@ -322,6 +323,7 @@ namespace jsonIO
 		data["width"] = hider.width;
 		data["interpolation"] = hider.interpolation;
 		data["connector"] = hider.isConnector;
+		data["opacity_multiplication"] = hider.opacityMultiplication;
 		if (hider.marker > 0)
 		{
 			data["marker"] = hider.marker;
@@ -344,6 +346,7 @@ namespace jsonIO
 		h.width = tryGetValue<float>(data, "width", 1.0f);
 		h.interpolation = tryGetValue<bool>(data, "interpolation", false);
 		h.isConnector = tryGetValue<bool>(data, "connector", false);
+		h.opacityMultiplication = tryGetValue<bool>(data, "opacity_multiplication", false);
 		h.marker = tryGetValue<int>(data, "marker", 0);
 		h.comment = tryGetValue<std::string>(data, "comment", "");
 		return h;

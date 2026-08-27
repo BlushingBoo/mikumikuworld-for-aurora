@@ -51,6 +51,7 @@ namespace MikuMikuWorld
 		std::unordered_map<int, TimeSkip> timeSkips;
 		std::unordered_map<int, Hider> hiders;
 		bool pasting{false};
+		bool isFlipped{false};
 		int offsetTicks{};
 		int offsetLane{};
 		int midLane{};
@@ -138,6 +139,9 @@ namespace MikuMikuWorld
 		/// @brief Check if the currently selected notes and speed changes can be ungrouped
 		/// @return True if the selected notes and speed changes can be ungrouped
 		bool selectionCanUngroup() const;
+
+		/// @brief Normalizes a hold note so start, steps, and end are ordered by tick and have correct types and parentIDs
+		void normalizeHold(int holdID);
 
 		bool isNoteSelected(const Note &note) const;
 		void selectAll();

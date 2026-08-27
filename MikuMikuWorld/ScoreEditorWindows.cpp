@@ -741,13 +741,33 @@ namespace MikuMikuWorld
 
 									if (note.isHold(context.score.holdNotes))
 									{
-										auto &step = stepTypeNote.ID == hold.hold_start.ID ? hold.hold_start : stepTypeNote.ID == hold.hold_end.ID ? hold.hold_end : hold.steps.at(hold.getHoldStepIndex(note.ID));
-										step.step_type = stepType;
-
-										if (stepType == HoldStepType::Hidden &&
-											note.isFlick())
+										if (note.ID == hold.hold_start.ID)
 										{
-											note.setType(stepTypeNote.ID == hold.hold_start.ID ? NoteType::HoldStart : stepTypeNote.ID == hold.hold_end.ID ? NoteType::HoldEnd : NoteType::HoldMid);
+											hold.hold_start.step_type = stepType;
+											if (stepType == HoldStepType::Hidden && note.isFlick())
+											{
+												note.setType(NoteType::HoldStart);
+											}
+										}
+										else if (note.ID == hold.hold_end.ID)
+										{
+											hold.hold_end.step_type = stepType;
+											if (stepType == HoldStepType::Hidden && note.isFlick())
+											{
+												note.setType(NoteType::HoldEnd);
+											}
+										}
+										else
+										{
+											int stepIdx = hold.getHoldStepIndex(note.ID);
+											if (stepIdx >= 0 && stepIdx < static_cast<int>(hold.steps.size()))
+											{
+												hold.steps[stepIdx].step_type = stepType;
+											}
+											if (stepType == HoldStepType::Hidden && note.isFlick())
+											{
+												note.setType(NoteType::HoldMid);
+											}
 										}
 									}
 								}
@@ -801,6 +821,17 @@ namespace MikuMikuWorld
 						const auto it = context.score.speedChanges.find(id);
 						if (it != context.score.speedChanges.end())
 							it->second.interpolation = speedChange.interpolation;
+					}
+					edited = true;
+				}
+
+				if (UI::addCheckboxProperty(getString("speed_addition"), speedChange.speedAddition))
+				{
+					for (auto id : context.selectedSpeedChanges)
+					{
+						const auto it = context.score.speedChanges.find(id);
+						if (it != context.score.speedChanges.end())
+							it->second.speedAddition = speedChange.speedAddition;
 					}
 					edited = true;
 				}
@@ -968,6 +999,17 @@ namespace MikuMikuWorld
 						const auto it = context.score.hiders.find(id);
 						if (it != context.score.hiders.end())
 							it->second.interpolation = hider.interpolation;
+					}
+					edited = true;
+				}
+
+				if (UI::addCheckboxProperty(getString("opacity_multiplication"), hider.opacityMultiplication))
+				{
+					for (auto id : context.selectedHiders)
+					{
+						const auto it = context.score.hiders.find(id);
+						if (it != context.score.hiders.end())
+							it->second.opacityMultiplication = hider.opacityMultiplication;
 					}
 					edited = true;
 				}

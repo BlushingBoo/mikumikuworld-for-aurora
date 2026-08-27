@@ -96,6 +96,7 @@ namespace MikuMikuWorld
 		float width{1.0f};
 		bool interpolation{false};
 		bool speedProduct{false};
+		bool speedAddition{false};
 		int marker{0};
 		std::string comment;
 	};
@@ -111,6 +112,7 @@ namespace MikuMikuWorld
 		float width{1.0f};
 		bool interpolation{false};
 		bool isConnector{false};
+		bool opacityMultiplication{false};
 		int marker{0};
 		std::string comment;
 	};

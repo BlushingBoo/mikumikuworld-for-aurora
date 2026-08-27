@@ -43,6 +43,7 @@ namespace MikuMikuWorld
 		float speed{1.0f};
 		bool interpolation{false};
 		bool speedProduct{false};
+		bool speedAddition{false};
 		bool isExplicit{false};
 		int originalID{-1};
 		float lane{0.0f};
@@ -53,10 +54,10 @@ namespace MikuMikuWorld
 		std::string name;
 	};
 
-	static float getSpeedLimit(const std::vector<SpeedChange>& scs, int tick, bool left)
+	static float getSpeedLimit(const std::vector<SpeedChange>& scs, int tick, bool left, float defaultVal = 1.0f)
 	{
-		if (scs.empty()) return 1.0f;
-		if (tick < scs.front().tick) return 1.0f;
+		if (scs.empty()) return defaultVal;
+		if (tick < scs.front().tick) return defaultVal;
 
 		auto it = std::upper_bound(scs.begin(), scs.end(), tick,
 			[](int t, const SpeedChange& sc) { return t < sc.tick; });
@@ -341,6 +342,7 @@ namespace MikuMikuWorld
 
 					bool easeFlag = false;
 					bool speedProd = false;
+					bool speedAdd = false;
 					for (const auto &element : jEntityData)
 					{
 						if (element.contains("name"))
@@ -359,6 +361,10 @@ namespace MikuMikuWorld
 							{
 								speedProd = true;
 							}
+							if (element["name"] == "speed_addition")
+							{
+								speedAdd = true;
+							}
 						}
 					}
 
@@ -376,6 +382,7 @@ namespace MikuMikuWorld
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", 1.0f),
 						easeFlag,
 						speedProd,
+						speedAdd,
 						marker,
 						comment
 					};
@@ -401,6 +408,7 @@ namespace MikuMikuWorld
 
 					bool easeFlag = false;
 					bool speedProd = false;
+					bool speedAdd = false;
 					for (const auto &element : jEntityData)
 					{
 						if (element.contains("name"))
@@ -418,6 +426,10 @@ namespace MikuMikuWorld
 							if (element["name"] == "speed_product")
 							{
 								speedProd = true;
+							}
+							if (element["name"] == "speed_addition")
+							{
+								speedAdd = true;
 							}
 						}
 					}
@@ -469,6 +481,7 @@ namespace MikuMikuWorld
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", 1.0f),
 						easeFlag,
 						speedProd,
+						speedAdd,
 						marker,
 						comment
 					};
@@ -655,17 +668,25 @@ namespace MikuMikuWorld
 					std::string comment = entity.contains("comment") ? entity["comment"].template get<std::string>() : "";
 					
 					bool easeFlag = false;
+					bool opacityMult = false;
 					for (const auto &element : jEntityData)
 					{
-						if (element.contains("name") && (element["name"] == "ease" || element["name"] == "interpolation"))
+						if (element.contains("name"))
 						{
-							if (element.contains("value"))
+							if (element["name"] == "ease" || element["name"] == "interpolation")
 							{
-								if (element["value"].is_boolean()) easeFlag = element["value"].get<bool>();
-								else if (element["value"].is_number()) easeFlag = (element["value"].get<float>() != 0.0f);
+								if (element.contains("value"))
+								{
+									if (element["value"].is_boolean()) easeFlag = element["value"].get<bool>();
+									else if (element["value"].is_number()) easeFlag = (element["value"].get<float>() != 0.0f);
+									else easeFlag = true;
+								}
 								else easeFlag = true;
 							}
-							else easeFlag = true;
+							if (element["name"] == "opacity_multiplication")
+							{
+								opacityMult = true;
+							}
 						}
 					}
 					
@@ -679,6 +700,7 @@ namespace MikuMikuWorld
 						width,
 						easeFlag,
 						sEntityArchetype == "ConnectorHider",
+						opacityMult,
 						marker,
 						comment
 					};
@@ -717,17 +739,25 @@ namespace MikuMikuWorld
 					std::string comment = entity.contains("comment") ? entity["comment"].template get<std::string>() : "";
 					
 					bool easeFlag = false;
+					bool opacityMult = false;
 					for (const auto &element : jEntityData)
 					{
-						if (element.contains("name") && (element["name"] == "ease" || element["name"] == "interpolation"))
+						if (element.contains("name"))
 						{
-							if (element.contains("value"))
+							if (element["name"] == "ease" || element["name"] == "interpolation")
 							{
-								if (element["value"].is_boolean()) easeFlag = element["value"].get<bool>();
-								else if (element["value"].is_number()) easeFlag = (element["value"].get<float>() != 0.0f);
+								if (element.contains("value"))
+								{
+									if (element["value"].is_boolean()) easeFlag = element["value"].get<bool>();
+									else if (element["value"].is_number()) easeFlag = (element["value"].get<float>() != 0.0f);
+									else easeFlag = true;
+								}
 								else easeFlag = true;
 							}
-							else easeFlag = true;
+							if (element["name"] == "opacity_multiplication")
+							{
+								opacityMult = true;
+							}
 						}
 					}
 
@@ -747,6 +777,7 @@ namespace MikuMikuWorld
 						width,
 						easeFlag,
 						sEntityArchetype == "ConnectorHider",
+						opacityMult,
 						marker,
 						comment
 					};
@@ -1478,9 +1509,18 @@ namespace MikuMikuWorld
 				// Sort the sublayer's speed changes ascendingly by tick and then lane
 				std::ranges::sort(sublayerSpeedChanges, speedChangeCompare);
 
-				// Build parentScs (parent layer speed changes) and sublayerScs (sublayer speed changes)
+				// Build parentScs (parent layer speed changes), sublayerMultScs (multiplicative), and sublayerAddScs (additive)
 				std::vector<SpeedChange> parentScs = ungroupedLayerSpeedChanges;
-				std::vector<SpeedChange> sublayerScs = sublayerSpeedChanges;
+				std::vector<SpeedChange> sublayerMultScs;
+				std::vector<SpeedChange> sublayerAddScs;
+
+				for (const auto& sc : sublayerSpeedChanges)
+				{
+					if (sc.speedAddition)
+						sublayerAddScs.push_back(sc);
+					else
+						sublayerMultScs.push_back(sc);
+				}
 
 				// Ensure parentScs has an entry at tick 0 (inheriting firstmost parent speed change if available, without ease)
 				if (parentScs.empty())
@@ -1503,8 +1543,8 @@ namespace MikuMikuWorld
 					parentScs.insert(parentScs.begin(), pc0);
 				}
 
-				// Ensure sublayerScs has an entry at tick 0
-				if (sublayerScs.empty() || sublayerScs.front().tick > 0)
+				// Ensure sublayerMultScs has an entry at tick 0 (default 1.0)
+				if (sublayerMultScs.empty() || sublayerMultScs.front().tick > 0)
 				{
 					SpeedChange sc0{};
 					sc0.ID = -1;
@@ -1513,14 +1553,31 @@ namespace MikuMikuWorld
 					sc0.sublayer_id = sublayerID;
 					sc0.layer_id = layerID;
 					sc0.interpolation = false;
-					sublayerScs.insert(sublayerScs.begin(), sc0);
+					sc0.speedAddition = false;
+					sublayerMultScs.insert(sublayerMultScs.begin(), sc0);
+				}
+
+				// Ensure sublayerAddScs has an entry at tick 0 (default 0.0)
+				if (sublayerAddScs.empty() || sublayerAddScs.front().tick > 0)
+				{
+					SpeedChange sc0{};
+					sc0.ID = -1;
+					sc0.tick = 0;
+					sc0.speed = 0.0f;
+					sc0.sublayer_id = sublayerID;
+					sc0.layer_id = layerID;
+					sc0.interpolation = false;
+					sc0.speedAddition = true;
+					sublayerAddScs.insert(sublayerAddScs.begin(), sc0);
 				}
 
 				// Collect all unique breakpoints
 				std::vector<int> breakpoints;
 				for (const auto& sc : parentScs)
 					breakpoints.push_back(sc.tick);
-				for (const auto& sc : sublayerScs)
+				for (const auto& sc : sublayerMultScs)
+					breakpoints.push_back(sc.tick);
+				for (const auto& sc : sublayerAddScs)
 					breakpoints.push_back(sc.tick);
 
 				std::ranges::sort(breakpoints);
@@ -1543,24 +1600,24 @@ namespace MikuMikuWorld
 					auto activeP = std::prev(pIt);
 					bool parentInterpolates = activeP->interpolation && (pIt != parentScs.end());
 
-					// Find active speed change in sublayer
-					auto sIt = std::upper_bound(sublayerScs.begin(), sublayerScs.end(), tStart,
+					// Find active speed change in sublayer multiplicative
+					auto smIt = std::upper_bound(sublayerMultScs.begin(), sublayerMultScs.end(), tStart,
 						[](int tick, const SpeedChange& sc) { return tick < sc.tick; });
-					auto activeS = std::prev(sIt);
-					bool sublayerInterpolates = activeS->interpolation && (sIt != sublayerScs.end());
+					auto activeSm = std::prev(smIt);
+					bool sublayerMultInterpolates = activeSm->interpolation && (smIt != sublayerMultScs.end());
 
-					if (parentInterpolates && sublayerInterpolates)
+					if (parentInterpolates && sublayerMultInterpolates)
 					{
 						// Case D: linear * linear (quadratic) -> subdivide intermediate points
-						// tStart is handled by breakpoint processing, tEnd is handled by the next breakpoint
 						// We emit intermediate points strictly inside (tStart, tEnd)
 						for (int t = tStart + APPROXIMATION_STEP; t < tEnd; t += APPROXIMATION_STEP)
 						{
-							float pSpeed = getSpeedLimit(parentScs, t, false);
-							float sSpeed = getSpeedLimit(sublayerScs, t, false);
+							float pSpeed = getSpeedLimit(parentScs, t, false, 1.0f);
+							float smSpeed = getSpeedLimit(sublayerMultScs, t, false, 1.0f);
+							float saSpeed = getSpeedLimit(sublayerAddScs, t, false, 0.0f);
 							SerializedSpeedChange ssc{};
 							ssc.tick = t;
-							ssc.speed = pSpeed * sSpeed;
+							ssc.speed = pSpeed * smSpeed + saSpeed;
 							ssc.interpolation = true;
 							ssc.lane = 0.0f;
 							ssc.isExplicit = false;
@@ -1572,13 +1629,15 @@ namespace MikuMikuWorld
 				// 2. Process breakpoints (including discontinuity, explicit, and implicit logic)
 				for (int b : breakpoints)
 				{
-					float parentLeft = getSpeedLimit(parentScs, b, true);
-					float parentRight = getSpeedLimit(parentScs, b, false);
-					float sublayerLeft = getSpeedLimit(sublayerScs, b, true);
-					float sublayerRight = getSpeedLimit(sublayerScs, b, false);
+					float parentLeft = getSpeedLimit(parentScs, b, true, 1.0f);
+					float parentRight = getSpeedLimit(parentScs, b, false, 1.0f);
+					float sublayerMultLeft = getSpeedLimit(sublayerMultScs, b, true, 1.0f);
+					float sublayerMultRight = getSpeedLimit(sublayerMultScs, b, false, 1.0f);
+					float sublayerAddLeft = getSpeedLimit(sublayerAddScs, b, true, 0.0f);
+					float sublayerAddRight = getSpeedLimit(sublayerAddScs, b, false, 0.0f);
 
-					float leftProduct = parentLeft * sublayerLeft;
-					float rightProduct = parentRight * sublayerRight;
+					float leftProduct = parentLeft * sublayerMultLeft + sublayerAddLeft;
+					float rightProduct = parentRight * sublayerMultRight + sublayerAddRight;
 
 					// Find active next segment properties starting at b
 					auto pIt = std::upper_bound(parentScs.begin(), parentScs.end(), b,
@@ -1586,12 +1645,17 @@ namespace MikuMikuWorld
 					auto activeP = std::prev(pIt);
 					bool parentInterpolates = activeP->interpolation && (pIt != parentScs.end());
 
-					auto sIt = std::upper_bound(sublayerScs.begin(), sublayerScs.end(), b,
+					auto smIt = std::upper_bound(sublayerMultScs.begin(), sublayerMultScs.end(), b,
 						[](int tick, const SpeedChange& sc) { return tick < sc.tick; });
-					auto activeS = std::prev(sIt);
-					bool sublayerInterpolates = activeS->interpolation && (sIt != sublayerScs.end());
+					auto activeSm = std::prev(smIt);
+					bool sublayerMultInterpolates = activeSm->interpolation && (smIt != sublayerMultScs.end());
 
-					bool nextSegmentInterpolates = parentInterpolates || sublayerInterpolates;
+					auto saIt = std::upper_bound(sublayerAddScs.begin(), sublayerAddScs.end(), b,
+						[](int tick, const SpeedChange& sc) { return tick < sc.tick; });
+					auto activeSa = std::prev(saIt);
+					bool sublayerAddInterpolates = activeSa->interpolation && (saIt != sublayerAddScs.end());
+
+					bool nextSegmentInterpolates = parentInterpolates || sublayerMultInterpolates || sublayerAddInterpolates;
 
 					// Check if there is an explicit sublayer speed change at tick b
 					auto sublayerScIt = std::ranges::find_if(sublayerSpeedChanges, [b](const SpeedChange& sc) {
@@ -1599,7 +1663,7 @@ namespace MikuMikuWorld
 					});
 					bool hasExplicit = (sublayerScIt != sublayerSpeedChanges.end());
 
-					// A discontinuity (instant jump) exists if the left limit product differs from the right limit product
+					// A discontinuity (instant jump) exists if the left limit differs from the right limit
 					bool isDiscontinuous = (leftProduct != rightProduct);
 
 					// Calculate if the previous segment interpolated
@@ -1615,13 +1679,19 @@ namespace MikuMikuWorld
 							[](int tick, const SpeedChange& sc) { return tick < sc.tick; });
 						bool parentInterpolates_prev = activeP_prev->interpolation && (pIt_prev != parentScs.end());
 
-						auto activeS_prev = std::prev(std::upper_bound(sublayerScs.begin(), sublayerScs.end(), tStart,
+						auto activeSm_prev = std::prev(std::upper_bound(sublayerMultScs.begin(), sublayerMultScs.end(), tStart,
 							[](int tick, const SpeedChange& sc) { return tick < sc.tick; }));
-						auto sIt_prev = std::upper_bound(sublayerScs.begin(), sublayerScs.end(), tStart,
+						auto smIt_prev = std::upper_bound(sublayerMultScs.begin(), sublayerMultScs.end(), tStart,
 							[](int tick, const SpeedChange& sc) { return tick < sc.tick; });
-						bool sublayerInterpolates_prev = activeS_prev->interpolation && (sIt_prev != sublayerScs.end());
+						bool sublayerMultInterpolates_prev = activeSm_prev->interpolation && (smIt_prev != sublayerMultScs.end());
 
-						prevSegmentInterpolates = parentInterpolates_prev || sublayerInterpolates_prev;
+						auto activeSa_prev = std::prev(std::upper_bound(sublayerAddScs.begin(), sublayerAddScs.end(), tStart,
+							[](int tick, const SpeedChange& sc) { return tick < sc.tick; }));
+						auto saIt_prev = std::upper_bound(sublayerAddScs.begin(), sublayerAddScs.end(), tStart,
+							[](int tick, const SpeedChange& sc) { return tick < sc.tick; });
+						bool sublayerAddInterpolates_prev = activeSa_prev->interpolation && (saIt_prev != sublayerAddScs.end());
+
+						prevSegmentInterpolates = parentInterpolates_prev || sublayerMultInterpolates_prev || sublayerAddInterpolates_prev;
 					}
 
 					// Emit implicit_pre (target of previous segment) if discontinuous and previous segment interpolated
@@ -1652,6 +1722,8 @@ namespace MikuMikuWorld
 								sscExpl.originalID = sc.ID;
 								sscExpl.width = sc.width;
 								sscExpl.originalTimescale = sc.speed;
+								sscExpl.speedProduct = sc.speedProduct;
+								sscExpl.speedAddition = sc.speedAddition;
 								sscExpl.marker = sc.marker;
 								sscExpl.comment = sc.comment;
 								emitted.push_back(sscExpl);
@@ -1822,6 +1894,8 @@ namespace MikuMikuWorld
 								entityData.push_back({{"name", "width"}, {"value", ssc.width}});
 							if (ssc.speedProduct)
 								entityData.push_back({{"name", "speed_product"}, {"value", 1.0f}});
+							if (ssc.speedAddition)
+								entityData.push_back({{"name", "speed_addition"}, {"value", 1.0f}});
 						}
 
 						if (ssc.interpolation)
@@ -2070,8 +2144,8 @@ namespace MikuMikuWorld
 				});
 
 				// Helper to get active opacity limit for double interpolation
-				auto getOpacityLimit = [](const std::vector<Hider>& hds, int tick, bool leftLimit) -> float {
-					if (hds.empty()) return 1.0f;
+				auto getOpacityLimit = [](const std::vector<Hider>& hds, int tick, bool leftLimit, float defaultVal = 1.0f) -> float {
+					if (hds.empty()) return defaultVal;
 					if (tick <= hds.front().tick)
 					{
 						return hds.front().opacity / 100.0f;
@@ -2145,6 +2219,7 @@ namespace MikuMikuWorld
 						float lane{0.0f};
 						float width{1.0f};
 						bool interpolation{false};
+						bool opacityMultiplication{false};
 						bool isExplicit{false};
 						int marker{0};
 						std::string comment;
@@ -2165,6 +2240,7 @@ namespace MikuMikuWorld
 							sh.lane = h.lane;
 							sh.width = h.width;
 							sh.interpolation = h.interpolation;
+							sh.opacityMultiplication = h.opacityMultiplication;
 							sh.isExplicit = true;
 							sh.marker = h.marker;
 							sh.comment = h.comment;
@@ -2180,7 +2256,16 @@ namespace MikuMikuWorld
 					else
 					{
 						std::vector<Hider> parentHidersWithZero = parentHiders;
-						std::vector<Hider> sublayerHidersWithZero = sublayerHiders;
+						std::vector<Hider> sublayerMultHidersWithZero;
+						std::vector<Hider> sublayerAddHidersWithZero;
+
+						for (const auto& h : sublayerHiders)
+						{
+							if (h.opacityMultiplication)
+								sublayerMultHidersWithZero.push_back(h);
+							else
+								sublayerAddHidersWithZero.push_back(h);
+						}
 
 						if (parentHidersWithZero.empty())
 						{
@@ -2203,7 +2288,23 @@ namespace MikuMikuWorld
 							parentHidersWithZero.insert(parentHidersWithZero.begin(), h0);
 						}
 
-						if (sublayerHidersWithZero.empty() || sublayerHidersWithZero.front().tick > 0)
+						// Multiplicative sublayer hiders (default 100% i.e. 1.0)
+						if (sublayerMultHidersWithZero.empty() || sublayerMultHidersWithZero.front().tick > 0)
+						{
+							Hider h0{};
+							h0.ID = -1;
+							h0.tick = 0;
+							h0.opacity = 100;
+							h0.layer_id = layerID;
+							h0.sublayer_id = sublayerID;
+							h0.isConnector = isConnector;
+							h0.interpolation = false;
+							h0.opacityMultiplication = true;
+							sublayerMultHidersWithZero.insert(sublayerMultHidersWithZero.begin(), h0);
+						}
+
+						// Additive sublayer hiders (default 0% i.e. 0.0)
+						if (sublayerAddHidersWithZero.empty() || sublayerAddHidersWithZero.front().tick > 0)
 						{
 							Hider h0{};
 							h0.ID = -1;
@@ -2213,42 +2314,89 @@ namespace MikuMikuWorld
 							h0.sublayer_id = sublayerID;
 							h0.isConnector = isConnector;
 							h0.interpolation = false;
-							sublayerHidersWithZero.insert(sublayerHidersWithZero.begin(), h0);
+							h0.opacityMultiplication = false;
+							sublayerAddHidersWithZero.insert(sublayerAddHidersWithZero.begin(), h0);
 						}
 
 						std::vector<int> breakpoints;
 						for (const auto &h : parentHidersWithZero) breakpoints.push_back(h.tick);
-						for (const auto &h : sublayerHidersWithZero) breakpoints.push_back(h.tick);
+						for (const auto &h : sublayerMultHidersWithZero) breakpoints.push_back(h.tick);
+						for (const auto &h : sublayerAddHidersWithZero) breakpoints.push_back(h.tick);
 						
 						std::ranges::sort(breakpoints);
 						auto [bLast, bEnd] = std::ranges::unique(breakpoints);
 						breakpoints.erase(bLast, bEnd);
 
 						const std::string subPrefix = (sublayerID > 0) ? ("s" + std::to_string(sublayerID) + (isConnector ? "c" : "n")) : "";
+						const int APPROXIMATION_STEP = std::max(1, config.doubleInterpolationDensity);
 
+						// 1. Process intervals for subdivision (Case D)
+						for (size_t j = 0; j + 1 < breakpoints.size(); ++j)
+						{
+							int tStart = breakpoints[j];
+							int tEnd = breakpoints[j + 1];
+
+							auto pIt = std::upper_bound(parentHidersWithZero.begin(), parentHidersWithZero.end(), tStart,
+								[](int t, const Hider& h) { return t < h.tick; });
+							auto activeP = std::prev(pIt);
+							bool parentInterpolates = activeP->interpolation && (pIt != parentHidersWithZero.end());
+
+							auto smIt = std::upper_bound(sublayerMultHidersWithZero.begin(), sublayerMultHidersWithZero.end(), tStart,
+								[](int t, const Hider& h) { return t < h.tick; });
+							auto activeSm = std::prev(smIt);
+							bool sublayerMultInterpolates = activeSm->interpolation && (smIt != sublayerMultHidersWithZero.end());
+
+							if (parentInterpolates && sublayerMultInterpolates)
+							{
+								for (int t = tStart + APPROXIMATION_STEP; t < tEnd; t += APPROXIMATION_STEP)
+								{
+									float pOpacity = getOpacityLimit(parentHidersWithZero, t, false, 1.0f);
+									float smOpacity = getOpacityLimit(sublayerMultHidersWithZero, t, false, 1.0f);
+									float saOpacity = getOpacityLimit(sublayerAddHidersWithZero, t, false, 0.0f);
+									SerializedHider sh{};
+									sh.tick = t;
+									sh.opacity = pOpacity * smOpacity + saOpacity;
+									sh.originalOpacity = smOpacity + saOpacity;
+									sh.interpolation = true;
+									sh.lane = 0.0f;
+									sh.isExplicit = false;
+									sh.name = subPrefix + "i" + std::to_string(hiderNamingIndex++);
+									emitted.push_back(sh);
+								}
+							}
+						}
+
+						// 2. Process breakpoints
 						for (size_t i = 0; i < breakpoints.size(); ++i)
 						{
 							int b = breakpoints[i];
 
-							float parentLeft = getOpacityLimit(parentHidersWithZero, b, true);
-							float parentRight = getOpacityLimit(parentHidersWithZero, b, false);
-							float sublayerLeft = getOpacityLimit(sublayerHidersWithZero, b, true);
-							float sublayerRight = getOpacityLimit(sublayerHidersWithZero, b, false);
+							float parentLeft = getOpacityLimit(parentHidersWithZero, b, true, 1.0f);
+							float parentRight = getOpacityLimit(parentHidersWithZero, b, false, 1.0f);
+							float sublayerMultLeft = getOpacityLimit(sublayerMultHidersWithZero, b, true, 1.0f);
+							float sublayerMultRight = getOpacityLimit(sublayerMultHidersWithZero, b, false, 1.0f);
+							float sublayerAddLeft = getOpacityLimit(sublayerAddHidersWithZero, b, true, 0.0f);
+							float sublayerAddRight = getOpacityLimit(sublayerAddHidersWithZero, b, false, 0.0f);
 
-							float leftSum = parentLeft + sublayerLeft;
-							float rightSum = parentRight + sublayerRight;
+							float leftSum = parentLeft * sublayerMultLeft + sublayerAddLeft;
+							float rightSum = parentRight * sublayerMultRight + sublayerAddRight;
 
 							auto pIt = std::upper_bound(parentHidersWithZero.begin(), parentHidersWithZero.end(), b,
 								[](int t, const Hider& h) { return t < h.tick; });
 							auto activeP = std::prev(pIt);
 							bool parentInterpolates = activeP->interpolation && (pIt != parentHidersWithZero.end());
 
-							auto sIt = std::upper_bound(sublayerHidersWithZero.begin(), sublayerHidersWithZero.end(), b,
+							auto smIt = std::upper_bound(sublayerMultHidersWithZero.begin(), sublayerMultHidersWithZero.end(), b,
 								[](int t, const Hider& h) { return t < h.tick; });
-							auto activeS = std::prev(sIt);
-							bool sublayerInterpolates = activeS->interpolation && (sIt != sublayerHidersWithZero.end());
+							auto activeSm = std::prev(smIt);
+							bool sublayerMultInterpolates = activeSm->interpolation && (smIt != sublayerMultHidersWithZero.end());
 
-							bool nextSegmentInterpolates = parentInterpolates || sublayerInterpolates;
+							auto saIt = std::upper_bound(sublayerAddHidersWithZero.begin(), sublayerAddHidersWithZero.end(), b,
+								[](int t, const Hider& h) { return t < h.tick; });
+							auto activeSa = std::prev(saIt);
+							bool sublayerAddInterpolates = activeSa->interpolation && (saIt != sublayerAddHidersWithZero.end());
+
+							bool nextSegmentInterpolates = parentInterpolates || sublayerMultInterpolates || sublayerAddInterpolates;
 
 							auto sublayerHIt = std::ranges::find_if(sublayerHiders, [b](const Hider& h) { return h.tick == b; });
 							bool hasExplicit = (sublayerHIt != sublayerHiders.end());
@@ -2267,13 +2415,19 @@ namespace MikuMikuWorld
 									[](int t, const Hider& h) { return t < h.tick; });
 								bool parentInterpolates_prev = activeP_prev->interpolation && (pIt_prev != parentHidersWithZero.end());
 
-								auto activeS_prev = std::prev(std::upper_bound(sublayerHidersWithZero.begin(), sublayerHidersWithZero.end(), tStart,
+								auto activeSm_prev = std::prev(std::upper_bound(sublayerMultHidersWithZero.begin(), sublayerMultHidersWithZero.end(), tStart,
 									[](int t, const Hider& h) { return t < h.tick; }));
-								auto sIt_prev = std::upper_bound(sublayerHidersWithZero.begin(), sublayerHidersWithZero.end(), tStart,
+								auto smIt_prev = std::upper_bound(sublayerMultHidersWithZero.begin(), sublayerMultHidersWithZero.end(), tStart,
 									[](int t, const Hider& h) { return t < h.tick; });
-								bool sublayerInterpolates_prev = activeS_prev->interpolation && (sIt_prev != sublayerHidersWithZero.end());
+								bool sublayerMultInterpolates_prev = activeSm_prev->interpolation && (smIt_prev != sublayerMultHidersWithZero.end());
 
-								prevSegmentInterpolates = parentInterpolates_prev || sublayerInterpolates_prev;
+								auto activeSa_prev = std::prev(std::upper_bound(sublayerAddHidersWithZero.begin(), sublayerAddHidersWithZero.end(), tStart,
+									[](int t, const Hider& h) { return t < h.tick; }));
+								auto saIt_prev = std::upper_bound(sublayerAddHidersWithZero.begin(), sublayerAddHidersWithZero.end(), tStart,
+									[](int t, const Hider& h) { return t < h.tick; });
+								bool sublayerAddInterpolates_prev = activeSa_prev->interpolation && (saIt_prev != sublayerAddHidersWithZero.end());
+
+								prevSegmentInterpolates = parentInterpolates_prev || sublayerMultInterpolates_prev || sublayerAddInterpolates_prev;
 							}
 
 							if (isDiscontinuous && prevSegmentInterpolates)
@@ -2281,7 +2435,7 @@ namespace MikuMikuWorld
 								SerializedHider shPre{};
 								shPre.tick = b;
 								shPre.opacity = leftSum;
-								shPre.originalOpacity = sublayerLeft;
+								shPre.originalOpacity = sublayerMultLeft * sublayerAddLeft;
 								shPre.interpolation = false;
 								shPre.lane = -1000.0f;
 								shPre.isExplicit = false;
@@ -2302,6 +2456,7 @@ namespace MikuMikuWorld
 										shExpl.lane = h.lane;
 										shExpl.width = h.width;
 										shExpl.interpolation = h.interpolation;
+										shExpl.opacityMultiplication = h.opacityMultiplication;
 										shExpl.isExplicit = true;
 										shExpl.marker = h.marker;
 										shExpl.comment = h.comment;
@@ -2319,7 +2474,7 @@ namespace MikuMikuWorld
 									SerializedHider shPost{};
 									shPost.tick = b;
 									shPost.opacity = rightSum;
-									shPost.originalOpacity = sublayerRight;
+									shPost.originalOpacity = sublayerMultRight + sublayerAddRight;
 									shPost.interpolation = true;
 									shPost.lane = 1000.0f;
 									shPost.isExplicit = false;
@@ -2332,7 +2487,7 @@ namespace MikuMikuWorld
 								SerializedHider shImpl{};
 								shImpl.tick = b;
 								shImpl.opacity = rightSum;
-								shImpl.originalOpacity = sublayerRight;
+								shImpl.originalOpacity = sublayerMultRight + sublayerAddRight;
 								shImpl.interpolation = (b == breakpoints.back()) ? false : nextSegmentInterpolates;
 								shImpl.lane = 0.0f;
 								shImpl.isExplicit = false;
@@ -2372,6 +2527,10 @@ namespace MikuMikuWorld
 						if (sh.isExplicit)
 						{
 							entityData.push_back({{"name", "originalOpacity"}, {"value", sh.originalOpacity}});
+							if (sh.opacityMultiplication)
+							{
+								entityData.push_back({{"name", "opacity_multiplication"}, {"value", 1.0f}});
+							}
 						}
 						if (sublayerID > 0)
 						{

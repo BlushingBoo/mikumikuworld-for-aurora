@@ -242,6 +242,7 @@ namespace MikuMikuWorld
 
 	void Renderer::beginBatch()
 	{
+		vBuffer.bind();
 		batchStarted = true;
 		vBuffer.resetBufferPos();
 		quads.clear();
@@ -256,6 +257,8 @@ namespace MikuMikuWorld
 		batchStarted = false;
 		if (!quads.size())
 			return;
+
+		vBuffer.bind();
 
 		std::stable_sort(quads.begin(), quads.end(), [](const Quad &q1, const Quad &q2)
 		{

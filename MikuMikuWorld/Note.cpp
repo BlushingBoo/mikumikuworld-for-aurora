@@ -347,20 +347,8 @@ namespace MikuMikuWorld
 	}
 
 	std::pair<const std::optional<const std::reference_wrapper<const Note>>, const std::optional<const std::reference_wrapper<const Note>>>
-	Note::getNonSkippedHoldStepNeighbours(const Score &score) const
+	Note::getNonSkippedHoldStepNeighbours(const HoldNote &holdNote, const std::unordered_map<int, Note> &notes) const
 	{
-		if (!isHoldMid(score.holdNotes))
-		{
-			return std::make_pair(std::nullopt, std::nullopt);
-		}
-
-		auto holdIt = score.holdNotes.find(parentID);
-		if (holdIt == score.holdNotes.end())
-		{
-			return std::make_pair(std::nullopt, std::nullopt);
-		}
-		const auto &holdNote = holdIt->second;
-
 		const auto holdMidIndex = holdNote.getHoldStepIndex(ID);
 		if (holdMidIndex == -1)
 		{
@@ -388,13 +376,25 @@ namespace MikuMikuWorld
 			}
 		}
 
-		auto belowIt = score.notes.find(holdNoteBelow.ID);
-		auto aboveIt = score.notes.find(holdNoteAbove.ID);
-		if (belowIt == score.notes.end() || aboveIt == score.notes.end())
+		auto belowIt = notes.find(holdNoteBelow.ID);
+		auto aboveIt = notes.find(holdNoteAbove.ID);
+		if (belowIt == notes.end() || aboveIt == notes.end())
 		{
 			return std::make_pair(std::nullopt, std::nullopt);
 		}
 
 		return std::make_pair(std::make_optional(std::cref(belowIt->second)), std::make_optional(std::cref(aboveIt->second)));
+	}
+
+	std::pair<const std::optional<const std::reference_wrapper<const Note>>, const std::optional<const std::reference_wrapper<const Note>>>
+	Note::getNonSkippedHoldStepNeighbours(const Score &score) const
+	{
+		auto holdIt = score.holdNotes.find(parentID);
+		if (holdIt == score.holdNotes.end())
+		{
+			return std::make_pair(std::nullopt, std::nullopt);
+		}
+
+		return getNonSkippedHoldStepNeighbours(holdIt->second, score.notes);
 	}
 }

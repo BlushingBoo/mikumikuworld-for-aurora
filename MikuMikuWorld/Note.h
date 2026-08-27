@@ -234,6 +234,9 @@ namespace MikuMikuWorld
 		/// @return The texture containing the note
 		const Texture &getNoteTexture() const;
 
+		std::pair<const std::optional<const std::reference_wrapper<const Note>>, const std::optional<const std::reference_wrapper<const Note>>>
+		getNonSkippedHoldStepNeighbours(const HoldNote &holdNote, const std::unordered_map<int, Note> &notes) const;
+
 		/// @brief Get the non-skipped hold step below and the non-skipped hold step above the note
 		/// @brief If no such hold step exists below the note the hold start is returned
 		/// @brief If no such hold step exists above the note the hold end is returned

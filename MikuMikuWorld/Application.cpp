@@ -396,6 +396,10 @@ namespace MikuMikuWorld
 		ResourceManager::loadTexture(timelineTexturesDir + "note_grouped_marker.png");
 		ResourceManager::loadTexture(timelineTexturesDir + "simline_enabled.png");
 		ResourceManager::loadTexture(timelineTexturesDir + "simline_disabled.png");
+		ResourceManager::loadTexture(timelineTexturesDir + "timeline_modifier_drag_indicator.png");
+		ResourceManager::loadTexture(timelineTexturesDir + "timeline_note_drag_indicator.png");
+		ResourceManager::loadTexture(timelineTexturesDir + "timeline_opacity_multiplication.png");
+		ResourceManager::loadTexture(timelineTexturesDir + "timeline_speed_addition.png");
 
 		config.noteskinIndex = std::clamp(config.noteskinIndex, 0, (int)ResourceManager::noteskinCount - 1);
 		ResourceManager::loadNoteskin(appDir, ResourceManager::noteskinNames[config.noteskinIndex]);
