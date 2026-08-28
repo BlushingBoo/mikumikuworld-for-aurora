@@ -389,31 +389,7 @@ namespace MikuMikuWorld
 					bool selected = selectedLayer == i;
 					if (ImGui::Selectable(layer.layer_name.c_str(), selected))
 					{
-						for (auto &id : context.selectedNotes)
-						{
-							const auto it = context.score.notes.find(id);
-							if (it != context.score.notes.end())
-								it->second.layer_id = i;
-						}
-						for (auto &id : context.selectedSpeedChanges)
-						{
-							const auto it = context.score.speedChanges.find(id);
-							if (it != context.score.speedChanges.end())
-								it->second.layer_id = i;
-						}
-						for (auto &id : context.selectedTimeSkips)
-						{
-							const auto tsIt = context.score.timeSkips.find(id);
-							if (tsIt != context.score.timeSkips.end())
-								tsIt->second.layer_id = i;
-						}
-						for (auto &id : context.selectedHiders)
-						{
-							const auto hIt = context.score.hiders.find(id);
-							if (hIt != context.score.hiders.end())
-								hIt->second.layer_id = i;
-						}
-						edited = true;
+						context.setLayer(i);
 					}
 				}
 				ImGui::EndCombo();

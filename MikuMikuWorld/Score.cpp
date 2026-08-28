@@ -1320,8 +1320,6 @@ namespace MikuMikuWorld
 						entityData.push_back({{"name", "width"}, {"value", ungroupedSpeedChange.width}});
 					if (ungroupedSpeedChange.interpolation)
 						entityData.push_back({{"name", "ease"}, {"value", 1.0f}});
-					if (ungroupedSpeedChange.speedProduct)
-						entityData.push_back({{"name", "speed_product"}, {"value", 1.0f}});
 					if (ungroupedSpeedChange.speedAddition)
 						entityData.push_back({{"name", "speed_addition"}, {"value", 1.0f}});
 
@@ -1502,9 +1500,9 @@ namespace MikuMikuWorld
 
 				// Extract the sublayer's speed changes into a vector because that's sortable
 				std::vector<decltype(score.speedChanges)::mapped_type> sublayerSpeedChanges;
-				std::ranges::for_each(score.speedChanges, [&sublayerSpeedChanges, sublayerID](const auto &speedChange)
+				std::ranges::for_each(score.speedChanges, [&sublayerSpeedChanges, sublayerID, layerID](const auto &speedChange)
 				{
-					if (speedChange.second.sublayer_id == sublayerID)
+					if (speedChange.second.sublayer_id == sublayerID && speedChange.second.layer_id == layerID)
 					{
 						sublayerSpeedChanges.push_back(speedChange.second);
 					}
@@ -1896,8 +1894,6 @@ namespace MikuMikuWorld
 								entityData.push_back({{"name", "lane"}, {"value", (ssc.lane - NUM_LANES / 2) / 2.0f}});
 							if (ssc.width != 1.0f)
 								entityData.push_back({{"name", "width"}, {"value", ssc.width}});
-							if (ssc.speedProduct)
-								entityData.push_back({{"name", "speed_product"}, {"value", 1.0f}});
 							if (ssc.speedAddition)
 								entityData.push_back({{"name", "speed_addition"}, {"value", 1.0f}});
 						}

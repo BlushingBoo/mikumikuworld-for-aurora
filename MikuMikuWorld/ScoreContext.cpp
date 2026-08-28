@@ -111,9 +111,15 @@ namespace MikuMikuWorld
 			return;
 		}
 
-		bool edit = false;
 		Score prev = score;
-		for (int id : selectedNotes)
+
+		// If only some members of a sublayer group are being moved to a different layer,
+		// break the partial sublayer group apart
+		ungroupPartialSublayers(selectedNotes, selectedSpeedChanges, selectedTimeSkips, selectedHiders);
+
+		bool edit = false;
+		const auto expandedNotes = getExpandedNotes(selectedNotes);
+		for (int id : expandedNotes)
 		{
 			const auto it = score.notes.find(id);
 			if (it == score.notes.end() || it->second.layer_id == layer)

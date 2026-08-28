@@ -597,10 +597,9 @@ namespace MikuMikuWorld
 				if (scIt == scoreContext.score.speedChanges.end())
 					continue;
 				auto& speedChange = scIt->second;
-				if (speedChange.speed != 1.0f || speedChange.speedProduct || speedChange.speedAddition)
+				if (speedChange.speed != 1.0f || speedChange.speedAddition || speedChange.interpolation)
 				{
 					speedChange.speed = 1.0f;
-					speedChange.speedProduct = false;
 					speedChange.speedAddition = false;
 					speedChange.interpolation = false;
 					edited = true;
@@ -974,10 +973,9 @@ namespace MikuMikuWorld
 
 			if (toggleInterpolation)
 			{
-				if (!sc.interpolation || !sc.speedProduct)
+				if (!sc.interpolation)
 				{
 					sc.interpolation = true;
-					sc.speedProduct = true;
 					edited = true;
 				}
 			}
@@ -993,10 +991,9 @@ namespace MikuMikuWorld
 
 			if (resetProps)
 			{
-				if (sc.interpolation || sc.speedProduct || sc.speedAddition)
+				if (sc.interpolation || sc.speedAddition)
 				{
 					sc.interpolation = false;
-					sc.speedProduct = false;
 					sc.speedAddition = false;
 					edited = true;
 				}
