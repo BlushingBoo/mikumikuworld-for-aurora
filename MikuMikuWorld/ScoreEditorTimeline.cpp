@@ -597,9 +597,8 @@ namespace MikuMikuWorld
 				if (scIt == scoreContext.score.speedChanges.end())
 					continue;
 				auto& speedChange = scIt->second;
-				if (speedChange.speed != 1.0f || speedChange.speedAddition || speedChange.interpolation)
+				if (speedChange.speedAddition || speedChange.interpolation)
 				{
-					speedChange.speed = 1.0f;
 					speedChange.speedAddition = false;
 					speedChange.interpolation = false;
 					edited = true;
