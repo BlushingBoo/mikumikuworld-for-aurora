@@ -506,12 +506,12 @@ namespace MikuMikuWorld
 		const bool mouseReleased = ImGui::IsMouseReleased(ImGuiMouseButton_Left);
 
 		// Helper to check if a binding is triggered
-		// For hold keys: triggers when the mouse is released while the key is held down
-		auto isTriggered = [mouseReleased](const MultiInputBinding& binding, bool isHoldKey)
+		// For hold keys: triggers when the mouse is released while the key is held down (only in Select mode)
+		auto isTriggered = [this, mouseReleased](const MultiInputBinding& binding, bool isHoldKey)
 		{
 			if (isHoldKey)
 			{
-				if (mouseReleased)
+				if (mouseReleased && currentMode == TimelineMode::Select)
 					return ImGui::IsAnyDown(binding);
 				return false;
 			}
@@ -552,7 +552,7 @@ namespace MikuMikuWorld
 			}
 		}
 
-		int effectiveHoveredNoteID = dragBoxReleased ? -1 : hoveredNoteID;
+		int effectiveHoveredNoteID = (dragBoxReleased || currentMode != TimelineMode::Select) ? -1 : hoveredNoteID;
 		if (effectiveHoveredNoteID == -1 && scoreContext.selectedNotes.empty() &&
 		    scoreContext.selectedSpeedChanges.empty() && scoreContext.selectedTimeSkips.empty() &&
 		    scoreContext.selectedHiders.empty())
@@ -3345,6 +3345,11 @@ namespace MikuMikuWorld
 			return false;
 		}
 
+		if (insertingHold)
+		{
+			return false;
+		}
+
 		// Do not allow editing notes during playback
 		if (playing)
 		{
@@ -3495,7 +3500,7 @@ namespace MikuMikuWorld
 
 	void ScoreEditorTimeline::updateNote(Note& note)
 	{
-		if (!(scoreContext.showAllLayers || scoreContext.selectedLayer == note.layer_id))
+		if (insertingHold || !(scoreContext.showAllLayers || scoreContext.selectedLayer == note.layer_id))
 		{
 			return;
 		}
@@ -3938,6 +3943,11 @@ namespace MikuMikuWorld
 			return false;
 		}
 
+		if (insertingHold)
+		{
+			return false;
+		}
+
 		if (playing)
 		{
 			return false;
@@ -4092,7 +4102,7 @@ namespace MikuMikuWorld
 
 	void ScoreEditorTimeline::updateSpeedChange(SpeedChange& speedChange, EditArgs& edit)
 	{
-		if (!(scoreContext.showAllLayers || scoreContext.selectedLayer == speedChange.layer_id))
+		if (insertingHold || !(scoreContext.showAllLayers || scoreContext.selectedLayer == speedChange.layer_id))
 			return;
 
 		const float minLane = MIN_LANE - 2 - scoreContext.score.metadata.laneExtension;
@@ -5449,6 +5459,11 @@ namespace MikuMikuWorld
 			return false;
 		}
 
+		if (insertingHold)
+		{
+			return false;
+		}
+
 		if (playing)
 		{
 			return false;
@@ -5602,7 +5617,7 @@ namespace MikuMikuWorld
 
 	void ScoreEditorTimeline::updateTimeSkip(TimeSkip& timeSkip, EditArgs& edit)
 	{
-		if (!(scoreContext.showAllLayers || scoreContext.selectedLayer == timeSkip.layer_id))
+		if (insertingHold || !(scoreContext.showAllLayers || scoreContext.selectedLayer == timeSkip.layer_id))
 			return;
 
 		const float minLane = MIN_LANE - 2 - scoreContext.score.metadata.laneExtension;
@@ -6515,7 +6530,7 @@ namespace MikuMikuWorld
 		scoreContext.pushHistory("Insert tap", prev, scoreContext.score);
 	}
 
-	void ScoreEditorTimeline::insertHold(const EditArgs& edit) const
+	void ScoreEditorTimeline::insertHold(const EditArgs& edit)
 	{
 		Score prev = scoreContext.score;
 
@@ -6554,6 +6569,8 @@ namespace MikuMikuWorld
 
 		scoreContext.clearSelection();
 		scoreContext.selectedNotes.insert(holdStart.ID);
+		hoveredNoteID = -1;
+		isHoveringNote = false;
 
 		scoreContext.pushHistory("Insert hold", prev, scoreContext.score);
 	}
@@ -7157,6 +7174,11 @@ namespace MikuMikuWorld
 			return false;
 		}
 
+		if (insertingHold)
+		{
+			return false;
+		}
+
 		if (playing)
 		{
 			return false;
@@ -7313,7 +7335,7 @@ namespace MikuMikuWorld
 
 	void ScoreEditorTimeline::updateHider(Hider& hider, EditArgs& edit)
 	{
-		if (!(scoreContext.showAllLayers || scoreContext.selectedLayer == hider.layer_id))
+		if (insertingHold || !(scoreContext.showAllLayers || scoreContext.selectedLayer == hider.layer_id))
 			return;
 
 		const float minLane = MIN_LANE - 2 - scoreContext.score.metadata.laneExtension;
