@@ -306,7 +306,7 @@ namespace MikuMikuWorld
 
 		void executeInput(const EditArgs &edit);
 		void insertTap(const EditArgs &edit) const;
-		void insertHold(const EditArgs &edit);
+		void insertHold(const EditArgs &edit) const;
 		void insertHoldStep(const EditArgs &edit, const int holdId);
 		void insertFlickLeft(const EditArgs &edit) const;
 		void insertFlickRight(const EditArgs &edit) const;
