@@ -193,6 +193,11 @@ measure,Measure
 speed_change,Speed Change
 edit_speed_change,Edit Speed Change
 speed_change_speed,Speed
+time_skip,Time Skip
+edit_time_skip,Edit Time Skip
+time_skip_value,Skip Duration
+hider,Hider
+edit_hider,Edit Hider
 layer,Layer
 edit_event,Edit Event
 beat,Beat

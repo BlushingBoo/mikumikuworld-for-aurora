@@ -2283,7 +2283,7 @@ namespace MikuMikuWorld
 			}
 
 			drawHoldNote(scoreContext.score.notes, hold, currentLayerTint,
-			             scoreContext.selectedLayer,
+			             scoreContext.showAllLayers ? -1 : scoreContext.selectedLayer,
 			             0, 0, true, false, false); // drawNotes = true, drawConnectors = false, isPreview = false
 		}
 
@@ -3954,6 +3954,7 @@ namespace MikuMikuWorld
 				eventEdit.editIndex = speedChange.ID;
 				eventEdit.editSpeedChange = speedChange.speed;
 				eventEdit.editInterpolation = speedChange.interpolation;
+				eventEdit.editSpeedAddition = speedChange.speedAddition;
 				eventEdit.editEventType = EventType::SpeedChange;
 				isHoldingNote = false;
 				isMovingNote = false;
@@ -6193,8 +6194,7 @@ namespace MikuMikuWorld
 			else if (eventEdit.editEventType == EventType::SpeedChange)
 			{
 				const auto speed_change = scoreContext.score.speedChanges.find(eventEdit.editIndex);
-				if (speed_change == scoreContext.score.speedChanges.end() ||
-				    speed_change->second.sublayer_id)
+				if (speed_change == scoreContext.score.speedChanges.end())
 				{
 					ImGui::CloseCurrentPopup();
 					ImGui::EndPopup();
@@ -6217,6 +6217,12 @@ namespace MikuMikuWorld
 					speedChange.interpolation = eventEdit.editInterpolation;
 					scoreContext.pushHistory("Change speed change interpolation", prev, scoreContext.score);
 				}
+				if (UI::addCheckboxProperty(getString("speed_addition"), eventEdit.editSpeedAddition))
+				{
+					Score prev = scoreContext.score;
+					speedChange.speedAddition = eventEdit.editSpeedAddition;
+					scoreContext.pushHistory("Change speed addition", prev, scoreContext.score);
+				}
 				UI::endPropertyColumns();
 
 				ImGui::Separator();
@@ -6231,8 +6237,7 @@ namespace MikuMikuWorld
 			else if (eventEdit.editEventType == EventType::TimeSkip)
 			{
 				const auto time_skip = scoreContext.score.timeSkips.find(eventEdit.editIndex);
-				if (time_skip == scoreContext.score.timeSkips.end() ||
-				    time_skip->second.sublayer_id)
+				if (time_skip == scoreContext.score.timeSkips.end())
 				{
 					ImGui::CloseCurrentPopup();
 					ImGui::EndPopup();
@@ -6296,6 +6301,12 @@ namespace MikuMikuWorld
 					Score prev = scoreContext.score;
 					hider.interpolation = eventEdit.editInterpolation;
 					scoreContext.pushHistory("Change hider interpolation", prev, scoreContext.score);
+				}
+				if (UI::addCheckboxProperty(getString("opacity_multiplication"), eventEdit.editOpacityMultiplication))
+				{
+					Score prev = scoreContext.score;
+					hider.opacityMultiplication = eventEdit.editOpacityMultiplication;
+					scoreContext.pushHistory("Change hider opacity multiplication", prev, scoreContext.score);
 				}
 				UI::endPropertyColumns();
 
@@ -7174,6 +7185,7 @@ namespace MikuMikuWorld
 				eventEdit.editHiderOpacity = hider.opacity;
 				eventEdit.editInterpolation = hider.interpolation;
 				eventEdit.editIsConnectorHider = hider.isConnector;
+				eventEdit.editOpacityMultiplication = hider.opacityMultiplication;
 				eventEdit.editEventType = EventType::Hider;
 				isHoldingNote = false;
 				isMovingNote = false;

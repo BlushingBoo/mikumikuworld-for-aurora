@@ -196,7 +196,11 @@ namespace MikuMikuWorld
 				else if (!grpName.empty() && grpName[0] == 's')
 				{
 					score.sublayers.push_back(safeStoi(grpName, 1));
-					const auto parentLayerRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(d, "parent_layer", "");
+					std::string parentLayerRef = entity.contains("parent_layer") ? entity["parent_layer"].template get<std::string>() : "";
+					if (parentLayerRef.empty())
+					{
+						parentLayerRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(d, "parent_layer", "");
+					}
 					if (!parentLayerRef.empty()) sublayerParentMap[grpName] = parentLayerRef;
 					const auto headRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(d, "head", "");
 					if (!headRef.empty()) sublayerHeadSpeedChanges.insert(headRef);
@@ -328,7 +332,7 @@ namespace MikuMikuWorld
 					
 					std::string sublayerStr = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "group", "");
 					uint8_t sublayer_id = 0;
-					int targetLayerID = currentLayer;
+					int targetLayerID = 0;
 					if (sublayerStr.size() > 1 && sublayerStr[0] == 's')
 					{
 						try { sublayer_id = static_cast<uint8_t>(std::stoi(sublayerStr.substr(1))); } catch (...) {}
@@ -628,6 +632,19 @@ namespace MikuMikuWorld
 					if (sublayer.size() > 1 && sublayer[0] == 's')
 					{
 						try { sublayer_id = static_cast<uint8_t>(std::stoi(sublayer.substr(1))); } catch (...) {}
+						std::string parentLayer = sublayerParentMap.contains(sublayer) ? sublayerParentMap[sublayer] : "";
+						std::string groupLayerName = "";
+						if (!parentLayer.empty() && parentLayer[0] == 'g') groupLayerName = parentLayer.substr(1);
+						else groupLayerName = parentLayer;
+						if (!groupLayerName.empty())
+						{
+							std::string mappedLayerName = uniqueLayerNames.contains(groupLayerName) ? uniqueLayerNames[groupLayerName] : groupLayerName;
+							const auto layerIter = std::ranges::find(std::as_const(score.layers), mappedLayerName, &Layer::layer_name);
+							if (layerIter != score.layers.cend())
+							{
+								targetLayerID = static_cast<int>(layerIter - score.layers.cbegin());
+							}
+						}
 					}
 
 					score.timeSkips[tsIndex] = TimeSkip{
@@ -807,6 +824,19 @@ namespace MikuMikuWorld
 					if (sublayer.size() > 1 && sublayer[0] == 's')
 					{
 						try { sublayer_id = static_cast<uint8_t>(std::stoi(sublayer.substr(1))); } catch (...) {}
+						std::string parentLayer = sublayerParentMap.contains(sublayer) ? sublayerParentMap[sublayer] : "";
+						std::string groupLayerName = "";
+						if (!parentLayer.empty() && parentLayer[0] == 'g') groupLayerName = parentLayer.substr(1);
+						else groupLayerName = parentLayer;
+						if (!groupLayerName.empty())
+						{
+							std::string mappedLayerName = uniqueLayerNames.contains(groupLayerName) ? uniqueLayerNames[groupLayerName] : groupLayerName;
+							const auto layerIter = std::ranges::find(std::as_const(score.layers), mappedLayerName, &Layer::layer_name);
+							if (layerIter != score.layers.cend())
+							{
+								targetLayerID = static_cast<int>(layerIter - score.layers.cbegin());
+							}
+						}
 					}
 
 					score.hiders[hIndex] = Hider{
@@ -1901,6 +1931,10 @@ namespace MikuMikuWorld
 										 });
 				}
 
+				entityData.push_back({{"name", "parent_layer"},
+									  {"ref", "g" + layer.layer_name},
+									 });
+
 				entities.push_back({{"name", "s" + std::to_string(sublayerID)},
 									{"archetype", "TimeScaleGroup"},
 									{"parent_layer", "g" + layer.layer_name},
@@ -2646,9 +2680,6 @@ namespace MikuMikuWorld
 			{
 				entityData.push_back({{"name", "group"},
 								      {"ref", "s" + std::to_string(note.sublayer_id)},
-									 });
-				entityData.push_back({{"name", "parent_layer"},
-								      {"ref", "g" + score.layers[note.layer_id].layer_name},
 									 });
 			}
 			else

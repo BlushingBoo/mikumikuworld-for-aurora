@@ -168,6 +168,8 @@ namespace MikuMikuWorld
 			int editHiderOpacity = 100;
 			bool editInterpolation = false;
 			bool editIsConnectorHider = false;
+			bool editSpeedAddition = false;
+			bool editOpacityMultiplication = false;
 
 			std::string editWaypointName;
 		} eventEdit{};
