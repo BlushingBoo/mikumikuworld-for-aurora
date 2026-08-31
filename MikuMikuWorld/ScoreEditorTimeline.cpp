@@ -376,7 +376,7 @@ namespace MikuMikuWorld
 
 			ImGui::Separator();
 
-			if (ImGui::BeginMenu(getString("layer"), scoreContext.selectedNotes.size() + scoreContext.selectedSpeedChanges.size() + scoreContext.selectedTimeSkips.size()))
+			if (ImGui::BeginMenu(getString("layer"), scoreContext.selectedNotes.size() + scoreContext.selectedSpeedChanges.size() + scoreContext.selectedTimeSkips.size() + scoreContext.selectedHiders.size()))
 			{
 				for (int i = 0; i < scoreContext.score.layers.size(); ++i)
 				{

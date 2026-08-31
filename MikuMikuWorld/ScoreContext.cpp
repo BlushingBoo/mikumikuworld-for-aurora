@@ -118,8 +118,7 @@ namespace MikuMikuWorld
 		ungroupPartialSublayers(selectedNotes, selectedSpeedChanges, selectedTimeSkips, selectedHiders);
 
 		bool edit = false;
-		const auto expandedNotes = getExpandedNotes(selectedNotes);
-		for (int id : expandedNotes)
+		for (int id : selectedNotes)
 		{
 			const auto it = score.notes.find(id);
 			if (it == score.notes.end() || it->second.layer_id == layer)

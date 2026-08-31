@@ -306,11 +306,6 @@ namespace MikuMikuWorld
 			return;
 		}
 
-		ImGui::BeginDisabled(std::ranges::any_of(context.selectedNotes, [&context](const auto i)
-		{
-			return context.score.notes[i].sublayer_id;
-		}));
-
 		if (ImGui::CollapsingHeader(IO::concat(ICON_FA_COG, getString("general"), " ").c_str(),
 									ImGuiTreeNodeFlags_DefaultOpen))
 		{
@@ -1034,8 +1029,6 @@ namespace MikuMikuWorld
 			}
 			ImGui::PopID();
 		}
-
-		ImGui::EndDisabled();
 
 		if (edited)
 		{

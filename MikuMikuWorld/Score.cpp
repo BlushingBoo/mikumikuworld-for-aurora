@@ -159,14 +159,118 @@ namespace MikuMikuWorld
 		std::unordered_map<int, HoldStepType> holdStepTypes;
 		auto nEntityOrigin = (uint8_t)0;
 
+		// First pass: Process TimeScaleGroup entities (layers and sublayers) and build next links
+		std::unordered_map<std::string, std::string> entityNextMap;
+		for (const auto &entity : entities)
+		{
+			if (!entity.contains("archetype")) continue;
+			const auto arch = entity["archetype"].template get<std::string>();
+			if (arch == "TimeScaleGroup" && entity.contains("name") && entity.contains("data"))
+			{
+				std::string grpName = entity["name"].template get<std::string>();
+				const auto& d = entity["data"];
+				if (!grpName.empty() && grpName[0] == 'g')
+				{
+					const auto note_speed = jsonIO::tryGetValueFromSonolusDataArray<float>(d, "noteSpeed", std::make_optional(-1.f));
+					std::string rawName = grpName.size() > 1 ? grpName.substr(1) : grpName;
+					std::string uniqueName = rawName;
+					int suffix = 1;
+					while (std::ranges::any_of(score.layers, [&uniqueName](const Layer& l) { return l.layer_name == uniqueName; }))
+					{
+						uniqueName = rawName + " (" + std::to_string(suffix++) + ")";
+					}
+					uniqueLayerNames[rawName] = uniqueName;
+					score.layers.emplace_back(Layer
+					{
+						uniqueName,
+						note_speed != -1.f ? std::format("{:.1f}", note_speed) : "",
+					});
+					uint8_t lIdx = static_cast<uint8_t>(score.layers.size() - 1);
+					const auto headRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(d, "head", "");
+					if (!headRef.empty()) layerHeadSpeedChanges[lIdx] = headRef;
+					const auto headNoteRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(d, "headNoteHider", "");
+					if (!headNoteRef.empty()) layerHeadNoteHiders[lIdx] = headNoteRef;
+					const auto headConnRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(d, "headConnectorHider", "");
+					if (!headConnRef.empty()) layerHeadConnectorHiders[lIdx] = headConnRef;
+				}
+				else if (!grpName.empty() && grpName[0] == 's')
+				{
+					score.sublayers.push_back(safeStoi(grpName, 1));
+					const auto parentLayerRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(d, "parent_layer", "");
+					if (!parentLayerRef.empty()) sublayerParentMap[grpName] = parentLayerRef;
+					const auto headRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(d, "head", "");
+					if (!headRef.empty()) sublayerHeadSpeedChanges.insert(headRef);
+					const auto headNoteRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(d, "headNoteHider", "");
+					if (!headNoteRef.empty()) sublayerHeadNoteHiders.insert(headNoteRef);
+					const auto headConnRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(d, "headConnectorHider", "");
+					if (!headConnRef.empty()) sublayerHeadConnectorHiders.insert(headConnRef);
+				}
+			}
+			if (entity.contains("name") && entity.contains("data"))
+			{
+				std::string eName = entity["name"].template get<std::string>();
+				std::string nextRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(entity["data"], "next", "");
+				if (!nextRef.empty())
+				{
+					entityNextMap[eName] = nextRef;
+				}
+			}
+		}
+
+		if (score.layers.empty())
+		{
+			score.layers.emplace_back(Layer{"", ""});
+		}
+
+		// Build hider and speed change layer maps by following next chains
+		std::unordered_map<std::string, int> hiderNameToLayerID;
+		for (const auto& [layerIdx, headRef] : layerHeadNoteHiders)
+		{
+			std::string curr = headRef;
+			std::unordered_set<std::string> visited;
+			while (!curr.empty() && !visited.contains(curr))
+			{
+				visited.insert(curr);
+				hiderNameToLayerID[curr] = layerIdx;
+				if (entityNextMap.contains(curr)) curr = entityNextMap[curr];
+				else break;
+			}
+		}
+		for (const auto& [layerIdx, headRef] : layerHeadConnectorHiders)
+		{
+			std::string curr = headRef;
+			std::unordered_set<std::string> visited;
+			while (!curr.empty() && !visited.contains(curr))
+			{
+				visited.insert(curr);
+				hiderNameToLayerID[curr] = layerIdx;
+				if (entityNextMap.contains(curr)) curr = entityNextMap[curr];
+				else break;
+			}
+		}
+
+		std::unordered_map<std::string, int> speedChangeNameToLayerID;
+		for (const auto& [layerIdx, headRef] : layerHeadSpeedChanges)
+		{
+			std::string curr = headRef;
+			std::unordered_set<std::string> visited;
+			while (!curr.empty() && !visited.contains(curr))
+			{
+				visited.insert(curr);
+				speedChangeNameToLayerID[curr] = layerIdx;
+				if (entityNextMap.contains(curr)) curr = entityNextMap[curr];
+				else break;
+			}
+		}
+
 		// Main loop
 		for (const auto &entity : entities)
 		{
 			sEntityArchetype = entity["archetype"].template get<std::string>();
 
-			if (sEntityArchetype == "SimLine")
+			if (sEntityArchetype == "SimLine" || sEntityArchetype == "TimeScaleGroup")
 			{
-				// Simultaneous lines do not exist in MMW4CC, simply ignore them
+				// Simultaneous lines and TimeScaleGroups are already handled, ignore in main loop
 				continue;
 			}
 
@@ -210,75 +314,6 @@ namespace MikuMikuWorld
 					static_cast<int>(TICKS_PER_BEAT * jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BEAT")),
 					jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BPM"),
 				});
-			}
-
-			// Deserialize layers
-			if (sEntityArchetype == "TimeScaleGroup")
-			{
-				if (!sEntityName.empty() && sEntityName[0] == 'g')
-				{
-					// Layer
-					const auto note_speed = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "noteSpeed", std::make_optional(-1.f));
-					std::string rawName = sEntityName.size() > 1 ? sEntityName.substr(1) : sEntityName;
-					std::string uniqueName = rawName;
-					int suffix = 1;
-					while (std::ranges::any_of(score.layers, [&uniqueName](const Layer& l) { return l.layer_name == uniqueName; }))
-					{
-						uniqueName = rawName + " (" + std::to_string(suffix++) + ")";
-					}
-					uniqueLayerNames[rawName] = uniqueName;
-					score.layers.emplace_back(Layer
-											  {
-												  uniqueName,
-												  note_speed != -1.f ? std::format("{:.1f}", note_speed) : "",
-											  }
-											  );
-					currentLayer = score.layers.size() - 1; // This is needed by the speed changes
-					if (entity.contains("data"))
-					{
-						const auto headRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "head", "");
-						if (!headRef.empty())
-						{
-							layerHeadSpeedChanges[currentLayer] = headRef;
-						}
-						const auto headNoteRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "headNoteHider", "");
-						if (!headNoteRef.empty())
-						{
-							layerHeadNoteHiders[currentLayer] = headNoteRef;
-						}
-						const auto headConnRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "headConnectorHider", "");
-						if (!headConnRef.empty())
-						{
-							layerHeadConnectorHiders[currentLayer] = headConnRef;
-						}
-					}
-				}
-				else if (!sEntityName.empty() && sEntityName[0] == 's')
-				{
-					// Sublayer
-					score.sublayers.push_back(safeStoi(sEntityName, 1));
-					if (entity.contains("data"))
-					{
-						const auto parentLayerRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "parent_layer", "");
-						if (!parentLayerRef.empty())
-						{
-							sublayerParentMap[sEntityName] = parentLayerRef;
-						}
-						const auto headRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "head", "");
-						if (!headRef.empty()) sublayerHeadSpeedChanges.insert(headRef);
-
-						const auto headNoteRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "headNoteHider", "");
-						if (!headNoteRef.empty()) sublayerHeadNoteHiders.insert(headNoteRef);
-
-						const auto headConnRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "headConnectorHider", "");
-						if (!headConnRef.empty()) sublayerHeadConnectorHiders.insert(headConnRef);
-					}
-				}
-				else
-				{
-					// Unsupported timescale group type
-					continue;
-				}
 			}
 
 			// Deserialize speed changes and time skips
@@ -611,35 +646,42 @@ namespace MikuMikuWorld
 			}
 			else if (sEntityArchetype == "NoteHider" || sEntityArchetype == "ConnectorHider")
 			{
-				int targetLayerID = currentLayer;
-				const auto groupRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "group", "");
-				std::string groupLayerName = "";
-				if (!groupRef.empty() && groupRef[0] == 'g')
+				int targetLayerID = 0;
+				if (hiderNameToLayerID.contains(sEntityName))
 				{
-					groupLayerName = groupRef.substr(1);
+					targetLayerID = hiderNameToLayerID[sEntityName];
 				}
-				else if (!groupRef.empty() && groupRef[0] == 's')
+				else
 				{
-					std::string parentLayer = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "parent_layer", "");
-					if (parentLayer.empty() && sublayerParentMap.contains(groupRef))
+					const auto groupRef = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "group", "");
+					std::string groupLayerName = "";
+					if (!groupRef.empty() && groupRef[0] == 'g')
 					{
-						parentLayer = sublayerParentMap[groupRef];
+						groupLayerName = groupRef.substr(1);
 					}
-					if (!parentLayer.empty() && parentLayer[0] == 'g')
-						groupLayerName = parentLayer.substr(1);
-					else
-						groupLayerName = parentLayer;
-				}
-				if (!groupLayerName.empty())
-				{
-					std::string mappedLayerName = groupLayerName;
-					if (uniqueLayerNames.contains(groupLayerName))
-						mappedLayerName = uniqueLayerNames[groupLayerName];
-
-					const auto layerIter = std::ranges::find(std::as_const(score.layers), mappedLayerName, &Layer::layer_name);
-					if (layerIter != score.layers.cend())
+					else if (!groupRef.empty() && groupRef[0] == 's')
 					{
-						targetLayerID = static_cast<int>(layerIter - score.layers.cbegin());
+						std::string parentLayer = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "parent_layer", "");
+						if (parentLayer.empty() && sublayerParentMap.contains(groupRef))
+						{
+							parentLayer = sublayerParentMap[groupRef];
+						}
+						if (!parentLayer.empty() && parentLayer[0] == 'g')
+							groupLayerName = parentLayer.substr(1);
+						else
+							groupLayerName = parentLayer;
+					}
+					if (!groupLayerName.empty())
+					{
+						std::string mappedLayerName = groupLayerName;
+						if (uniqueLayerNames.contains(groupLayerName))
+							mappedLayerName = uniqueLayerNames[groupLayerName];
+
+						const auto layerIter = std::ranges::find(std::as_const(score.layers), mappedLayerName, &Layer::layer_name);
+						if (layerIter != score.layers.cend())
+						{
+							targetLayerID = static_cast<int>(layerIter - score.layers.cbegin());
+						}
 					}
 				}
 
