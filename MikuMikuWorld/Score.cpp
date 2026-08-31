@@ -267,6 +267,38 @@ namespace MikuMikuWorld
 			}
 		}
 
+		auto parseSublayerID = [](const std::string& name) -> uint8_t {
+			if (name.size() > 1 && name[0] == 's')
+			{
+				size_t idx = 1;
+				while (idx < name.size() && std::isdigit(name[idx])) idx++;
+				if (idx > 1)
+				{
+					try { return static_cast<uint8_t>(std::stoi(name.substr(1, idx - 1))); } catch (...) {}
+				}
+			}
+			return 0;
+		};
+
+		auto resolveParentLayerID = [&](const std::string& sublayerKey) -> int {
+			if (!sublayerParentMap.contains(sublayerKey)) return 0;
+			std::string parentLayer = sublayerParentMap[sublayerKey];
+			std::string groupLayerName = (!parentLayer.empty() && parentLayer[0] == 'g') ? parentLayer.substr(1) : parentLayer;
+			if (groupLayerName.empty()) return 0;
+			std::string mappedLayerName = uniqueLayerNames.contains(groupLayerName) ? uniqueLayerNames[groupLayerName] : groupLayerName;
+			const auto layerIter = std::ranges::find(std::as_const(score.layers), mappedLayerName, &Layer::layer_name);
+			if (layerIter != score.layers.cend())
+			{
+				return static_cast<int>(layerIter - score.layers.cbegin());
+			}
+			const auto directIter = std::ranges::find(std::as_const(score.layers), groupLayerName, &Layer::layer_name);
+			if (directIter != score.layers.cend())
+			{
+				return static_cast<int>(directIter - score.layers.cbegin());
+			}
+			return 0;
+		};
+
 		// Main loop
 		for (const auto &entity : entities)
 		{
@@ -331,25 +363,9 @@ namespace MikuMikuWorld
 					int tscIndex = nextSpeedChangeID++;
 					
 					std::string sublayerStr = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "group", "");
-					uint8_t sublayer_id = 0;
-					int targetLayerID = 0;
-					if (sublayerStr.size() > 1 && sublayerStr[0] == 's')
-					{
-						try { sublayer_id = static_cast<uint8_t>(std::stoi(sublayerStr.substr(1))); } catch (...) {}
-						std::string parentLayer = sublayerParentMap.contains(sublayerStr) ? sublayerParentMap[sublayerStr] : "";
-						std::string groupLayerName = "";
-						if (!parentLayer.empty() && parentLayer[0] == 'g') groupLayerName = parentLayer.substr(1);
-						else groupLayerName = parentLayer;
-						if (!groupLayerName.empty())
-						{
-							std::string mappedLayerName = uniqueLayerNames.contains(groupLayerName) ? uniqueLayerNames[groupLayerName] : groupLayerName;
-							const auto layerIter = std::ranges::find(std::as_const(score.layers), mappedLayerName, &Layer::layer_name);
-							if (layerIter != score.layers.cend())
-							{
-								targetLayerID = static_cast<int>(layerIter - score.layers.cbegin());
-							}
-						}
-					}
+					uint8_t sublayer_id = parseSublayerID(sublayerStr);
+					if (sublayer_id == 0) sublayer_id = parseSublayerID(sEntityName);
+					int targetLayerID = resolveParentLayerID("s" + std::to_string(sublayer_id));
 
 					bool hasLane = false;
 					for (const auto &element : jEntityData)
@@ -628,24 +644,9 @@ namespace MikuMikuWorld
 						skip = jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "originalSkip", skip);
 					}
 
-					uint8_t sublayer_id = 0;
-					if (sublayer.size() > 1 && sublayer[0] == 's')
-					{
-						try { sublayer_id = static_cast<uint8_t>(std::stoi(sublayer.substr(1))); } catch (...) {}
-						std::string parentLayer = sublayerParentMap.contains(sublayer) ? sublayerParentMap[sublayer] : "";
-						std::string groupLayerName = "";
-						if (!parentLayer.empty() && parentLayer[0] == 'g') groupLayerName = parentLayer.substr(1);
-						else groupLayerName = parentLayer;
-						if (!groupLayerName.empty())
-						{
-							std::string mappedLayerName = uniqueLayerNames.contains(groupLayerName) ? uniqueLayerNames[groupLayerName] : groupLayerName;
-							const auto layerIter = std::ranges::find(std::as_const(score.layers), mappedLayerName, &Layer::layer_name);
-							if (layerIter != score.layers.cend())
-							{
-								targetLayerID = static_cast<int>(layerIter - score.layers.cbegin());
-							}
-						}
-					}
+					uint8_t sublayer_id = parseSublayerID(sublayer);
+					if (sublayer_id == 0) sublayer_id = parseSublayerID(sEntityName);
+					int targetLayerID = resolveParentLayerID("s" + std::to_string(sublayer_id));
 
 					score.timeSkips[tsIndex] = TimeSkip{
 						tsIndex,
@@ -820,24 +821,9 @@ namespace MikuMikuWorld
 						}
 					}
 
-					uint8_t sublayer_id = 0;
-					if (sublayer.size() > 1 && sublayer[0] == 's')
-					{
-						try { sublayer_id = static_cast<uint8_t>(std::stoi(sublayer.substr(1))); } catch (...) {}
-						std::string parentLayer = sublayerParentMap.contains(sublayer) ? sublayerParentMap[sublayer] : "";
-						std::string groupLayerName = "";
-						if (!parentLayer.empty() && parentLayer[0] == 'g') groupLayerName = parentLayer.substr(1);
-						else groupLayerName = parentLayer;
-						if (!groupLayerName.empty())
-						{
-							std::string mappedLayerName = uniqueLayerNames.contains(groupLayerName) ? uniqueLayerNames[groupLayerName] : groupLayerName;
-							const auto layerIter = std::ranges::find(std::as_const(score.layers), mappedLayerName, &Layer::layer_name);
-							if (layerIter != score.layers.cend())
-							{
-								targetLayerID = static_cast<int>(layerIter - score.layers.cbegin());
-							}
-						}
-					}
+					uint8_t sublayer_id = parseSublayerID(sublayer);
+					if (sublayer_id == 0) sublayer_id = parseSublayerID(sEntityName);
+					int targetLayerID = resolveParentLayerID("s" + std::to_string(sublayer_id));
 
 					score.hiders[hIndex] = Hider{
 						hIndex,
@@ -963,29 +949,20 @@ namespace MikuMikuWorld
 						jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "width", std::make_optional(1.f)),
 					}; // We assume that the note IDs in the file are correct
 					const auto noteGroup = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "group", "");
-					const uint8_t noteSublayerID = (!noteGroup.empty() && noteGroup[0] == 's') ? static_cast<uint8_t>(safeStoi(noteGroup, 0)) : 0;
-					std::string noteLayerName = "";
-					if (!noteGroup.empty() && noteGroup[0] == 's')
+					const uint8_t noteSublayerID = parseSublayerID(noteGroup);
+					int noteLayerID = 0;
+					if (noteSublayerID > 0)
 					{
-						std::string parentLayer = jsonIO::tryGetValueFromSonolusDataArray<std::string>(jEntityData, "parent_layer", "");
-						if (!parentLayer.empty() && parentLayer[0] == 'g')
-							noteLayerName = parentLayer.substr(1);
-						else
-							noteLayerName = parentLayer;
+						noteLayerID = resolveParentLayerID(noteGroup);
 					}
 					else if (!noteGroup.empty() && noteGroup[0] == 'g')
 					{
-						noteLayerName = noteGroup.substr(1);
+						std::string noteLayerName = noteGroup.substr(1);
+						std::string mappedLayerName = uniqueLayerNames.contains(noteLayerName) ? uniqueLayerNames[noteLayerName] : noteLayerName;
+						const auto layerIter = std::ranges::find(std::as_const(score.layers), mappedLayerName, &Layer::layer_name);
+						if (layerIter != score.layers.cend()) noteLayerID = static_cast<int>(layerIter - score.layers.cbegin());
 					}
-					else
-					{
-						noteLayerName = noteGroup;
-					}
-					std::string mappedLayerName = noteLayerName;
-					if (uniqueLayerNames.contains(noteLayerName))
-						mappedLayerName = uniqueLayerNames[noteLayerName];
-					const auto layerIter = std::ranges::find(std::as_const(score.layers), mappedLayerName, &Layer::layer_name);
-					score.notes[currentNoteIndex].layer_id = layerIter != score.layers.cend() ? layerIter - score.layers.cbegin() : 0;
+					score.notes[currentNoteIndex].layer_id = noteLayerID;
 					score.notes[currentNoteIndex].sublayer_id = noteSublayerID;
 					score.notes[currentNoteIndex].earlyWindowShortenType = jsonIO::tryGetValueFromSonolusDataArray<ShortenToWindowType>(jEntityData, 
 																																		"shortenEarlyWindow", 
