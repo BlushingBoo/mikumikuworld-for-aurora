@@ -1540,8 +1540,11 @@ namespace MikuMikuWorld
 				bool hasHiders = std::ranges::any_of(score.hiders, [layerID, sublayerID](const auto &hider) {
 					return hider.second.layer_id == layerID && hider.second.sublayer_id == sublayerID;
 				});
+				bool hasNotes = std::ranges::any_of(score.notes, [layerID, sublayerID](const auto &note) {
+					return note.second.layer_id == layerID && note.second.sublayer_id == sublayerID;
+				});
 
-				if (!hasSpeedChanges && !hasTimeSkips && !hasHiders)
+				if (!hasSpeedChanges && !hasTimeSkips && !hasHiders && !hasNotes)
 				{
 					// This is the sublayer of a different layer or it is empty
 					continue;
@@ -2227,27 +2230,23 @@ namespace MikuMikuWorld
 				usedSublayers.insert(0);
 				for (const auto sub : score.sublayers)
 				{
-					usedSublayers.insert(sub);
-				}
-				for (const auto &[id, h] : score.hiders)
-				{
-					if (h.layer_id == layerID && h.isConnector == isConnector)
-						usedSublayers.insert(h.sublayer_id);
-				}
-				for (const auto &[id, n] : score.notes)
-				{
-					if (n.layer_id == layerID)
-						usedSublayers.insert(n.sublayer_id);
-				}
-				for (const auto &[id, sc] : score.speedChanges)
-				{
-					if (sc.layer_id == layerID)
-						usedSublayers.insert(sc.sublayer_id);
-				}
-				for (const auto &[id, ts] : score.timeSkips)
-				{
-					if (ts.layer_id == layerID)
-						usedSublayers.insert(ts.sublayer_id);
+					bool hasSpeedChanges = std::ranges::any_of(score.speedChanges, [layerID, sub](const auto &speedChange) {
+						return speedChange.second.layer_id == layerID && speedChange.second.sublayer_id == sub;
+					});
+					bool hasTimeSkips = std::ranges::any_of(score.timeSkips, [layerID, sub](const auto &timeSkip) {
+						return timeSkip.second.layer_id == layerID && timeSkip.second.sublayer_id == sub;
+					});
+					bool hasHiders = std::ranges::any_of(score.hiders, [layerID, sub](const auto &hider) {
+						return hider.second.layer_id == layerID && hider.second.sublayer_id == sub;
+					});
+					bool hasNotes = std::ranges::any_of(score.notes, [layerID, sub](const auto &note) {
+						return note.second.layer_id == layerID && note.second.sublayer_id == sub;
+					});
+
+					if (hasSpeedChanges || hasTimeSkips || hasHiders || hasNotes)
+					{
+						usedSublayers.insert(sub);
+					}
 				}
 
 				for (uint8_t sublayerID : usedSublayers)
