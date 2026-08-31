@@ -1531,30 +1531,29 @@ namespace MikuMikuWorld
 			// Serialize the layer's sublayers
 			for (const auto sublayerID : std::as_const(score.sublayers))
 			{
-				bool hasSpeedChanges = std::ranges::any_of(score.speedChanges, [layerID, sublayerID](const auto &speedChange) {
-					return speedChange.second.layer_id == layerID && speedChange.second.sublayer_id == sublayerID;
-				});
-				bool hasTimeSkips = std::ranges::any_of(score.timeSkips, [layerID, sublayerID](const auto &timeSkip) {
-					return timeSkip.second.layer_id == layerID && timeSkip.second.sublayer_id == sublayerID;
-				});
-				bool hasHiders = std::ranges::any_of(score.hiders, [layerID, sublayerID](const auto &hider) {
-					return hider.second.layer_id == layerID && hider.second.sublayer_id == sublayerID;
-				});
-				bool hasNotes = std::ranges::any_of(score.notes, [layerID, sublayerID](const auto &note) {
-					return note.second.layer_id == layerID && note.second.sublayer_id == sublayerID;
-				});
+				int subParent = -1;
+				for (const auto& [id, n] : score.notes) if (n.sublayer_id == sublayerID) { subParent = n.layer_id; break; }
+				if (subParent == -1) {
+					for (const auto& [id, sc] : score.speedChanges) if (sc.sublayer_id == sublayerID) { subParent = sc.layer_id; break; }
+				}
+				if (subParent == -1) {
+					for (const auto& [id, ts] : score.timeSkips) if (ts.sublayer_id == sublayerID) { subParent = ts.layer_id; break; }
+				}
+				if (subParent == -1) {
+					for (const auto& [id, h] : score.hiders) if (h.sublayer_id == sublayerID) { subParent = h.layer_id; break; }
+				}
 
-				if (!hasSpeedChanges && !hasTimeSkips && !hasHiders && !hasNotes)
+				if (subParent != layerID)
 				{
-					// This is the sublayer of a different layer or it is empty
+					// This sublayer belongs to a different layer or has no entities
 					continue;
 				}
 
 				// Extract the sublayer's speed changes into a vector because that's sortable
 				std::vector<decltype(score.speedChanges)::mapped_type> sublayerSpeedChanges;
-				std::ranges::for_each(score.speedChanges, [&sublayerSpeedChanges, sublayerID, layerID](const auto &speedChange)
+				std::ranges::for_each(score.speedChanges, [&sublayerSpeedChanges, sublayerID](const auto &speedChange)
 				{
-					if (speedChange.second.sublayer_id == sublayerID && speedChange.second.layer_id == layerID)
+					if (speedChange.second.sublayer_id == sublayerID)
 					{
 						sublayerSpeedChanges.push_back(speedChange.second);
 					}
@@ -1827,7 +1826,7 @@ namespace MikuMikuWorld
 				std::vector<TimeSkip> sublayerTimeSkips;
 				for (const auto &[id, ts] : score.timeSkips)
 				{
-					if (ts.layer_id == layerID && (ts.sublayer_id == sublayerID || ts.sublayer_id == 0))
+					if (ts.sublayer_id == sublayerID || (ts.layer_id == layerID && ts.sublayer_id == 0))
 					{
 						sublayerTimeSkips.push_back(ts);
 						if (ts.sublayer_id == sublayerID)
@@ -1911,13 +1910,9 @@ namespace MikuMikuWorld
 										 });
 				}
 
-				entityData.push_back({{"name", "parent_layer"},
-									  {"ref", "g" + layer.layer_name},
-									 });
-
 				entities.push_back({{"name", "s" + std::to_string(sublayerID)},
-									{"archetype", "TimeScaleGroup"},
 									{"parent_layer", "g" + layer.layer_name},
+									{"archetype", "TimeScaleGroup"},
 									{"data", entityData}
 									});
 				entityData.clear();
@@ -2230,20 +2225,19 @@ namespace MikuMikuWorld
 				usedSublayers.insert(0);
 				for (const auto sub : score.sublayers)
 				{
-					bool hasSpeedChanges = std::ranges::any_of(score.speedChanges, [layerID, sub](const auto &speedChange) {
-						return speedChange.second.layer_id == layerID && speedChange.second.sublayer_id == sub;
-					});
-					bool hasTimeSkips = std::ranges::any_of(score.timeSkips, [layerID, sub](const auto &timeSkip) {
-						return timeSkip.second.layer_id == layerID && timeSkip.second.sublayer_id == sub;
-					});
-					bool hasHiders = std::ranges::any_of(score.hiders, [layerID, sub](const auto &hider) {
-						return hider.second.layer_id == layerID && hider.second.sublayer_id == sub;
-					});
-					bool hasNotes = std::ranges::any_of(score.notes, [layerID, sub](const auto &note) {
-						return note.second.layer_id == layerID && note.second.sublayer_id == sub;
-					});
+					int subParent = -1;
+					for (const auto& [id, n] : score.notes) if (n.sublayer_id == sub) { subParent = n.layer_id; break; }
+					if (subParent == -1) {
+						for (const auto& [id, sc] : score.speedChanges) if (sc.sublayer_id == sub) { subParent = sc.layer_id; break; }
+					}
+					if (subParent == -1) {
+						for (const auto& [id, ts] : score.timeSkips) if (ts.sublayer_id == sub) { subParent = ts.layer_id; break; }
+					}
+					if (subParent == -1) {
+						for (const auto& [id, h] : score.hiders) if (h.sublayer_id == sub) { subParent = h.layer_id; break; }
+					}
 
-					if (hasSpeedChanges || hasTimeSkips || hasHiders || hasNotes)
+					if (subParent == layerID)
 					{
 						usedSublayers.insert(sub);
 					}
@@ -2255,7 +2249,7 @@ namespace MikuMikuWorld
 					std::vector<Hider> sublayerHiders;
 					for (const auto &[id, h] : score.hiders)
 					{
-						if (h.layer_id == layerID && h.sublayer_id == sublayerID && h.isConnector == isConnector)
+						if (h.sublayer_id == sublayerID && h.isConnector == isConnector)
 							sublayerHiders.push_back(h);
 					}
 					std::ranges::sort(sublayerHiders, [](const Hider &a, const Hider &b) {
