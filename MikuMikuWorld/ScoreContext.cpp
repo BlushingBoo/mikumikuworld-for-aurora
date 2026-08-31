@@ -425,7 +425,7 @@ namespace MikuMikuWorld
 		for (const auto id : selectedNotes)
 		{
 			const auto it = score.notes.find(id);
-			if (it == score.notes.end() || it->second.sublayer_id != 0) continue;
+			if (it == score.notes.end()) continue;
 			minLane = std::min(minLane, it->second.lane);
 			maxLane = std::max(maxLane, it->second.lane);
 			found = true;
@@ -434,7 +434,7 @@ namespace MikuMikuWorld
 		for (const auto id : selectedSpeedChanges)
 		{
 			const auto it = score.speedChanges.find(id);
-			if (it == score.speedChanges.end() || it->second.sublayer_id != 0) continue;
+			if (it == score.speedChanges.end()) continue;
 			minLane = std::min(minLane, it->second.lane);
 			maxLane = std::max(maxLane, it->second.lane);
 			found = true;
@@ -443,7 +443,7 @@ namespace MikuMikuWorld
 		for (const auto id : selectedTimeSkips)
 		{
 			const auto it = score.timeSkips.find(id);
-			if (it == score.timeSkips.end() || it->second.sublayer_id != 0) continue;
+			if (it == score.timeSkips.end()) continue;
 			minLane = std::min(minLane, it->second.lane);
 			maxLane = std::max(maxLane, it->second.lane);
 			found = true;
@@ -452,7 +452,7 @@ namespace MikuMikuWorld
 		for (const auto id : selectedHiders)
 		{
 			const auto it = score.hiders.find(id);
-			if (it == score.hiders.end() || it->second.sublayer_id != 0) continue;
+			if (it == score.hiders.end()) continue;
 			minLane = std::min(minLane, it->second.lane);
 			maxLane = std::max(maxLane, it->second.lane);
 			found = true;
@@ -472,7 +472,7 @@ namespace MikuMikuWorld
 		for (const auto id : selectedNotes)
 		{
 			const auto it = score.notes.find(id);
-			if (it == score.notes.end() || it->second.sublayer_id != 0) continue;
+			if (it == score.notes.end()) continue;
 			Note &note = it->second;
 			if (note.lane < middleLane)
 			{
@@ -487,7 +487,7 @@ namespace MikuMikuWorld
 		for (const auto id : selectedSpeedChanges)
 		{
 			const auto it = score.speedChanges.find(id);
-			if (it == score.speedChanges.end() || it->second.sublayer_id != 0) continue;
+			if (it == score.speedChanges.end()) continue;
 			SpeedChange &sc = it->second;
 			if (sc.lane < middleLane)
 			{
@@ -502,7 +502,7 @@ namespace MikuMikuWorld
 		for (const auto id : selectedTimeSkips)
 		{
 			const auto it = score.timeSkips.find(id);
-			if (it == score.timeSkips.end() || it->second.sublayer_id != 0) continue;
+			if (it == score.timeSkips.end()) continue;
 			TimeSkip &ts = it->second;
 			if (ts.lane < middleLane)
 			{
@@ -517,7 +517,7 @@ namespace MikuMikuWorld
 		for (const auto id : selectedHiders)
 		{
 			const auto it = score.hiders.find(id);
-			if (it == score.hiders.end() || it->second.sublayer_id != 0) continue;
+			if (it == score.hiders.end()) continue;
 			Hider &h = it->second;
 			if (h.lane < middleLane)
 			{
@@ -541,7 +541,7 @@ namespace MikuMikuWorld
 		for (const auto id : selectedNotes)
 		{
 			const auto it = score.notes.find(id);
-			if (it == score.notes.end() || it->second.sublayer_id != 0) continue;
+			if (it == score.notes.end()) continue;
 			minLane = std::min(minLane, it->second.lane);
 			maxLane = std::max(maxLane, it->second.lane);
 			found = true;
@@ -550,7 +550,7 @@ namespace MikuMikuWorld
 		for (const auto id : selectedSpeedChanges)
 		{
 			const auto it = score.speedChanges.find(id);
-			if (it == score.speedChanges.end() || it->second.sublayer_id != 0) continue;
+			if (it == score.speedChanges.end()) continue;
 			minLane = std::min(minLane, it->second.lane);
 			maxLane = std::max(maxLane, it->second.lane);
 			found = true;
@@ -559,7 +559,16 @@ namespace MikuMikuWorld
 		for (const auto id : selectedTimeSkips)
 		{
 			const auto it = score.timeSkips.find(id);
-			if (it == score.timeSkips.end() || it->second.sublayer_id != 0) continue;
+			if (it == score.timeSkips.end()) continue;
+			minLane = std::min(minLane, it->second.lane);
+			maxLane = std::max(maxLane, it->second.lane);
+			found = true;
+		}
+
+		for (const auto id : selectedHiders)
+		{
+			const auto it = score.hiders.find(id);
+			if (it == score.hiders.end()) continue;
 			minLane = std::min(minLane, it->second.lane);
 			maxLane = std::max(maxLane, it->second.lane);
 			found = true;
@@ -579,7 +588,7 @@ namespace MikuMikuWorld
 		for (const auto id : selectedNotes)
 		{
 			const auto it = score.notes.find(id);
-			if (it == score.notes.end() || it->second.sublayer_id != 0) continue;
+			if (it == score.notes.end()) continue;
 			Note &note = it->second;
 			if (note.lane < middleLane)
 			{
@@ -594,7 +603,7 @@ namespace MikuMikuWorld
 		for (const auto id : selectedSpeedChanges)
 		{
 			const auto it = score.speedChanges.find(id);
-			if (it == score.speedChanges.end() || it->second.sublayer_id != 0) continue;
+			if (it == score.speedChanges.end()) continue;
 			SpeedChange &sc = it->second;
 			if (sc.lane < middleLane)
 			{
@@ -609,7 +618,7 @@ namespace MikuMikuWorld
 		for (const auto id : selectedTimeSkips)
 		{
 			const auto it = score.timeSkips.find(id);
-			if (it == score.timeSkips.end() || it->second.sublayer_id != 0) continue;
+			if (it == score.timeSkips.end()) continue;
 			TimeSkip &ts = it->second;
 			if (ts.lane < middleLane)
 			{
@@ -618,6 +627,21 @@ namespace MikuMikuWorld
 			else if (ts.lane > middleLane)
 			{
 				ts.lane = std::clamp(ts.lane + NOTE_TANDEM_MOVE_STEP, noteMinL, noteMaxL - ts.width + 1.0f);
+			}
+		}
+
+		for (const auto id : selectedHiders)
+		{
+			const auto it = score.hiders.find(id);
+			if (it == score.hiders.end()) continue;
+			Hider &h = it->second;
+			if (h.lane < middleLane)
+			{
+				h.lane = std::clamp(h.lane - NOTE_TANDEM_MOVE_STEP, noteMinL, noteMaxL - h.width + 1.0f);
+			}
+			else if (h.lane > middleLane)
+			{
+				h.lane = std::clamp(h.lane + NOTE_TANDEM_MOVE_STEP, noteMinL, noteMaxL - h.width + 1.0f);
 			}
 		}
 
