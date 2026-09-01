@@ -859,7 +859,11 @@ namespace MikuMikuWorld
 			}
 
 			// Deserialize notes
-			if (sEntityArchetype.find("Note") != std::string::npos)
+			if (sEntityArchetype == "TapNote" ||
+				sEntityArchetype == "FlickNote" ||
+				sEntityArchetype == "HoldStartNote" ||
+				sEntityArchetype == "HoldTickNote" ||
+				sEntityArchetype == "IgnoredNote")
 			{
 					currentNoteIndex = safeStoi(sEntityName, nextNoteID);
 					if (currentNoteIndex <= 0) currentNoteIndex = nextNoteID;
@@ -1951,8 +1955,7 @@ namespace MikuMikuWorld
 							entityData.push_back({{"name", "original_timescale"},
 												  {"value", roundFloat(ssc.originalTimescale)},
 												 });
-							if (ssc.lane)
-								entityData.push_back({{"name", "lane"}, {"value", (ssc.lane - NUM_LANES / 2) / 2.0f}});
+							entityData.push_back({{"name", "lane"}, {"value", (ssc.lane - NUM_LANES / 2) / 2.0f}});
 							if (ssc.width != 1.0f)
 								entityData.push_back({{"name", "width"}, {"value", ssc.width}});
 							if (ssc.speedAddition)

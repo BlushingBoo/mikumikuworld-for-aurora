@@ -106,15 +106,8 @@ namespace MikuMikuWorld
 			UI::addPercentSliderProperty(getString("volume_master"), master);
 			UI::addPercentSliderProperty(getString("volume_bgm"), bgm);
 			UI::addPercentSliderProperty(getString("volume_se"), se);
-
-			ImGui::Checkbox(getString("metronome"), &config.metronome);
-			ImGui::NextColumn();
-			float scaledMetronome = metronomeVol * 100.0f;
-			if (ImGui::SliderFloat("##metronome_volume", &scaledMetronome, 0.0f, 100.0f, "%.0f%%", ImGuiSliderFlags_AlwaysClamp))
-			{
-				metronomeVol = scaledMetronome / 100.0f;
-			}
-			ImGui::NextColumn();
+			UI::addPercentSliderProperty(getString("volume_metronome"), metronomeVol);
+			UI::addCheckboxProperty(getString("metronome"), config.metronome);
 
 			UI::endPropertyColumns();
 

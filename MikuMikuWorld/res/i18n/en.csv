@@ -158,6 +158,7 @@ music_offset,Music Offset
 volume_master,Master Volume
 volume_bgm,BGM Volume
 volume_se,SE Volume
+volume_metronome,Metronome Volume
 life,Hitpoints
 recalculate_hitpoints,Recalculate Hitpoints
 statistics,Statistics

@@ -6980,13 +6980,13 @@ namespace MikuMikuWorld
 				}
 			}
 		}
-		firstFrameOfPlayback = false;
 	}
 
 	void ScoreEditorTimeline::updateMetronomeSE()
 	{
 		if (!playing || !config.metronome)
 		{
+			firstFrameOfPlayback = false;
 			return;
 		}
 
@@ -7001,6 +7001,7 @@ namespace MikuMikuWorld
 
 		if (toTime <= fromTime)
 		{
+			firstFrameOfPlayback = false;
 			return;
 		}
 
@@ -7042,6 +7043,7 @@ namespace MikuMikuWorld
 				}
 			}
 		}
+		firstFrameOfPlayback = false;
 	}
 
 	void ScoreEditorTimeline::drawWaveform() const
