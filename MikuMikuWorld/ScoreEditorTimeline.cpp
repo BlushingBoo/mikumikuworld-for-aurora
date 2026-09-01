@@ -6984,7 +6984,7 @@ namespace MikuMikuWorld
 
 	void ScoreEditorTimeline::updateMetronomeSE()
 	{
-		if (!playing || !config.metronome)
+		if (!playing || !config.metronome || config.metronomeVolume <= 0.0f)
 		{
 			firstFrameOfPlayback = false;
 			return;

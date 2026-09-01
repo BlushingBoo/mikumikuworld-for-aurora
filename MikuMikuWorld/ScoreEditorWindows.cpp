@@ -107,7 +107,6 @@ namespace MikuMikuWorld
 			UI::addPercentSliderProperty(getString("volume_bgm"), bgm);
 			UI::addPercentSliderProperty(getString("volume_se"), se);
 			UI::addPercentSliderProperty(getString("volume_metronome"), metronomeVol);
-			UI::addCheckboxProperty(getString("metronome"), config.metronome);
 
 			UI::endPropertyColumns();
 

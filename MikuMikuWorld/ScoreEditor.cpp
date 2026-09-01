@@ -1,6 +1,7 @@
 #include <filesystem>
 
 #include <Windows.h>
+#include <ImGui/imgui_internal.h>
 
 #include "Application.h"
 #include "ApplicationConfiguration.h"
@@ -77,6 +78,8 @@ namespace MikuMikuWorld
 
 	void ScoreEditor::update()
 	{
+		ImGui::SetKeyOwner(ImGuiKey_Tab, ImGui::GetID("##layer_tab_nav"), ImGuiInputFlags_LockThisFrame);
+
 		drawMenubar();
 
 		drawToolbar();
