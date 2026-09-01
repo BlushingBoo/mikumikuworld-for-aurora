@@ -1856,6 +1856,12 @@ namespace MikuMikuWorld
 											  config.seProfileIndex,
 											  Audio::soundEffectsProfileNamesPtrs.data(),
 											  (int)Audio::soundEffectsProfileCount);
+						float prevVol = config.metronomeVolume;
+						UI::addPercentSliderProperty(getString("volume_metronome"), config.metronomeVolume);
+						if (prevVol != config.metronomeVolume)
+						{
+							context.audio.setMetronomeVolume(config.metronomeVolume);
+						}
 						UI::endPropertyColumns();
 					}
 

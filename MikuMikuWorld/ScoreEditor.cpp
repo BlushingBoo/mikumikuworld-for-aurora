@@ -187,7 +187,8 @@ namespace MikuMikuWorld
 			{
 				context.ungroupSelection();
 			}
-			if (ImGui::IsKeyPressed(ImGuiKey_Tab, false) && !ImGui::GetIO().KeyCtrl && !ImGui::GetIO().KeyAlt)
+			const auto* tabData = ImGui::GetKeyData(ImGuiKey_Tab);
+			if (tabData && tabData->Down && tabData->DownDuration == 0.0f && !ImGui::GetIO().KeyCtrl && !ImGui::GetIO().KeyAlt)
 			{
 				if (!context.score.layers.empty())
 				{
