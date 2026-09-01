@@ -1856,6 +1856,7 @@ namespace MikuMikuWorld
 											  config.seProfileIndex,
 											  Audio::soundEffectsProfileNamesPtrs.data(),
 											  (int)Audio::soundEffectsProfileCount);
+						UI::addCheckboxProperty(getString("metronome"), config.metronome);
 						float prevVol = config.metronomeVolume;
 						UI::addPercentSliderProperty(getString("volume_metronome"), config.metronomeVolume);
 						if (prevVol != config.metronomeVolume)
@@ -2275,7 +2276,6 @@ namespace MikuMikuWorld
 
 						UI::addCheckboxProperty(getString("return_to_last_tick"), config.returnToLastSelectedTickOnPause);
 						UI::addCheckboxProperty(getString("cursor_auto_scroll"), config.followCursorInPlayback);
-						UI::addCheckboxProperty(getString("metronome"), config.metronome);
 						UI::addPercentSliderProperty(getString("cursor_auto_scroll_amount"), config.cursorPositionThreshold);
 						UI::endPropertyColumns();
 					}
@@ -2359,6 +2359,8 @@ namespace MikuMikuWorld
 											 config.base_health_per_minute, "%.1f", 0.f, 1000.f, 1.f, 5.f);
 						UI::addFloatProperty(getString("health_npm_threshold"),
 											 config.health_npm_threshold, "%.1f", 1.f, 1000.f, 1.f, 10.f);
+						UI::addIntProperty(getString("double_interpolation_density"),
+										   config.doubleInterpolationDensity, 1, 1000);
 						context.scoreStats.calculateStats(context.score, context.cursorTick);
 						UI::endPropertyColumns();
 					}
