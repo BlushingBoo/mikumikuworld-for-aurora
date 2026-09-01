@@ -2261,6 +2261,7 @@ namespace MikuMikuWorld
 
 						UI::addCheckboxProperty(getString("return_to_last_tick"), config.returnToLastSelectedTickOnPause);
 						UI::addCheckboxProperty(getString("cursor_auto_scroll"), config.followCursorInPlayback);
+						UI::addCheckboxProperty(getString("metronome"), config.metronome);
 						UI::addPercentSliderProperty(getString("cursor_auto_scroll_amount"), config.cursorPositionThreshold);
 						UI::endPropertyColumns();
 					}

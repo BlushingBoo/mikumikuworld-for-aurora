@@ -79,6 +79,7 @@ namespace jsonIO
 		data["width"] = note.width;
 		data["earlyWindowShortenType"] = note.earlyWindowShortenType;
 		data["sublayer_id"] = note.sublayer_id;
+		data["layer_id"] = note.layer_id;
 		data["hold_type"] = note.getStepType();
 		data["customSoundEffect"] = note.customSoundEffect;
 		data["connectorSfx"] = note.connectorSfx;
@@ -185,6 +186,7 @@ namespace jsonIO
 			json scData;
 			scData["tick"] = sc.tick - baseTick;
 			scData["speed"] = sc.speed;
+			scData["layer_id"] = sc.layer_id;
 			scData["sublayer_id"] = sc.sublayer_id;
 			scData["lane"] = sc.lane;
 			scData["width"] = sc.width;
@@ -240,6 +242,7 @@ namespace jsonIO
 			json tsData;
 			tsData["tick"] = ts.tick - baseTick;
 			tsData["skip"] = ts.skip;
+			tsData["layer_id"] = ts.layer_id;
 			tsData["sublayer_id"] = ts.sublayer_id;
 			tsData["lane"] = ts.lane;
 			tsData["width"] = ts.width;

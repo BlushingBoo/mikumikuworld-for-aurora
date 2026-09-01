@@ -1491,13 +1491,41 @@ namespace MikuMikuWorld
 		pasteData.holds.clear();
 		pasteData.speedChanges.clear();
 
+		std::unordered_set<int> layersInData;
+		auto checkLayer = [&](const json& obj) {
+			if (obj.contains("layer_id")) {
+				layersInData.insert(obj["layer_id"].template get<int>());
+			}
+		};
+		if (data.contains("notes")) for (const auto& n : data["notes"]) checkLayer(n);
+		if (data.contains("holds")) for (const auto& h : data["holds"]) {
+			if (h.contains("start")) checkLayer(h["start"]);
+			if (h.contains("end")) checkLayer(h["end"]);
+			if (h.contains("steps")) for (const auto& s : h["steps"]) checkLayer(s);
+		}
+		if (data.contains("speedChanges")) for (const auto& sc : data["speedChanges"]) checkLayer(sc);
+		if (data.contains("timeSkips")) for (const auto& ts : data["timeSkips"]) checkLayer(ts);
+		if (data.contains("hiders")) for (const auto& hid : data["hiders"]) checkLayer(hid);
+
+		bool preserveOriginalLayers = showAllLayers || (layersInData.size() > 1);
+
+		auto resolveLayer = [&](const json& obj, int fallbackLayer) -> int {
+			if (preserveOriginalLayers && obj.contains("layer_id")) {
+				int l = obj["layer_id"].template get<int>();
+				if (l >= 0 && l < static_cast<int>(score.layers.size())) {
+					return l;
+				}
+			}
+			return fallbackLayer;
+		};
+
 		if (jsonIO::arrayHasData(data, "notes"))
 		{
 			for (const auto &entry : data["notes"])
 			{
 				Note note = jsonIO::jsonToNote(entry, NoteType::Tap, score);
 				note.ID = baseId++;
-				note.layer_id = selectedLayer;
+				note.layer_id = resolveLayer(entry, selectedLayer);
 				pasteData.notes[note.ID] = note;
 			}
 		}
@@ -1513,12 +1541,12 @@ namespace MikuMikuWorld
 
 				Note start = jsonIO::jsonToNote(entry["start"], NoteType::HoldStart, score);
 				start.ID = baseId++;
-				start.layer_id = selectedLayer;
+				start.layer_id = resolveLayer(entry["start"], selectedLayer);
 
 				Note end = jsonIO::jsonToNote(entry["end"], NoteType::HoldEnd, score);
 				end.ID = baseId++;
 				end.parentID = start.ID;
-				end.layer_id = selectedLayer;
+				end.layer_id = resolveLayer(entry["end"], selectedLayer);
 
 				HoldNote hold;
 
@@ -1549,7 +1577,7 @@ namespace MikuMikuWorld
 						Note mid = jsonIO::jsonToNote(step, NoteType::HoldMid, score);
 						mid.ID = baseId++;
 						mid.parentID = start.ID;
-						mid.layer_id = selectedLayer;
+						mid.layer_id = resolveLayer(step, selectedLayer);
 						std::string midType = jsonIO::tryGetValue<std::string>(step, "type", "normal");
 						int stepTypeIndex = findArrayItem(midType.c_str(), holdMidStepTypes, arrayLength(holdMidStepTypes));
 						mid.setStepType((HoldStepType)stepTypeIndex);
@@ -1581,7 +1609,7 @@ namespace MikuMikuWorld
 				sc.speedAddition = jsonIO::tryGetValue<bool>(entry, "speed_addition", false);
 				sc.marker = jsonIO::tryGetValue<int>(entry, "marker", 0);
 				sc.comment = jsonIO::tryGetValue<std::string>(entry, "comment", "");
-				sc.layer_id = selectedLayer;
+				sc.layer_id = resolveLayer(entry, selectedLayer);
 
 				pasteData.speedChanges[sc.ID] = sc;
 			}
@@ -1603,7 +1631,7 @@ namespace MikuMikuWorld
 				ts.speedProduct = jsonIO::tryGetValue<bool>(entry, "speed_product", false);
 				ts.marker = jsonIO::tryGetValue<int>(entry, "marker", 0);
 				ts.comment = jsonIO::tryGetValue<std::string>(entry, "comment", "");
-				ts.layer_id = selectedLayer;
+				ts.layer_id = resolveLayer(entry, selectedLayer);
 
 				pasteData.timeSkips[ts.ID] = ts;
 			}
@@ -1617,7 +1645,7 @@ namespace MikuMikuWorld
 			{
 				Hider h = jsonIO::jsonToHider(entry);
 				h.ID = hiderID++;
-				h.layer_id = selectedLayer;
+				h.layer_id = resolveLayer(entry, selectedLayer);
 				pasteData.hiders[h.ID] = h;
 			}
 		}

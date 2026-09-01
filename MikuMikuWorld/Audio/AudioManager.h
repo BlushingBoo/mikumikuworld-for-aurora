@@ -15,6 +15,8 @@ namespace Audio
 		ma_sound_group musicGroup;
 		ma_sound_group soundEffectsGroup;
 		std::vector<SoundEffectProfile> sounds;
+		std::unique_ptr<SoundPool> metronomeStrong;
+		std::unique_ptr<SoundPool> metronomeWeak;
 
 		// Offset from chart time in seconds
 		float musicOffset{ 0.0f };

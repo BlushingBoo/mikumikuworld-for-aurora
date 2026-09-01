@@ -37,6 +37,16 @@ namespace MikuMikuWorld
 			return defaultValue;
 		}
 	}
+
+	static inline float roundFloat(float val, int decimals = 6)
+	{
+		float scale = std::pow(10.0f, decimals);
+		float rounded = std::round(val * scale) / scale;
+		if (std::abs(rounded) < 1e-7f)
+			return 0.0f;
+		return rounded;
+	}
+
 	struct SerializedSpeedChange
 	{
 		int tick{};
@@ -1363,7 +1373,7 @@ namespace MikuMikuWorld
 										 });
 					entityData.push_back({{"name", "lane"}, {"value", (ungroupedSpeedChange.lane - NUM_LANES / 2) / 2.0f}});
 					entityData.push_back({{"name", "#TIMESCALE"},
-										  {"value", ungroupedSpeedChange.speed},
+										  {"value", roundFloat(ungroupedSpeedChange.speed)},
 										 });
 					if (ungroupedSpeedChange.width != 1.0f)
 						entityData.push_back({{"name", "width"}, {"value", ungroupedSpeedChange.width}});
@@ -1453,13 +1463,13 @@ namespace MikuMikuWorld
 					}
 
 					entityData.push_back({{"name", "skip"},
-										  {"value", ts.speedProduct ? (ts.skip * currentSpeed) : ts.skip},
+										  {"value", roundFloat(ts.speedProduct ? (ts.skip * currentSpeed) : ts.skip)},
 										 });
 
 					if (ts.speedProduct)
 					{
 						entityData.push_back({{"name", "originalSkip"},
-											  {"value", ts.skip},
+											  {"value", roundFloat(ts.skip)},
 											 });
 					}
 
@@ -1933,13 +1943,13 @@ namespace MikuMikuWorld
 											  {"value", ssc.tick / static_cast<float>(TICKS_PER_BEAT)},
 											 });
 						entityData.push_back({{"name", "#TIMESCALE"},
-											  {"value", ssc.speed},
+											  {"value", roundFloat(ssc.speed)},
 											 });
 
 						if (ssc.isExplicit)
 						{
 							entityData.push_back({{"name", "original_timescale"},
-												  {"value", ssc.originalTimescale},
+												  {"value", roundFloat(ssc.originalTimescale)},
 												 });
 							if (ssc.lane)
 								entityData.push_back({{"name", "lane"}, {"value", (ssc.lane - NUM_LANES / 2) / 2.0f}});
@@ -2046,13 +2056,13 @@ namespace MikuMikuWorld
 						}
 
 						entityData.push_back({{"name", "skip"},
-											  {"value", ts.speedProduct ? (ts.skip * currentSpeed) : ts.skip},
+											  {"value", roundFloat(ts.speedProduct ? (ts.skip * currentSpeed) : ts.skip)},
 											 });
 
 						if (ts.speedProduct)
 						{
 							entityData.push_back({{"name", "originalSkip"},
-												  {"value", ts.skip},
+												  {"value", roundFloat(ts.skip)},
 												 });
 						}
 
@@ -2563,7 +2573,7 @@ namespace MikuMikuWorld
 						entityData.push_back({{"name", "#BEAT"},
 											  {"value", sh.tick / static_cast<float>(TICKS_PER_BEAT)}});
 						entityData.push_back({{"name", "opacity"},
-											  {"value", sh.opacity}});
+											  {"value", roundFloat(sh.opacity)}});
 						entityData.push_back({{"name", "lane"},
 											  {"value", (sh.lane - NUM_LANES / 2) / 2.0f}});
 						if (sh.width != 1.0f)
@@ -2572,7 +2582,7 @@ namespace MikuMikuWorld
 							entityData.push_back({{"name", "ease"}, {"value", 1.0f}});
 						if (sh.isExplicit)
 						{
-							entityData.push_back({{"name", "originalOpacity"}, {"value", sh.originalOpacity}});
+							entityData.push_back({{"name", "originalOpacity"}, {"value", roundFloat(sh.originalOpacity)}});
 							if (sh.opacityMultiplication)
 							{
 								entityData.push_back({{"name", "opacity_multiplication"}, {"value", 1.0f}});

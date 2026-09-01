@@ -98,6 +98,7 @@ namespace MikuMikuWorld
 			base_health_per_minute = jsonIO::tryGetValue<float>(config["timeline"], "base_health_per_minute", 8.f);
 			health_npm_threshold = jsonIO::tryGetValue<float>(config["timeline"], "health_npm_threshold", 60.f);
 			drawNoteOverlapWarnGlow = jsonIO::tryGetValue<bool>(config["timeline"], "drawNoteOverlapWarnGlow", true);
+			metronome = jsonIO::tryGetValue<bool>(config["timeline"], "metronome", false);
 			doubleInterpolationDensity = jsonIO::tryGetValue<int>(config["timeline"], "double_interpolation_density", 30);
 		}
 
@@ -289,6 +290,7 @@ namespace MikuMikuWorld
 			{ "base_health_per_minute", base_health_per_minute },
 			{ "health_npm_threshold", health_npm_threshold },
 			{ "drawNoteOverlapWarnGlow", drawNoteOverlapWarnGlow },
+			{ "metronome", metronome },
 			{ "double_interpolation_density", doubleInterpolationDensity },
 		};
 
@@ -393,6 +395,7 @@ namespace MikuMikuWorld
 		waveformOpacity = 0x80 / 255.f;
 		showTickInProperties = false;
 		followCursorInPlayback = true;
+		metronome = false;
 		returnToLastSelectedTickOnPause = false;
 
 #ifdef _DEBUG

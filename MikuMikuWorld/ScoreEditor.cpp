@@ -182,6 +182,21 @@ namespace MikuMikuWorld
 			{
 				context.ungroupSelection();
 			}
+			if (ImGui::IsKeyPressed(ImGuiKey_Tab, false) && !ImGui::GetIO().KeyCtrl && !ImGui::GetIO().KeyAlt)
+			{
+				if (!context.score.layers.empty())
+				{
+					int layerCount = static_cast<int>(context.score.layers.size());
+					if (ImGui::GetIO().KeyShift)
+					{
+						context.selectedLayer = (context.selectedLayer - 1 + layerCount) % layerCount;
+					}
+					else
+					{
+						context.selectedLayer = (context.selectedLayer + 1) % layerCount;
+					}
+				}
+			}
 			if (ImGui::IsAnyPressed(config.input.quantize))
 			{
 				timeline.quantizeSelection();
@@ -693,6 +708,7 @@ namespace MikuMikuWorld
 			ImGui::MenuItem(getString("show_step_outlines"), NULL, &timeline.drawHoldStepOutlines);
 			ImGui::MenuItem(getString("cursor_auto_scroll"), NULL, &config.followCursorInPlayback);
 			ImGui::MenuItem(getString("return_to_last_tick"), NULL, &config.returnToLastSelectedTickOnPause);
+			ImGui::MenuItem(getString("metronome"), NULL, &config.metronome);
 			ImGui::MenuItem(getString("draw_waveform"), NULL, &config.drawWaveform);
 			ImGui::MenuItem(getString("draw_hitboxes"), NULL, &timeline.drawHitBoxes);
 			ImGui::MenuItem(getString("draw_note_overlap_glow"), NULL, &config.drawNoteOverlapWarnGlow);

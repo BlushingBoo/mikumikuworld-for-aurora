@@ -139,6 +139,7 @@ namespace MikuMikuWorld
 		float scrollSpeedShift;
 		bool returnToLastSelectedTickOnPause;
 		bool followCursorInPlayback;
+		bool metronome{ false };
 		bool drawWaveform;
 		bool showTickInProperties;
 		float base_health_per_minute{ 8.0f };

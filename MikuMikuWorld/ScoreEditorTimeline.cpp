@@ -1175,6 +1175,19 @@ namespace MikuMikuWorld
 			                   bgPos + ImVec2{ bgWidth, bgHeight });
 		}
 
+		if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
+		{
+			isHoldingNote = false;
+			isMovingNote = false;
+			holdingNote = 0;
+		}
+		else if (holdingNote > 0 && context.score.notes.find(holdingNote) == context.score.notes.end())
+		{
+			isHoldingNote = false;
+			isMovingNote = false;
+			holdingNote = 0;
+		}
+
 		// Remember whether the last mouse left click was in the timeline or not
 		static bool clickedOnTimeline = false;
 		if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
@@ -1703,21 +1716,45 @@ namespace MikuMikuWorld
 		{
 			if (hoveredNoteID >= 0)
 			{
+				if (holdingNote == hoveredNoteID)
+				{
+					isHoldingNote = false;
+					isMovingNote = false;
+					holdingNote = 0;
+				}
 				context.deleteSelection({ hoveredNoteID });
 			}
 			else if (hoveredNoteID <= -2 && hoveredNoteID > -10000)
 			{
 				int actualSCID = -hoveredNoteID - 2;
+				if (holdingNote == actualSCID)
+				{
+					isHoldingNote = false;
+					isMovingNote = false;
+					holdingNote = 0;
+				}
 				context.deleteSelection({}, { actualSCID });
 			}
 			else if (hoveredNoteID <= -10000 && hoveredNoteID > -20000)
 			{
 				int actualTSID = -hoveredNoteID - 10000;
+				if (holdingNote == actualTSID)
+				{
+					isHoldingNote = false;
+					isMovingNote = false;
+					holdingNote = 0;
+				}
 				context.deleteSelection({}, {}, { actualTSID });
 			}
 			else if (hoveredNoteID <= -20000)
 			{
 				int actualHiderID = -hoveredNoteID - 20000;
+				if (holdingNote == actualHiderID)
+				{
+					isHoldingNote = false;
+					isMovingNote = false;
+					holdingNote = 0;
+				}
 				context.deleteSelection({}, {}, {}, { actualHiderID });
 			}
 		}
@@ -1998,6 +2035,7 @@ namespace MikuMikuWorld
 		updateScrollbar();
 
 		updateNoteSE();
+		updateMetronomeSE();
 
 		timeLastFrame = time;
 		if (playing)
@@ -5999,6 +6037,22 @@ namespace MikuMikuWorld
 			nextTick(scoreContext);
 		}
 
+		ImGui::SameLine();
+		if (config.metronome)
+		{
+			ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_Text));
+			ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+		}
+		if (UI::transparentButton(ICON_FA_BELL, UI::btnSmall))
+		{
+			config.metronome = !config.metronome;
+		}
+		if (config.metronome)
+		{
+			ImGui::PopStyleColor(2);
+		}
+		UI::tooltip(getString("metronome"));
+
 		ImGui::PopStyleColor();
 		ImGui::SameLine();
 		ImGui::SeparatorEx(ImGuiSeparatorFlags_Vertical);
@@ -6927,6 +6981,67 @@ namespace MikuMikuWorld
 			}
 		}
 		firstFrameOfPlayback = false;
+	}
+
+	void ScoreEditorTimeline::updateMetronomeSE()
+	{
+		if (!playing || !config.metronome)
+		{
+			return;
+		}
+
+		float fromTime = timeLastFrame + (AUDIO_LOOK_AHEAD * playbackSpeed);
+		float toTime = time + (AUDIO_LOOK_AHEAD * playbackSpeed);
+
+		if (firstFrameOfPlayback)
+		{
+			fromTime = time;
+			toTime = time + (AUDIO_LOOK_AHEAD * playbackSpeed);
+		}
+
+		if (toTime <= fromTime)
+		{
+			return;
+		}
+
+		int startTick = std::max(0, accumulateTicks(fromTime, TICKS_PER_BEAT, scoreContext.score.tempoChanges));
+		int endTick = std::max(0, accumulateTicks(toTime, TICKS_PER_BEAT, scoreContext.score.tempoChanges));
+
+		int startMeasure = accumulateMeasures(startTick, TICKS_PER_BEAT, scoreContext.score.timeSignatures);
+		int endMeasure = accumulateMeasures(endTick, TICKS_PER_BEAT, scoreContext.score.timeSignatures);
+
+		for (int m = startMeasure; m <= endMeasure; ++m)
+		{
+			int tsIndex = findTimeSignature(m, scoreContext.score.timeSignatures);
+			const auto& ts = scoreContext.score.timeSignatures[tsIndex];
+			int measureStartTick = measureToTicks(m, TICKS_PER_BEAT, scoreContext.score.timeSignatures);
+			int ticksPerMeasure = static_cast<int>(beatsPerMeasure(ts) * TICKS_PER_BEAT);
+			int beatTicks = ticksPerMeasure / ts.numerator;
+
+			for (int b = 0; b < ts.numerator; ++b)
+			{
+				int beatTick = measureStartTick + (b * beatTicks);
+				float beatTime = accumulateDuration(beatTick, TICKS_PER_BEAT, scoreContext.score.tempoChanges);
+				float offsetBeatTime = beatTime - (AUDIO_LOOK_AHEAD * playbackSpeed);
+
+				bool shouldPlay = false;
+				if (offsetBeatTime >= timeLastFrame && offsetBeatTime < time)
+				{
+					shouldPlay = true;
+				}
+				else if (firstFrameOfPlayback && beatTime >= time && offsetBeatTime < time)
+				{
+					shouldPlay = true;
+				}
+
+				if (shouldPlay)
+				{
+					float beatPlayTime = beatTime - playStartTime;
+					const char* se = (b == 0) ? SE_METRONOME_STRONG : SE_METRONOME_WEAK;
+					scoreContext.audio.playSoundEffect(se, beatPlayTime, -1, time);
+				}
+			}
+		}
 	}
 
 	void ScoreEditorTimeline::drawWaveform() const

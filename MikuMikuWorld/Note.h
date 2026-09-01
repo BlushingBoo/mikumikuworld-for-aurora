@@ -31,6 +31,8 @@ namespace MikuMikuWorld
 	constexpr const char *const SE_FLICK4   = "flick4";
 	constexpr const char *const SE_TICK4    = "tick4";
 	constexpr const char *const SE_CONNECT4 = "connect4";
+	constexpr const char *const SE_METRONOME_STRONG = "metronome_strong";
+	constexpr const char *const SE_METRONOME_WEAK   = "metronome_weak";
 
 	constexpr const char *const SE_NAMES[] =
 	{

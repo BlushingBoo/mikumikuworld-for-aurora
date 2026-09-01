@@ -183,6 +183,17 @@ namespace Audio
 				}
 			}
 		}
+
+		std::string strongFile = mmw::Application::getAppDir() + "res\\sound\\Metronome-Strong.ogg";
+		std::string weakFile = mmw::Application::getAppDir() + "res\\sound\\Metronome-Weak.ogg";
+
+		metronomeStrong = std::make_unique<SoundPool>();
+		metronomeStrong->initialize(mmw::SE_METRONOME_STRONG, strongFile, &engine, &soundEffectsGroup, NONE);
+		metronomeStrong->setVolume(0.85f);
+
+		metronomeWeak = std::make_unique<SoundPool>();
+		metronomeWeak->initialize(mmw::SE_METRONOME_WEAK, weakFile, &engine, &soundEffectsGroup, NONE);
+		metronomeWeak->setVolume(0.85f);
 	}
 
 	void AudioManager::uninitializeAudioEngine()
@@ -196,6 +207,17 @@ namespace Audio
 			sounds[index].pool.clear();
 		}
 		sounds.clear();
+
+		if (metronomeStrong)
+		{
+			metronomeStrong->dispose();
+			metronomeStrong.reset();
+		}
+		if (metronomeWeak)
+		{
+			metronomeWeak->dispose();
+			metronomeWeak.reset();
+		}
 
 		ma_engine_uninit(&engine);
 	}
@@ -370,10 +392,23 @@ namespace Audio
 									   const float end,
 									   const float currentTime)
 	{
-		if (sounds[soundEffectsProfileIndex].pool.find(name) == sounds[soundEffectsProfileIndex].pool.end())
+		SoundPool* soundPool = nullptr;
+		if (name == mmw::SE_METRONOME_STRONG)
+		{
+			soundPool = metronomeStrong.get();
+		}
+		else if (name == mmw::SE_METRONOME_WEAK)
+		{
+			soundPool = metronomeWeak.get();
+		}
+		else if (sounds[soundEffectsProfileIndex].pool.find(name) != sounds[soundEffectsProfileIndex].pool.end())
+		{
+			soundPool = sounds[soundEffectsProfileIndex].pool.at(name).get();
+		}
+
+		if (!soundPool)
 			return;
 
-		SoundPool* soundPool = sounds[soundEffectsProfileIndex].pool.at(name).get();
 		const float absoluteStart = start + lastPlaybackTime;
 		const float absoluteEnd = end + lastPlaybackTime;
 		const int poolIndex = soundPool->getCurrentIndex();
@@ -392,10 +427,10 @@ namespace Audio
 			const bool isNewSoundWithinOldRange =
 			    mmw::isWithinRange(absoluteStart, 
 								   currentInstance.absoluteStart,
-			                       currentInstance.absoluteEnd) &&
+								   currentInstance.absoluteEnd) &&
 			    mmw::isWithinRange(absoluteEnd, 
 								   currentInstance.absoluteStart,
-			                       currentInstance.absoluteEnd);
+								   currentInstance.absoluteEnd);
 
 			if (isNewSoundWithinOldRange && isCurrentInstancePlaying)
 			{
@@ -423,6 +458,9 @@ namespace Audio
 			for (size_t index = 0; index < soundEffectsProfileCount; index++)
 				for (auto& [se, sound] : sounds[index].pool)
 					sound->stopAll();
+
+			if (metronomeStrong) metronomeStrong->stopAll();
+			if (metronomeWeak) metronomeWeak->stopAll();
 		}
 		else
 		{
@@ -441,6 +479,27 @@ namespace Audio
 						if (cursor <= 0)
 							ma_sound_stop(&instance.source);
 					}
+				}
+			}
+
+			if (metronomeStrong)
+			{
+				for (auto& instance : metronomeStrong->pool)
+				{
+					ma_uint64 cursor{};
+					ma_sound_get_cursor_in_pcm_frames(&instance.source, &cursor);
+					if (cursor <= 0)
+						ma_sound_stop(&instance.source);
+				}
+			}
+			if (metronomeWeak)
+			{
+				for (auto& instance : metronomeWeak->pool)
+				{
+					ma_uint64 cursor{};
+					ma_sound_get_cursor_in_pcm_frames(&instance.source, &cursor);
+					if (cursor <= 0)
+						ma_sound_stop(&instance.source);
 				}
 			}
 		}

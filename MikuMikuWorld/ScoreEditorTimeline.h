@@ -317,6 +317,7 @@ namespace MikuMikuWorld
 		void insertHider(const EditArgs &edit) const;
 		void insertEvent(const EditArgs &edit);
 		void updateNoteSE();
+		void updateMetronomeSE();
 		void contextMenu() const;
 
 		int snapTickFromPos(const double posY) const;

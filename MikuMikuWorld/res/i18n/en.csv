@@ -517,3 +517,4 @@ recalculate_hitpoints,Recalculate Hitpoints
 double_interpolation_density,Double interpolation speed change density
 speed_addition,Addition
 opacity_multiplication,Multiplication
+metronome,Metronome
