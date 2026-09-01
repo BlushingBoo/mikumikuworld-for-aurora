@@ -166,6 +166,7 @@ namespace MikuMikuWorld
 		float masterVolume;
 		float bgmVolume;
 		float seVolume;
+		float metronomeVolume;
 		int seProfileIndex;
 		int defaultTapSfx;
 		int defaultFlickSfx;

@@ -189,11 +189,11 @@ namespace Audio
 
 		metronomeStrong = std::make_unique<SoundPool>();
 		metronomeStrong->initialize(mmw::SE_METRONOME_STRONG, strongFile, &engine, &soundEffectsGroup, NONE);
-		metronomeStrong->setVolume(0.85f);
+		metronomeStrong->setVolume(metronomeVolume);
 
 		metronomeWeak = std::make_unique<SoundPool>();
 		metronomeWeak->initialize(mmw::SE_METRONOME_WEAK, weakFile, &engine, &soundEffectsGroup, NONE);
-		metronomeWeak->setVolume(0.85f);
+		metronomeWeak->setVolume(metronomeVolume);
 	}
 
 	void AudioManager::uninitializeAudioEngine()
@@ -358,6 +358,18 @@ namespace Audio
 	{
 		soundEffectsVolume = volume;
 		ma_sound_group_set_volume(&soundEffectsGroup, volume);
+	}
+
+	float AudioManager::getMetronomeVolume() const
+	{
+		return metronomeVolume;
+	}
+
+	void AudioManager::setMetronomeVolume(const float volume)
+	{
+		metronomeVolume = volume;
+		if (metronomeStrong) metronomeStrong->setVolume(volume);
+		if (metronomeWeak) metronomeWeak->setVolume(volume);
 	}
 
 	auto AudioManager::getPlaybackSpeed() const

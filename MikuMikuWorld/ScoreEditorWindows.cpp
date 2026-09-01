@@ -101,10 +101,20 @@ namespace MikuMikuWorld
 			auto master = context.audio.getMasterVolume();
 			auto bgm = context.audio.getMusicVolume();
 			auto se = context.audio.getSoundEffectsVolume();
+			auto metronomeVol = context.audio.getMetronomeVolume();
 
 			UI::addPercentSliderProperty(getString("volume_master"), master);
 			UI::addPercentSliderProperty(getString("volume_bgm"), bgm);
 			UI::addPercentSliderProperty(getString("volume_se"), se);
+
+			ImGui::Checkbox(getString("metronome"), &config.metronome);
+			ImGui::NextColumn();
+			float scaledMetronome = metronomeVol * 100.0f;
+			if (ImGui::SliderFloat("##metronome_volume", &scaledMetronome, 0.0f, 100.0f, "%.0f%%", ImGuiSliderFlags_AlwaysClamp))
+			{
+				metronomeVol = scaledMetronome / 100.0f;
+			}
+			ImGui::NextColumn();
 
 			UI::endPropertyColumns();
 
@@ -121,6 +131,12 @@ namespace MikuMikuWorld
 			if (se != context.audio.getSoundEffectsVolume())
 			{
 				context.audio.setSoundEffectsVolume(se);
+			}
+
+			if (metronomeVol != context.audio.getMetronomeVolume())
+			{
+				context.audio.setMetronomeVolume(metronomeVol);
+				config.metronomeVolume = metronomeVol;
 			}
 		}
 

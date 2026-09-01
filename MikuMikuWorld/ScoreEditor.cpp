@@ -35,6 +35,7 @@ namespace MikuMikuWorld
 		context.audio.setMasterVolume(config.masterVolume);
 		context.audio.setMusicVolume(config.bgmVolume);
 		context.audio.setSoundEffectsVolume(config.seVolume);
+		context.audio.setMetronomeVolume(config.metronomeVolume);
 		context.audio.loadSoundEffects();
 		context.audio.setSoundEffectsProfileIndex(config.seProfileIndex);
 
@@ -51,6 +52,7 @@ namespace MikuMikuWorld
 		config.masterVolume = context.audio.getMasterVolume();
 		config.bgmVolume = context.audio.getMusicVolume();
 		config.seVolume = context.audio.getSoundEffectsVolume();
+		config.metronomeVolume = context.audio.getMetronomeVolume();
 
 		config.division = timeline.getDivision();
 		config.zoom = timeline.getZoom();

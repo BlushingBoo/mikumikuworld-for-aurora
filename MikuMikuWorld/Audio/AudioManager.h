@@ -24,6 +24,7 @@ namespace Audio
 		float masterVolume{ 1.0f };
 		float musicVolume{ 1.0f };
 		float soundEffectsVolume{ 1.0f };
+		float metronomeVolume{ 0.8f };
 
 		float playbackSpeed{ 1.0f };
 		size_t soundEffectsProfileIndex{ 0 };
@@ -57,6 +58,9 @@ namespace Audio
 
 		void setSoundEffectsVolume(const float volume);
 		float getSoundEffectsVolume() const;
+
+		void setMetronomeVolume(const float volume);
+		float getMetronomeVolume() const;
 
 		void setPlaybackSpeed(const float speed, const float currentTime);
 		auto getPlaybackSpeed() const;

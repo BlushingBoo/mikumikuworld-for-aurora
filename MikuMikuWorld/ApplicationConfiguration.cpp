@@ -122,6 +122,7 @@ namespace MikuMikuWorld
 			masterVolume = std::clamp(jsonIO::tryGetValue<float>(config["audio"], "master_volume", 1.f), 0.f, 1.f);
 			bgmVolume = std::clamp(jsonIO::tryGetValue<float>(config["audio"], "bgm_volume", 1.f), 0.f, 1.f);
 			seVolume = std::clamp(jsonIO::tryGetValue<float>(config["audio"], "se_volume", 1.f), 0.f, 1.f);
+			metronomeVolume = std::clamp(jsonIO::tryGetValue<float>(config["audio"], "metronome_volume", 0.8f), 0.f, 1.f);
 			defaultTapSfx = jsonIO::tryGetValue<int>(config["audio"], "default_tap_sfx", 0);
 			defaultFlickSfx = jsonIO::tryGetValue<int>(config["audio"], "default_flick_sfx", 0);
 			defaultHoldStartSfx = jsonIO::tryGetValue<int>(config["audio"], "default_hold_start_sfx", 0);
@@ -319,6 +320,7 @@ namespace MikuMikuWorld
 							{ "master_volume", masterVolume },
 							{ "bgm_volume", bgmVolume },
 							{ "se_volume", seVolume },
+							{ "metronome_volume", metronomeVolume },
 							{ "default_tap_sfx", defaultTapSfx },
 							{ "default_flick_sfx", defaultFlickSfx },
 							{ "default_hold_start_sfx", defaultHoldStartSfx },
@@ -410,6 +412,7 @@ namespace MikuMikuWorld
 		masterVolume = 1.f;
 		bgmVolume = 1.f;
 		seVolume = 1.f;
+		metronomeVolume = 0.8f;
 		defaultTapSfx = 0;
 		defaultFlickSfx = 0;
 		defaultHoldStartSfx = 0;
