@@ -1841,7 +1841,10 @@ namespace MikuMikuWorld
 
 			note.lane += pasteData.offsetLane;
 			note.tick += pasteData.offsetTicks;
-			note.layer_id = selectedLayer;
+			if (note.layer_id < 0 || note.layer_id >= static_cast<int>(score.layers.size()))
+			{
+				note.layer_id = selectedLayer;
+			}
 			note.sublayer_id = getNewSublayerID(note.sublayer_id);
 			score.notes[note.ID] = note;
 		}
@@ -1861,7 +1864,10 @@ namespace MikuMikuWorld
 		for (auto &[_, sc] : pasteData.speedChanges)
 		{
 			sc.ID = nextSpeedChangeID++;
-			sc.layer_id = selectedLayer;
+			if (sc.layer_id < 0 || sc.layer_id >= static_cast<int>(score.layers.size()))
+			{
+				sc.layer_id = selectedLayer;
+			}
 			sc.sublayer_id = getNewSublayerID(sc.sublayer_id);
 			sc.lane += pasteData.offsetLane;
 			sc.tick += pasteData.offsetTicks;
@@ -1871,7 +1877,10 @@ namespace MikuMikuWorld
 		for (auto &[_, ts] : pasteData.timeSkips)
 		{
 			ts.ID = nextTimeSkipID++;
-			ts.layer_id = selectedLayer;
+			if (ts.layer_id < 0 || ts.layer_id >= static_cast<int>(score.layers.size()))
+			{
+				ts.layer_id = selectedLayer;
+			}
 			ts.sublayer_id = getNewSublayerID(ts.sublayer_id);
 			ts.lane += pasteData.offsetLane;
 			ts.tick += pasteData.offsetTicks;
@@ -1881,7 +1890,10 @@ namespace MikuMikuWorld
 		for (auto &[_, h] : pasteData.hiders)
 		{
 			h.ID = nextHiderID++;
-			h.layer_id = selectedLayer;
+			if (h.layer_id < 0 || h.layer_id >= static_cast<int>(score.layers.size()))
+			{
+				h.layer_id = selectedLayer;
+			}
 			h.sublayer_id = getNewSublayerID(h.sublayer_id);
 			h.lane += pasteData.offsetLane;
 			h.tick += pasteData.offsetTicks;
