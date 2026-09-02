@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cmath>
 #include <string>
 
 #include "ImGui/imgui_internal.h"
@@ -189,9 +190,22 @@ namespace MikuMikuWorld
 
 		const auto edited = ImGui::InputFloat(labelID(label), &val, step, step_fast, format);
 
-		if (edited && lowerBound != higherBound)
+		if (edited)
 		{
-			val = std::clamp(val, lowerBound, higherBound);
+			int precision = ImParseFormatPrecision(format, -1);
+			if (precision >= 0 && precision <= 10)
+			{
+				float scale = std::pow(10.0f, precision);
+				val = std::round(val * scale) / scale;
+				if (std::abs(val) < 1e-7f)
+				{
+					val = 0.0f;
+				}
+			}
+			if (lowerBound != higherBound)
+			{
+				val = std::clamp(val, lowerBound, higherBound);
+			}
 		}
 
 		ImGui::NextColumn();
@@ -208,8 +222,23 @@ namespace MikuMikuWorld
 		propertyLabel(label);
 
 		bool edited = ImGui::InputDouble(labelID(label), &val, 1.0, 10.0, format);
-		if (edited && lowerBound != higherBound)
-			val = std::clamp(val, lowerBound, higherBound);
+		if (edited)
+		{
+			int precision = ImParseFormatPrecision(format, -1);
+			if (precision >= 0 && precision <= 15)
+			{
+				double scale = std::pow(10.0, precision);
+				val = std::round(val * scale) / scale;
+				if (std::abs(val) < 1e-12)
+				{
+					val = 0.0;
+				}
+			}
+			if (lowerBound != higherBound)
+			{
+				val = std::clamp(val, lowerBound, higherBound);
+			}
+		}
 		ImGui::NextColumn();
 
 		return edited;

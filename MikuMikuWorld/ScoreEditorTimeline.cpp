@@ -6257,7 +6257,7 @@ namespace MikuMikuWorld
 
 				UI::beginPropertyColumns("speed_change_speed");
 				UI::addFloatProperty(getString("speed_change_speed"), eventEdit.editSpeedChange,
-				                     "%g");
+				                     "%.3f");
 				SpeedChange& speedChange = scoreContext.score.speedChanges[eventEdit.editIndex];
 				if (ImGui::IsItemDeactivatedAfterEdit())
 				{
@@ -6299,7 +6299,7 @@ namespace MikuMikuWorld
 				}
 
 				UI::beginPropertyColumns("time_skip_value");
-				UI::addFloatProperty(getString("time_skip_value"), eventEdit.editTimeSkip, "%g");
+				UI::addFloatProperty(getString("time_skip_value"), eventEdit.editTimeSkip, "%.3f");
 				TimeSkip& timeSkip = time_skip->second;
 				if (ImGui::IsItemDeactivatedAfterEdit())
 				{
