@@ -273,9 +273,14 @@ namespace MikuMikuWorld
 		if (curr->interpolation && next)
 		{
 			float ratio = (float)(tick - curr->tick) / (float)(next->tick - curr->tick);
-			return std::lerp(curr->speed, next->speed, ratio);
+			float s = std::lerp(curr->speed, next->speed, ratio);
+			s = std::round(s * 1000.0f) / 1000.0f;
+			if (std::abs(s) < 1e-6f) s = 0.0f;
+			return s;
 		}
 
-		return curr->speed;
+		float s = curr->speed;
+		if (std::abs(s) < 1e-6f) s = 0.0f;
+		return s;
 	}
 }

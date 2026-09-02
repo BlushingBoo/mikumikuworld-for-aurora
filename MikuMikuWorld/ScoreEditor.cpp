@@ -257,6 +257,8 @@ namespace MikuMikuWorld
 				for (const auto id : context.selectedSpeedChanges)
 				{
 					context.score.speedChanges.at(id).speed += speedDiff;
+					context.score.speedChanges.at(id).speed = std::round(context.score.speedChanges.at(id).speed * 1000.0f) / 1000.0f;
+					if (std::abs(context.score.speedChanges.at(id).speed) < 1e-6f) context.score.speedChanges.at(id).speed = 0.0f;
 				}
 				context.pushHistory("Modify speed change value", prev, context.score);
 			}

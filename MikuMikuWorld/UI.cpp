@@ -188,6 +188,11 @@ namespace MikuMikuWorld
 			}
 		}
 
+		if (std::abs(val) < 1e-6f)
+		{
+			val = 0.0f;
+		}
+
 		const auto edited = ImGui::InputFloat(labelID(label), &val, step, step_fast, format);
 
 		if (edited)
@@ -197,7 +202,7 @@ namespace MikuMikuWorld
 			{
 				float scale = std::pow(10.0f, precision);
 				val = std::round(val * scale) / scale;
-				if (std::abs(val) < 1e-7f)
+				if (std::abs(val) < 1e-6f)
 				{
 					val = 0.0f;
 				}
@@ -220,6 +225,11 @@ namespace MikuMikuWorld
 							   double higherBound)
 	{
 		propertyLabel(label);
+
+		if (std::abs(val) < 1e-12)
+		{
+			val = 0.0;
+		}
 
 		bool edited = ImGui::InputDouble(labelID(label), &val, 1.0, 10.0, format);
 		if (edited)

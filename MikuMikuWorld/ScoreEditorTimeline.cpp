@@ -4072,11 +4072,13 @@ namespace MikuMikuWorld
 			ImGui::SetMouseCursor(cursor);
 			isHoldingNote = true;
 
+			const auto& io = ImGui::GetIO();
 			float speedDiff = 0.0f;
 			if (ImGui::IsKeyPressed(ImGuiKey_W, true)) speedDiff = 1.0f;
 			else if (ImGui::IsKeyPressed(ImGuiKey_S, true)) speedDiff = -1.0f;
 			else if (ImGui::IsKeyPressed(ImGuiKey_D, true)) speedDiff = 0.1f;
 			else if (ImGui::IsKeyPressed(ImGuiKey_A, true)) speedDiff = -0.1f;
+			else if (io.MouseWheel != 0 && io.KeyShift) speedDiff = io.MouseWheel > 0 ? 0.1f : -0.1f;
 
 			if (speedDiff != 0.0f)
 			{
@@ -4090,7 +4092,9 @@ namespace MikuMikuWorld
 						const auto it = scoreContext.score.speedChanges.find(id);
 						if (it != scoreContext.score.speedChanges.end())
 						{
-							if (speedDiff != 0.0f) it->second.speed += speedDiff;
+							it->second.speed += speedDiff;
+							it->second.speed = std::round(it->second.speed * 1000.0f) / 1000.0f;
+							if (std::abs(it->second.speed) < 1e-6f) it->second.speed = 0.0f;
 							edited = true;
 						}
 					}
@@ -4100,7 +4104,9 @@ namespace MikuMikuWorld
 					const auto it = scoreContext.score.speedChanges.find(speedChange.ID);
 					if (it != scoreContext.score.speedChanges.end())
 					{
-						if (speedDiff != 0.0f) it->second.speed += speedDiff;
+						it->second.speed += speedDiff;
+						it->second.speed = std::round(it->second.speed * 1000.0f) / 1000.0f;
+						if (std::abs(it->second.speed) < 1e-6f) it->second.speed = 0.0f;
 						edited = true;
 					}
 				}
@@ -5604,6 +5610,8 @@ namespace MikuMikuWorld
 						if (it != scoreContext.score.timeSkips.end())
 						{
 							it->second.skip += skipDiff;
+							it->second.skip = std::round(it->second.skip * 1000.0f) / 1000.0f;
+							if (std::abs(it->second.skip) < 1e-6f) it->second.skip = 0.0f;
 							edited = true;
 						}
 					}
@@ -5614,6 +5622,8 @@ namespace MikuMikuWorld
 					if (it != scoreContext.score.timeSkips.end())
 					{
 						it->second.skip += skipDiff;
+						it->second.skip = std::round(it->second.skip * 1000.0f) / 1000.0f;
+						if (std::abs(it->second.skip) < 1e-6f) it->second.skip = 0.0f;
 						edited = true;
 					}
 				}
@@ -6118,7 +6128,9 @@ namespace MikuMikuWorld
 		const auto& ts = scoreContext.score.timeSignatures[findTimeSignature(
 		    currentMeasure, scoreContext.score.timeSignatures)];
 		const auto& tempo = getTempoAt(scoreContext.cursorTick, scoreContext.score.tempoChanges);
-		const auto speed = getSpeedAt(scoreContext.cursorTick, scoreContext.score.speedChanges, scoreContext.selectedLayer);
+		auto speed = getSpeedAt(scoreContext.cursorTick, scoreContext.score.speedChanges, scoreContext.selectedLayer);
+		speed = std::round(speed * 1000.0f) / 1000.0f;
+		if (std::abs(speed) < 1e-6f) speed = 0.0f;
 		std::string_view currentWaypointName = ""sv;
 		for (auto w = scoreContext.score.waypoints.crbegin();
 		     w < scoreContext.score.waypoints.crend(); w++)
