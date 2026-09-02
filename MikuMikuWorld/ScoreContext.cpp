@@ -1491,8 +1491,12 @@ namespace MikuMikuWorld
 		pasteData.holds.clear();
 		pasteData.speedChanges.clear();
 
+		std::unordered_set<std::string> layerNamesInData;
 		std::unordered_set<int> layersInData;
 		auto checkLayer = [&](const json& obj) {
+			if (obj.contains("layer_name") && obj["layer_name"].is_string()) {
+				layerNamesInData.insert(obj["layer_name"].template get<std::string>());
+			}
 			if (obj.contains("layer_id")) {
 				layersInData.insert(obj["layer_id"].template get<int>());
 			}
@@ -1507,13 +1511,27 @@ namespace MikuMikuWorld
 		if (data.contains("timeSkips")) for (const auto& ts : data["timeSkips"]) checkLayer(ts);
 		if (data.contains("hiders")) for (const auto& hid : data["hiders"]) checkLayer(hid);
 
-		bool preserveOriginalLayers = showAllLayers || (layersInData.size() > 1);
+		bool preserveOriginalLayers = showAllLayers || (layerNamesInData.size() > 1) || (layersInData.size() > 1);
 
 		auto resolveLayer = [&](const json& obj, int fallbackLayer) -> int {
-			if (preserveOriginalLayers && obj.contains("layer_id")) {
-				int l = obj["layer_id"].template get<int>();
-				if (l >= 0 && l < static_cast<int>(score.layers.size())) {
-					return l;
+			if (preserveOriginalLayers) {
+				if (obj.contains("layer_name") && obj["layer_name"].is_string()) {
+					std::string name = obj["layer_name"].template get<std::string>();
+					for (int i = 0; i < static_cast<int>(score.layers.size()); ++i) {
+						if (score.layers[i].layer_name == name) {
+							return i;
+						}
+					}
+					// Copied layer name no longer exists (e.g. renamed, merged, deleted)
+					// Fall back to the currently active layer!
+					return fallbackLayer;
+				}
+
+				if (obj.contains("layer_id")) {
+					int l = obj["layer_id"].template get<int>();
+					if (l >= 0 && l < static_cast<int>(score.layers.size())) {
+						return l;
+					}
 				}
 			}
 			return fallbackLayer;

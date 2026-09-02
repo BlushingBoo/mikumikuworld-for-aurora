@@ -80,6 +80,10 @@ namespace jsonIO
 		data["earlyWindowShortenType"] = note.earlyWindowShortenType;
 		data["sublayer_id"] = note.sublayer_id;
 		data["layer_id"] = note.layer_id;
+		if (note.layer_id >= 0 && note.layer_id < static_cast<int>(score.layers.size()))
+		{
+			data["layer_name"] = score.layers[note.layer_id].layer_name;
+		}
 		data["hold_type"] = note.getStepType();
 		data["customSoundEffect"] = note.customSoundEffect;
 		data["connectorSfx"] = note.connectorSfx;
@@ -187,6 +191,10 @@ namespace jsonIO
 			scData["tick"] = sc.tick - baseTick;
 			scData["speed"] = sc.speed;
 			scData["layer_id"] = sc.layer_id;
+			if (sc.layer_id >= 0 && sc.layer_id < static_cast<int>(score.layers.size()))
+			{
+				scData["layer_name"] = score.layers[sc.layer_id].layer_name;
+			}
 			scData["sublayer_id"] = sc.sublayer_id;
 			scData["lane"] = sc.lane;
 			scData["width"] = sc.width;
@@ -243,6 +251,10 @@ namespace jsonIO
 			tsData["tick"] = ts.tick - baseTick;
 			tsData["skip"] = ts.skip;
 			tsData["layer_id"] = ts.layer_id;
+			if (ts.layer_id >= 0 && ts.layer_id < static_cast<int>(score.layers.size()))
+			{
+				tsData["layer_name"] = score.layers[ts.layer_id].layer_name;
+			}
 			tsData["sublayer_id"] = ts.sublayer_id;
 			tsData["lane"] = ts.lane;
 			tsData["width"] = ts.width;
@@ -271,6 +283,10 @@ namespace jsonIO
 				const mmw::Hider &hider = score.hiders.at(id);
 				json hData = hiderToJson(hider);
 				hData["tick"] = hider.tick - baseTick;
+				if (hider.layer_id >= 0 && hider.layer_id < static_cast<int>(score.layers.size()))
+				{
+					hData["layer_name"] = score.layers[hider.layer_id].layer_name;
+				}
 				hiders.push_back(hData);
 			}
 		}
