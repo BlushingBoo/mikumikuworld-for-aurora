@@ -188,20 +188,31 @@ namespace MikuMikuWorld
 				context.ungroupSelection();
 			}
 			const auto* tabData = ImGui::GetKeyData(ImGuiKey_Tab);
-			if (tabData && tabData->Down && tabData->DownDuration == 0.0f && !ImGui::GetIO().KeyCtrl && !ImGui::GetIO().KeyAlt)
+			if (tabData && tabData->Down && tabData->DownDuration == 0.0f)
 			{
-				if (!context.score.layers.empty())
+				if (ImGui::GetIO().KeyCtrl && !ImGui::GetIO().KeyAlt)
 				{
-					int layerCount = static_cast<int>(context.score.layers.size());
-					if (ImGui::GetIO().KeyShift)
+					context.showAllLayers = !context.showAllLayers;
+				}
+				else if (!ImGui::GetIO().KeyCtrl && !ImGui::GetIO().KeyAlt)
+				{
+					if (!context.score.layers.empty())
 					{
-						context.selectedLayer = (context.selectedLayer - 1 + layerCount) % layerCount;
-					}
-					else
-					{
-						context.selectedLayer = (context.selectedLayer + 1) % layerCount;
+						int layerCount = static_cast<int>(context.score.layers.size());
+						if (ImGui::GetIO().KeyShift)
+						{
+							context.selectedLayer = (context.selectedLayer - 1 + layerCount) % layerCount;
+						}
+						else
+						{
+							context.selectedLayer = (context.selectedLayer + 1) % layerCount;
+						}
 					}
 				}
+			}
+			else if (ImGui::IsAnyPressed(config.input.toggleShowAllLayers))
+			{
+				context.showAllLayers = !context.showAllLayers;
 			}
 			if (ImGui::IsAnyPressed(config.input.quantize))
 			{

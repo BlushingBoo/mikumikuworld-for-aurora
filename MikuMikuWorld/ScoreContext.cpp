@@ -23,70 +23,7 @@ namespace MikuMikuWorld
 		this->filename = filename;
 	}
 
-	void ScoreContext::updateSublayerIDs()
-	{
-		if ((cutSelected && isCutSelectionAlreadyPasted) ||
-			(!cutSelected && copyOrCutSelected))
-		{
-			// Helper variable necessary because we can't update the vector in place
-			decltype(score.sublayers) newSublayers;
-			for (const auto sublayer_id : std::as_const(score.sublayers))
-			{
-				// If any of the pasted notes / speed changes / time skips is grouped, update its sublayer
-				if (std::ranges::any_of(pasteData.notes, [sublayer_id](const auto &pastedNote)
-				{
-					return pastedNote.second.sublayer_id == sublayer_id;
-				}) ||
-				std::ranges::any_of(pasteData.speedChanges, [sublayer_id](const auto &pastedSpeedChange)
-				{
-					return pastedSpeedChange.second.sublayer_id == sublayer_id;
-				}) ||
-				std::ranges::any_of(pasteData.timeSkips, [sublayer_id](const auto &pastedTimeSkip)
-				{
-					return pastedTimeSkip.second.sublayer_id == sublayer_id;
-				}) ||
-				std::ranges::any_of(pasteData.hiders, [sublayer_id](const auto &pastedHider)
-				{
-					return pastedHider.second.sublayer_id == sublayer_id;
-				}))
-				{
-					newSublayers.push_back(score.nextSublayerID);
-					for (const auto &pastedNote : pasteData.notes)
-					{
-						if (pastedNote.second.sublayer_id == sublayer_id)
-						{
-							score.notes[pastedNote.second.ID].sublayer_id = score.nextSublayerID;
-						}
-					}
-					for (const auto &pastedSpeedChange : pasteData.speedChanges)
-					{
-						if (pastedSpeedChange.second.sublayer_id == sublayer_id)
-						{
-							score.speedChanges[pastedSpeedChange.second.ID].sublayer_id = score.nextSublayerID;
-						}
-					}
-					for (const auto &pastedTimeSkip : pasteData.timeSkips)
-					{
-						if (pastedTimeSkip.second.sublayer_id == sublayer_id)
-						{
-							score.timeSkips[pastedTimeSkip.second.ID].sublayer_id = score.nextSublayerID;
-						}
-					}
-					for (const auto &pastedHider : pasteData.hiders)
-					{
-						if (pastedHider.second.sublayer_id == sublayer_id)
-						{
-							score.hiders[pastedHider.second.ID].sublayer_id = score.nextSublayerID;
-						}
-					}
-					score.nextSublayerID++;
-				}
-			}
-			score.sublayers.insert(score.sublayers.end(),
-								   make_move_iterator(newSublayers.begin()),
-								   make_move_iterator(newSublayers.end()));
-		}
-	}
+
 
 	ScoreContext::ScoreContext()
 		: noteIDToTickProjection([this](const auto i)
@@ -301,6 +238,14 @@ namespace MikuMikuWorld
 
 			edited = true;
 		}
+
+		std::erase_if(score.sublayers, [this](uint8_t subId) {
+			for (const auto& [_, n] : score.notes) if (n.sublayer_id == subId) return false;
+			for (const auto& [_, sc] : score.speedChanges) if (sc.sublayer_id == subId) return false;
+			for (const auto& [_, ts] : score.timeSkips) if (ts.sublayer_id == subId) return false;
+			for (const auto& [_, h] : score.hiders) if (h.sublayer_id == subId) return false;
+			return true;
+		});
 
 		if (edited)
 		{
@@ -790,30 +735,29 @@ namespace MikuMikuWorld
 		}
 
 		Score prev = score;
+		uint8_t newSubID = score.getNextSublayerID();
 
 		for (const auto selectedNoteID : selectedNotes)
 		{
-			score.notes[selectedNoteID].sublayer_id = Score::nextSublayerID;
+			score.notes[selectedNoteID].sublayer_id = newSubID;
 		}
 
 		for (const auto selectedSpeedChangeID : selectedSpeedChanges)
 		{
-			score.speedChanges[selectedSpeedChangeID].sublayer_id = Score::nextSublayerID;
+			score.speedChanges[selectedSpeedChangeID].sublayer_id = newSubID;
 		}
 
 		for (const auto selectedTimeSkipID : selectedTimeSkips)
 		{
-			score.timeSkips[selectedTimeSkipID].sublayer_id = Score::nextSublayerID;
+			score.timeSkips[selectedTimeSkipID].sublayer_id = newSubID;
 		}
 
 		for (const auto selectedHiderID : selectedHiders)
 		{
-			score.hiders[selectedHiderID].sublayer_id = Score::nextSublayerID;
+			score.hiders[selectedHiderID].sublayer_id = newSubID;
 		}
 
-		score.sublayers.emplace_back(Score::nextSublayerID);
-
-		Score::nextSublayerID++;
+		score.sublayers.emplace_back(newSubID);
 
 		pushHistory("Group notes & speed changes", prev, score);
 	}
@@ -1826,7 +1770,7 @@ namespace MikuMikuWorld
 			{
 				return sublayerIDMap[oldSublayerID];
 			}
-			uint8_t newSubID = score.nextSublayerID++;
+			uint8_t newSubID = score.getNextSublayerID();
 			sublayerIDMap[oldSublayerID] = newSubID;
 			if (std::find(score.sublayers.begin(), score.sublayers.end(), newSubID) == score.sublayers.end())
 			{
@@ -1953,13 +1897,16 @@ namespace MikuMikuWorld
 
 		pasteData.pasting = false;
 		pasteData.isFlipped = false;
+		pasteData.notes.clear();
+		pasteData.holds.clear();
+		pasteData.speedChanges.clear();
+		pasteData.timeSkips.clear();
+		pasteData.hiders.clear();
 
 		if (cutSelected && !isCutSelectionAlreadyPasted)
 		{
 			isCutSelectionAlreadyPasted = true;
 		}
-
-		updateSublayerIDs();
 
 		pushHistory("Paste notes/high-speed changes", prev, score);
 	}

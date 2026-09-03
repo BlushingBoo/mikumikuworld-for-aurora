@@ -92,6 +92,7 @@ namespace MikuMikuWorld
 		MultiInputBinding clearNoteMarker = {"clear_note_marker", { ImGuiKey_N }};
 		MultiInputBinding previousComment = {"previous_comment", { ImGuiKey_DownArrow, ImGuiMod_Ctrl }};
 		MultiInputBinding nextComment = {"next_comment", { ImGuiKey_UpArrow, ImGuiMod_Ctrl }};
+		MultiInputBinding toggleShowAllLayers = {"toggle_show_all_layers", { ImGuiKey_Tab, ImGuiMod_Ctrl }};
 	};
 
 	constexpr size_t maxRecentFilesEntries = 10;
@@ -282,6 +283,7 @@ namespace MikuMikuWorld
 		&config.input.clearNoteMarker,
 		&config.input.previousComment,
 		&config.input.nextComment,
+		&config.input.toggleShowAllLayers,
 	};
 
 	static_assert(sizeof(InputConfiguration) / sizeof(MultiInputBinding) ==

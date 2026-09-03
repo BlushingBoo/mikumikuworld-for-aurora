@@ -107,7 +107,39 @@ namespace MikuMikuWorld
 			nextSpeedChangeID = 0;
 			nextTimeSkipID = 1;
 			nextSublayerID = 1;
+			sublayers.clear();
 		}
+	}
+
+	uint8_t Score::getNextSublayerID()
+	{
+		uint8_t maxId = 0;
+		for (uint8_t s : sublayers)
+		{
+			if (s > maxId) maxId = s;
+		}
+		for (const auto& [_, n] : notes)
+		{
+			if (n.sublayer_id > maxId) maxId = n.sublayer_id;
+		}
+		for (const auto& [_, sc] : speedChanges)
+		{
+			if (sc.sublayer_id > maxId) maxId = sc.sublayer_id;
+		}
+		for (const auto& [_, ts] : timeSkips)
+		{
+			if (ts.sublayer_id > maxId) maxId = ts.sublayer_id;
+		}
+		for (const auto& [_, h] : hiders)
+		{
+			if (h.sublayer_id > maxId) maxId = h.sublayer_id;
+		}
+
+		if (nextSublayerID <= maxId)
+		{
+			nextSublayerID = maxId + 1;
+		}
+		return nextSublayerID++;
 	}
 
 	Score deserializeScore(const std::string& filename)
@@ -1162,6 +1194,39 @@ namespace MikuMikuWorld
 				maxTSID = it->first;
 		}
 		nextTimeSkipID = maxTSID + 1;
+
+		for (const auto& [_, n] : score.notes)
+		{
+			if (n.sublayer_id > 0)
+			{
+				if (std::find(score.sublayers.begin(), score.sublayers.end(), n.sublayer_id) == score.sublayers.end())
+					score.sublayers.push_back(n.sublayer_id);
+			}
+		}
+		for (const auto& [_, sc] : score.speedChanges)
+		{
+			if (sc.sublayer_id > 0)
+			{
+				if (std::find(score.sublayers.begin(), score.sublayers.end(), sc.sublayer_id) == score.sublayers.end())
+					score.sublayers.push_back(sc.sublayer_id);
+			}
+		}
+		for (const auto& [_, ts] : score.timeSkips)
+		{
+			if (ts.sublayer_id > 0)
+			{
+				if (std::find(score.sublayers.begin(), score.sublayers.end(), ts.sublayer_id) == score.sublayers.end())
+					score.sublayers.push_back(ts.sublayer_id);
+			}
+		}
+		for (const auto& [_, h] : score.hiders)
+		{
+			if (h.sublayer_id > 0)
+			{
+				if (std::find(score.sublayers.begin(), score.sublayers.end(), h.sublayer_id) == score.sublayers.end())
+					score.sublayers.push_back(h.sublayer_id);
+			}
+		}
 
 		std::ranges::sort(score.sublayers);
 		auto [sLast, sEnd] = std::ranges::unique(score.sublayers);

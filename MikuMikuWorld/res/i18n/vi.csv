@@ -273,9 +273,12 @@ shorten_to_window_good,Timeline - Shorten To Good Early Window
 reset_note,Timeline - Reset note properties
 reset_note_sfx,Timeline - Reset note SFX
 speed_change_enable_easing,Enable speed change easing
+make_hider_connector,Invert Simline/Sublayer Behaviour
 speed_change_bi,Increase speed change by 1
 speed_change_bd,Decrease speed change by 1
 speed_change_si,Increase speed change by 0.1
 speed_change_sd,Decrease speed change by 0.1
 zoom_in,Phóng to
 zoom_out,Thu nhỏ
+toggle_show_all_layers,Hiện tất cả Layer
+

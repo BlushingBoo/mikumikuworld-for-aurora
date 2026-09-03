@@ -83,10 +83,6 @@ namespace MikuMikuWorld
 		/// @brief Needed because the selected speed changes are just a bunch of speed change IDs.
 		const std::function<SpeedChange(int)> speedChangeIDToSpeedChangeProjection;
 
-		/// @brief Update the sublayer of notes and speed changes on paste after copy
-		/// @brief or second paste after cut.
-		void updateSublayerIDs();
-
 		public:
 
 		/// @brief The score managed by the context

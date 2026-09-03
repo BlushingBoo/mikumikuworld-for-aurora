@@ -153,6 +153,9 @@ namespace MikuMikuWorld
 		/// @brief Construct a new score
 		/// @param isDefault - Specify whether this is a new score or an existing score; allows pre-defining certain elements when the score is new
 		Score(const bool = true);
+
+		/// @brief Allocate and return a new unique sublayer ID that does not collide with any existing elements in the score
+		uint8_t getNextSublayerID();
 	};
 
 	Score deserializeScore(const std::string &filename);
