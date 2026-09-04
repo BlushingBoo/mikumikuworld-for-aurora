@@ -610,9 +610,8 @@ namespace MikuMikuWorld
 				if (tsIt == scoreContext.score.timeSkips.end())
 					continue;
 				auto& timeSkip = tsIt->second;
-				if (timeSkip.skip != 1.0f || timeSkip.speedProduct)
+				if (timeSkip.speedProduct)
 				{
-					timeSkip.skip = 1.0f;
 					timeSkip.speedProduct = false;
 					edited = true;
 				}
@@ -1037,9 +1036,8 @@ namespace MikuMikuWorld
 
 			if (resetProps)
 			{
-				if (ts.skip != 1.0f || ts.speedProduct)
+				if (ts.speedProduct)
 				{
-					ts.skip = 1.0f;
 					ts.speedProduct = false;
 					edited = true;
 				}
@@ -5547,7 +5545,7 @@ namespace MikuMikuWorld
 					if (it != scoreContext.score.timeSkips.end())
 					{
 						if (YKeyActive) { it->second.speedProduct = true; edited = true; }
-						if (QKeyActive) { it->second.skip = 1.0f; it->second.speedProduct = false; edited = true; }
+						if (QKeyActive) { it->second.speedProduct = false; edited = true; }
 					}
 				}
 
