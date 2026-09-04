@@ -2754,7 +2754,7 @@ namespace MikuMikuWorld
 									 });
 			}
 
-			if (note.getType() == NoteType::HoldStart ||
+			if (note.isHoldStart(score.holdNotes) ||
 				(note.parentID != -1 && score.notes.find(note.parentID) != score.notes.end()))
 			{
 				CustomSoundEffect holdSfx = CustomSoundEffect::Default;

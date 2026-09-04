@@ -266,32 +266,37 @@ namespace MikuMikuWorld
 			return;
 		}
 
-		float leftmostLane = MAX_LANE;
-		float rightmostLane = MIN_LANE;
+		float leftmostLane = 1e9f;
+		float rightmostLane = -1e9f;
 
 		for (const auto id : selectedNotes)
 		{
 			const Note &note = score.notes.at(id);
 			leftmostLane = std::min(leftmostLane, note.lane);
-			rightmostLane = std::max(rightmostLane, note.lane);
+			rightmostLane = std::max(rightmostLane, note.lane + note.width - 1);
 		}
 		for (const auto id : selectedSpeedChanges)
 		{
 			const SpeedChange &sc = score.speedChanges.at(id);
 			leftmostLane = std::min(leftmostLane, sc.lane);
-			rightmostLane = std::max(rightmostLane, sc.lane);
+			rightmostLane = std::max(rightmostLane, sc.lane + sc.width - 1);
 		}
 		for (const auto id : selectedTimeSkips)
 		{
 			const TimeSkip &ts = score.timeSkips.at(id);
 			leftmostLane = std::min(leftmostLane, ts.lane);
-			rightmostLane = std::max(rightmostLane, ts.lane);
+			rightmostLane = std::max(rightmostLane, ts.lane + ts.width - 1);
 		}
 		for (const auto id : selectedHiders)
 		{
 			const Hider &h = score.hiders.at(id);
 			leftmostLane = std::min(leftmostLane, h.lane);
-			rightmostLane = std::max(rightmostLane, h.lane);
+			rightmostLane = std::max(rightmostLane, h.lane + h.width - 1);
+		}
+
+		if (leftmostLane == 1e9f)
+		{
+			return;
 		}
 
 		const auto refLane = leftmostLane + rightmostLane;

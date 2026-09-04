@@ -1200,9 +1200,11 @@ namespace MikuMikuWorld
 		// Get mouse position relative to timeline
 		mousePos = io.MousePos - position;
 		mousePos.y -= offset;
+
+		const bool isDragSelecting = (dragging || (clickedOnTimeline && ImGui::IsMouseDown(ImGuiMouseButton_Left))) && !pasting && currentMode == TimelineMode::Select;
 		if ((mouseInTimeline || isHoldingNote) && !UI::isAnyPopupOpen())
 		{
-			if (io.KeyCtrl)
+			if (io.KeyCtrl && !isDragSelecting)
 			{
 				setZoom(zoom + (io.MouseWheel * 0.1f));
 			}
@@ -1247,6 +1249,10 @@ namespace MikuMikuWorld
 
 		offset = std::max(offset, minOffset);
 		updateScrollingPosition();
+		if (dragging && !pasting)
+		{
+			visualOffset = offset;
+		}
 
 		// Draw the selection rectangle after notes are rendered
 		if (dragging && ImGui::IsMouseReleased(ImGuiMouseButton_Left) && !pasting)
