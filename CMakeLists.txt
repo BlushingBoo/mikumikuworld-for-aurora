@@ -135,7 +135,7 @@ target_compile_definitions(MikuMikuWorld PRIVATE
     _CRT_SECURE_NO_WARNINGS
     _ENABLE_EXTENDED_ALIGNED_STORAGE
     NOMINMAX
-    MMW_VERSION="4.14.0.0"
+    MMW_VERSION="4.14.0.1"
 )
 
 # OpenGL Find & Link
