@@ -191,15 +191,14 @@ namespace MikuMikuWorld
 		std::string sEntityArchetype;
 		std::string sEntityName;
 		nlohmann::json jEntityData = nlohmann::json::array();
-		HoldNote *currentHoldNote = nullptr;
 		std::unordered_map<int, nlohmann::json> headToConnector;
+		std::vector<int> holdStartIDs;
 		// The native type of a deserialized note
 		NoteType noteType = NoteType::None;
 		// This is the lane of the skip mid which is stored alongside the lane of its outline for Sonolus purposes
 		auto skipLane = std::numeric_limits<float>::infinity();
 		// This stores the types of all hold mids; filled when parsing a note; consumed when parsing the connectors
 		std::unordered_map<int, HoldStepType> holdStepTypes;
-		auto nEntityOrigin = (uint8_t)0;
 
 		// First pass: Process TimeScaleGroup entities (layers and sublayers) and build next links
 		std::unordered_map<std::string, std::string> entityNextMap;
@@ -915,20 +914,6 @@ namespace MikuMikuWorld
 							flickDirection == 1 ? NoteType::FlickRight :
 							flickDirection == 2 ? NoteType::FlickUp :
 							NoteType::FlickDown;
-
-						nEntityOrigin = entity.contains("origin") ? entity["origin"].template get<uint8_t>() : (uint8_t)0;
-						if (nEntityOrigin == 1)
-						{
-							// We don't know much at this point about the hold in its entirety, we need to look at the hold connectors, see below
-							score.holdNotes[currentNoteIndex] =
-							{
-								{
-									currentNoteIndex,
-								}, // The starting hold step i.e. the hold start
-							};
-
-							currentHoldNote = &score.holdNotes.at(currentNoteIndex);
-						}
 					}
 					
 					if (sEntityArchetype == "HoldStartNote")
@@ -942,8 +927,6 @@ namespace MikuMikuWorld
 								currentNoteIndex,
 							}, // The starting hold step i.e. the hold start
 						};
-
-						currentHoldNote = &score.holdNotes.at(currentNoteIndex);
 					}
 					
 					if (sEntityArchetype == "HoldTickNote" ||
@@ -958,29 +941,7 @@ namespace MikuMikuWorld
 					
 					if (sEntityArchetype == "IgnoredNote") // This is a hidden hold element
 					{
-						nEntityOrigin = entity.contains("origin") ? entity["origin"].template get<uint8_t>() : (uint8_t)0;
-						if (nEntityOrigin == 0)
-						{
-							noteType = NoteType::HoldMid;
-						}
-						else if (nEntityOrigin == 1)
-						{
-							noteType = NoteType::HoldStart;
-
-							// We don't know much at this point about the hold in its entirety, we need to look at the hold connectors, see below
-							score.holdNotes[currentNoteIndex] =
-							{
-								{
-									currentNoteIndex,
-								}, // The starting hold step i.e. the hold start
-							};
-
-							currentHoldNote = &score.holdNotes.at(currentNoteIndex);
-						}
-						else if (nEntityOrigin == 2)
-						{
-							noteType = NoteType::HoldEnd;
-						}
+						noteType = NoteType::HoldMid;
 						holdStepTypes[currentNoteIndex] = HoldStepType::Hidden;
 					}
 
@@ -1070,17 +1031,7 @@ namespace MikuMikuWorld
 						score.notes[currentNoteIndex].lane = 2 * skipLane + NUM_LANES / 2;
 						skipLane = std::numeric_limits<float>::infinity();
 					}
-					if (nEntityOrigin)
-					{
-						const auto hst = (sEntityArchetype == "IgnoredNote") ? HoldStepType::Hidden : HoldStepType::Normal;
-						if (nEntityOrigin == 1)
-						{
-							score.notes[currentNoteIndex].setHoldType(score.holdNotes, hst);
-						}
-						score.notes[currentNoteIndex].setStepType(hst);
-						nEntityOrigin = (uint8_t)0;
-					}
-					else if (holdStepTypes.contains(currentNoteIndex))
+					if (holdStepTypes.contains(currentNoteIndex))
 					{
 						score.notes[currentNoteIndex].setStepType(holdStepTypes[currentNoteIndex]);
 					}
@@ -1094,7 +1045,33 @@ namespace MikuMikuWorld
 				if (headNoteID >= 0)
 				{
 					headToConnector[headNoteID] = jEntityData;
+					if (jsonIO::getIndexOfElemFromSonolusDataArray(jEntityData, "prev") == -1)
+					{
+						holdStartIDs.push_back(headNoteID);
+					}
 				}
+			}
+		}
+
+		// Ensure all hold starts identified from connectors without "prev" exist in score.holdNotes
+		for (int startID : holdStartIDs)
+		{
+			HoldStepType startStepType = holdStepTypes.contains(startID) ? holdStepTypes.at(startID) : HoldStepType::Normal;
+			if (!score.holdNotes.contains(startID))
+			{
+				score.holdNotes[startID] = { { startID, startStepType } };
+			}
+			else
+			{
+				score.holdNotes[startID].hold_start.step_type = startStepType;
+			}
+			if (score.notes.contains(startID))
+			{
+				if (!score.notes[startID].isFlick())
+				{
+					score.notes[startID].setType(NoteType::HoldStart);
+				}
+				score.notes[startID].setStepType(startStepType);
 			}
 		}
 
@@ -1120,6 +1097,7 @@ namespace MikuMikuWorld
 						{
 							score.notes[tailNoteID].setType(NoteType::HoldMid);
 						}
+						score.notes[tailNoteID].setStepType(stepType);
 						currID = tailNoteID;
 					}
 					else
@@ -2795,16 +2773,6 @@ namespace MikuMikuWorld
 			}
 
 			auto noteArchetype = note.getTypeName4Aurora();
-			uint8_t origin = 0; // The original note - needed because different notes can generate the same archetype
-
-			if (note.isHoldStart(score.holdNotes))
-			{
-				origin = 1;
-			}
-			else if (note.isHoldEnd(score.holdNotes))
-			{
-				origin = 2;
-			}
 
 			if (note.getType() == NoteType::HoldStart && // Flick starts cannot be hidden
 				note.getStepType() == HoldStepType::Hidden)
@@ -2860,7 +2828,6 @@ namespace MikuMikuWorld
 			nlohmann::json jEntity;
 			jEntity["name"] = std::to_string(note.ID);
 			jEntity["archetype"] = noteArchetype;
-			jEntity["origin"] = origin;
 			jEntity["data"] = entityData;
 			
 			if (note.marker > 0)

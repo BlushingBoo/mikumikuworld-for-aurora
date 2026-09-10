@@ -64,7 +64,7 @@ MMW4A exports and imports Sonolus-compatible JSON level files as well as native 
 | `HoldTickNote` | Middle node / step of a hold note | `#BEAT`, `lane`, `width`, `holdSfx`, `skip`, `sfx`, `group` |
 | `HoldEndNote` | End node of a hold connector | `#BEAT`, `lane`, `width`, `sfx`, `group` |
 | `HoldConnector` | Connector line connecting 2 hold nodes | `head`, `tail`, `ease` |
-| `IgnoredNote` | Hidden hold step (no visible note head) | `#BEAT`, `lane`, `width`, `holdSfx`, `origin` |
+| `IgnoredNote` | Hidden hold step (no visible note head) | `#BEAT`, `lane`, `width`, `holdSfx` |
 | `BPM` | Tempo change event | `#BEAT`, `bpm` |
 | `TimeSignature` | Time signature change event | `#BEAT`, `numerator`, `denominator` |
 | `SpeedChange` | Scroll speed change multiplier | `#BEAT`, `speed` |
@@ -89,10 +89,6 @@ MMW4A exports and imports Sonolus-compatible JSON level files as well as native 
   - `1`: Right
   - `2`: Up
   - `3`: Down
-- **`origin`**: Note origin type for `IgnoredNote` hidden elements:
-  - `0`: HoldMid
-  - `1`: HoldStart
-  - `2`: HoldEnd
 - **`skip`**: Calculated lane position for Skip steps interpolated between non-skipped neighbors.
 - **`group` / `parent_layer`**: Reference string to layer (`g<layer_name>`) or sublayer (`s<sublayer_id>`).
 - **`marker` & `comment`**: Editor annotations associated with specific notes.
