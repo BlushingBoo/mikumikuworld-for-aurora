@@ -29,6 +29,7 @@ namespace MikuMikuWorld
 		MultiInputBinding mirror = {"mirror", { ImGuiKey_F, ImGuiMod_Ctrl | ImGuiMod_Shift }};
 		MultiInputBinding clamp = {"clamp", { ImGuiKey_X }};
 		MultiInputBinding spread = {"spread", { ImGuiKey_C }};
+		MultiInputBinding align = {"align", { ImGuiKey_A, ImGuiMod_Ctrl | ImGuiMod_Shift }};
 		MultiInputBinding group = {"group", { ImGuiKey_G, ImGuiMod_Ctrl }};
 		MultiInputBinding ungroup = {"ungroup", { ImGuiKey_G, ImGuiMod_Ctrl | ImGuiMod_Shift }};
 		MultiInputBinding quantize = {"quantize", { ImGuiKey_Q, ImGuiMod_Ctrl }};
@@ -41,7 +42,7 @@ namespace MikuMikuWorld
 		MultiInputBinding saveAs = {"save_as", { ImGuiKey_S, ImGuiMod_Ctrl | ImGuiMod_Shift }};
 		MultiInputBinding selectAll = {"select_all", { ImGuiKey_A, ImGuiMod_Ctrl }};
 		MultiInputBinding undo = {"undo", { ImGuiKey_Z, ImGuiMod_Ctrl }};
-		MultiInputBinding redo = {"redo", { ImGuiKey_Z, ImGuiMod_Ctrl | ImGuiMod_Shift }};
+		MultiInputBinding redo = {"redo", { ImGuiKey_Y, ImGuiMod_Ctrl }};
 		MultiInputBinding zoomOut = {"zoom_out", {}};
 		MultiInputBinding zoomIn = {"zoom_in", {}};
 
@@ -213,6 +214,7 @@ namespace MikuMikuWorld
 		&config.input.mirror,
 		&config.input.clamp,
 		&config.input.spread,
+		&config.input.align,
 		&config.input.group,
 		&config.input.ungroup,
 		&config.input.quantize,

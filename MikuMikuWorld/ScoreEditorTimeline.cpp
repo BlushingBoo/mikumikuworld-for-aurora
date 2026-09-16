@@ -385,7 +385,7 @@ namespace MikuMikuWorld
 				scoreContext.spreadSelection();
 			}
 
-			if (ImGui::MenuItem(getString("align"), nullptr, false,
+			if (ImGui::MenuItem(getString("align"), ToShortcutString(config.input.align), false,
 			                    scoreContext.selectionCanAlign()))
 			{
 				scoreContext.alignSelection();

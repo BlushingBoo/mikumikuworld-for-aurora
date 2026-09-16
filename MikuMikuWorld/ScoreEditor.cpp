@@ -179,6 +179,10 @@ namespace MikuMikuWorld
 			{
 				context.spreadSelection();
 			}
+			if (ImGui::IsAnyPressed(config.input.align) && context.selectionCanAlign())
+			{
+				context.alignSelection();
+			}
 			if (ImGui::IsAnyPressed(config.input.group) && context.selectionCanGroup())
 			{
 				context.groupSelection();

@@ -151,6 +151,15 @@ namespace MikuMikuWorld
 					}
 				}
 			}
+			if (bindingsJson.contains("redo") && bindingsJson["redo"].is_array())
+			{
+				for (auto& val : bindingsJson["redo"])
+				{
+					if (val == "Ctrl+Shift+Z") {
+						val = "Ctrl+Y";
+					}
+				}
+			}
 
 			for (auto &[key, value] : config["input"]["bindings"].items())
 			{
