@@ -557,13 +557,16 @@ namespace MikuMikuWorld
 		if (estimateBpmDialogOpen)
 		{
 			ImGui::OpenPopup(MODAL_TITLE("estimate_bpm"));
+			estimateBpmDialogOpen = false;
 		}
 
-		ImGui::SetNextWindowSize(ImVec2(360, 200), ImGuiCond_Appearing);
+		ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetWorkCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+		ImGui::SetNextWindowSize(ImVec2(450, 260), ImGuiCond_Always);
 		ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
-		if (ImGui::BeginPopupModal(MODAL_TITLE("estimate_bpm"), &estimateBpmDialogOpen, ImGuiWindowFlags_NoResize))
+		if (ImGui::BeginPopupModal(MODAL_TITLE("estimate_bpm"), NULL, ImGuiWindowFlags_NoResize))
 		{
-			const ImVec2 spacing = ImGui::GetStyle().ItemSpacing;
+			ImVec2 padding = ImGui::GetStyle().WindowPadding;
+			ImVec2 spacing = ImGui::GetStyle().ItemSpacing;
 
 			ImGui::Text("%s", getString("beats"));
 			ImGui::SetNextItemWidth(-1);
@@ -586,15 +589,15 @@ namespace MikuMikuWorld
 			ImGui::InputFloat("##estimate_bpm_theoretical", &theoreticalBpm, 0.0f, 0.0f, "%.3f");
 			ImGui::EndDisabled();
 
-			ImGui::Spacing();
-			ImGui::Separator();
-			ImGui::Spacing();
+			float btnsHeight = ImGui::GetFrameHeight();
+			float xPos = padding.x;
+			float yPos = ImGui::GetWindowSize().y - btnsHeight - padding.y;
+			ImGui::SetCursorPos(ImVec2(xPos, yPos));
 
-			const ImVec2 btnSz{(ImGui::GetContentRegionAvail().x - spacing.x) / 2.0f, ImGui::GetFrameHeight()};
+			ImVec2 btnSz{(ImGui::GetContentRegionAvail().x - spacing.x) / 2.0f, btnsHeight};
 
 			if (ImGui::Button(getString("cancel"), btnSz) || ImGui::IsKeyPressed(ImGuiKey_Escape))
 			{
-				estimateBpmDialogOpen = false;
 				ImGui::CloseCurrentPopup();
 			}
 
@@ -609,7 +612,6 @@ namespace MikuMikuWorld
 			{
 				scoreContext.estimateBPM(estimateBpmStartTick, estimateBpmEndTick, estimateBpmBeats,
 				                         theoreticalBpm, estimateBpmOriginalEndBpm, division);
-				estimateBpmDialogOpen = false;
 				ImGui::CloseCurrentPopup();
 			}
 
