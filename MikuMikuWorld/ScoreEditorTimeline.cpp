@@ -289,12 +289,29 @@ namespace MikuMikuWorld
 		}
 	}
 
-	void ScoreEditorTimeline::contextMenu() const
+	void ScoreEditorTimeline::contextMenu()
 	{
 		// The BeginPopupContextWindow function displays the context menu on right click *release*
 		if (ImGui::BeginPopupContextWindow(IMGUI_TITLE(ICON_FA_MUSIC, "notes_timeline")))
 		{
 			bool hasSelection = !scoreContext.selectedNotes.empty() || !scoreContext.selectedSpeedChanges.empty() || !scoreContext.selectedTimeSkips.empty() || !scoreContext.selectedHiders.empty();
+
+			bool canEstimateBpm = false;
+			if (scoreContext.selectedNotes.size() == 2 && scoreContext.selectedSpeedChanges.empty() && scoreContext.selectedTimeSkips.empty() && scoreContext.selectedHiders.empty())
+			{
+				auto it = scoreContext.selectedNotes.begin();
+				int id1 = *it++;
+				int id2 = *it;
+				if (scoreContext.score.notes.contains(id1) && scoreContext.score.notes.contains(id2))
+				{
+					const Note& n1 = scoreContext.score.notes.at(id1);
+					const Note& n2 = scoreContext.score.notes.at(id2);
+					if (n1.tick != n2.tick)
+					{
+						canEstimateBpm = true;
+					}
+				}
+			}
 
 			if (ImGui::MenuItem(getString("delete"), ToShortcutString(config.input.deleteSelection),
 			                    false, hasSelection))
@@ -372,6 +389,12 @@ namespace MikuMikuWorld
 			                    scoreContext.selectionCanAlign()))
 			{
 				scoreContext.alignSelection();
+			}
+
+			if (ImGui::MenuItem(getString("quantize"), ToShortcutString(config.input.quantize), false,
+			                    hasSelection))
+			{
+				quantizeSelection();
 			}
 
 			ImGui::Separator();
@@ -481,10 +504,118 @@ namespace MikuMikuWorld
 
 			ImGui::Separator();
 
-			if (ImGui::MenuItem(getString("lerp_speed_changes"), NULL, false,
-			                    scoreContext.selectedSpeedChanges.size() >= 2))
+			if (ImGui::MenuItem(getString("estimate_bpm"), NULL, false, canEstimateBpm))
 			{
-				scoreContext.lerpSpeedChanges(division);
+				openEstimateBpmDialog();
+			}
+
+			ImGui::EndPopup();
+		}
+	}
+
+	void ScoreEditorTimeline::openEstimateBpmDialog()
+	{
+		if (scoreContext.selectedNotes.size() != 2 || !scoreContext.selectedSpeedChanges.empty() || !scoreContext.selectedTimeSkips.empty() || !scoreContext.selectedHiders.empty())
+			return;
+
+		auto it = scoreContext.selectedNotes.begin();
+		int id1 = *it++;
+		int id2 = *it;
+		if (!scoreContext.score.notes.contains(id1) || !scoreContext.score.notes.contains(id2))
+			return;
+
+		const Note& n1 = scoreContext.score.notes.at(id1);
+		const Note& n2 = scoreContext.score.notes.at(id2);
+		if (n1.tick == n2.tick)
+			return;
+
+		estimateBpmStartTick = std::min(n1.tick, n2.tick);
+		estimateBpmEndTick = std::max(n1.tick, n2.tick);
+
+		const float t1 = accumulateDuration(estimateBpmStartTick, TICKS_PER_BEAT, scoreContext.score.tempoChanges);
+		const float t2 = accumulateDuration(estimateBpmEndTick, TICKS_PER_BEAT, scoreContext.score.tempoChanges);
+		estimateBpmDuration = t2 - t1;
+
+		const Tempo t1Tempo = getTempoAt(estimateBpmStartTick, scoreContext.score.tempoChanges);
+		const Tempo t2Tempo = getTempoAt(estimateBpmEndTick, scoreContext.score.tempoChanges);
+		estimateBpmOriginalEndBpm = t2Tempo.bpm;
+
+		if (estimateBpmDuration > 0.0f)
+		{
+			estimateBpmBeats = std::max(1, static_cast<int>(std::round(estimateBpmDuration * t1Tempo.bpm / 60.0f)));
+		}
+		else
+		{
+			estimateBpmBeats = std::max(1, static_cast<int>(std::round(static_cast<float>(estimateBpmEndTick - estimateBpmStartTick) / static_cast<float>(TICKS_PER_BEAT))));
+		}
+
+		estimateBpmDialogOpen = true;
+	}
+
+	void ScoreEditorTimeline::updateEstimateBpmDialog()
+	{
+		if (estimateBpmDialogOpen)
+		{
+			ImGui::OpenPopup(MODAL_TITLE("estimate_bpm"));
+		}
+
+		ImGui::SetNextWindowSize(ImVec2(360, 200), ImGuiCond_Appearing);
+		ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
+		if (ImGui::BeginPopupModal(MODAL_TITLE("estimate_bpm"), &estimateBpmDialogOpen, ImGuiWindowFlags_NoResize))
+		{
+			const ImVec2 spacing = ImGui::GetStyle().ItemSpacing;
+
+			ImGui::Text("%s", getString("beats"));
+			ImGui::SetNextItemWidth(-1);
+			if (ImGui::InputInt("##estimate_bpm_beats", &estimateBpmBeats, 1, 4))
+			{
+				if (estimateBpmBeats < 1)
+					estimateBpmBeats = 1;
+			}
+
+			float theoreticalBpm = 0.0f;
+			if (estimateBpmDuration > 0.0f)
+			{
+				theoreticalBpm = (static_cast<float>(estimateBpmBeats) * 60.0f) / estimateBpmDuration;
+			}
+
+			ImGui::Spacing();
+			ImGui::Text("%s", getString("theoretical_bpm"));
+			ImGui::SetNextItemWidth(-1);
+			ImGui::BeginDisabled(true);
+			ImGui::InputFloat("##estimate_bpm_theoretical", &theoreticalBpm, 0.0f, 0.0f, "%.3f");
+			ImGui::EndDisabled();
+
+			ImGui::Spacing();
+			ImGui::Separator();
+			ImGui::Spacing();
+
+			const ImVec2 btnSz{(ImGui::GetContentRegionAvail().x - spacing.x) / 2.0f, ImGui::GetFrameHeight()};
+
+			if (ImGui::Button(getString("cancel"), btnSz) || ImGui::IsKeyPressed(ImGuiKey_Escape))
+			{
+				estimateBpmDialogOpen = false;
+				ImGui::CloseCurrentPopup();
+			}
+
+			ImGui::SameLine();
+			const bool canConfirm = estimateBpmDuration > 0.0f && estimateBpmBeats >= 1;
+			if (!canConfirm)
+			{
+				ImGui::BeginDisabled(true);
+			}
+
+			if (ImGui::Button(getString("confirm"), btnSz) || (canConfirm && (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter))))
+			{
+				scoreContext.estimateBPM(estimateBpmStartTick, estimateBpmEndTick, estimateBpmBeats,
+				                         theoreticalBpm, estimateBpmOriginalEndBpm, division);
+				estimateBpmDialogOpen = false;
+				ImGui::CloseCurrentPopup();
+			}
+
+			if (!canConfirm)
+			{
+				ImGui::EndDisabled();
 			}
 
 			ImGui::EndPopup();
@@ -1771,6 +1902,8 @@ namespace MikuMikuWorld
 				hasRightClickedBPM = false;
 			}
 		}
+
+		updateEstimateBpmDialog();
 
 		handleGroupSelection();
 
@@ -6551,6 +6684,10 @@ namespace MikuMikuWorld
 		Score prev = scoreContext.score;
 
 		const int subdivision = (TICKS_PER_BEAT * 4) / division;
+		if (subdivision <= 0)
+		{
+			return;
+		}
 
 		for (const auto id : scoreContext.selectedNotes)
 		{

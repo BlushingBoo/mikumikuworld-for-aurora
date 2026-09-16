@@ -281,4 +281,8 @@ speed_change_sd,Decrease speed change by 0.1
 zoom_in, Yakinlastir
 zoom_out, Uzaklastir
 toggle_show_all_layers,Tüm Katmanlari Göster
+quantize,Kuantala
+estimate_bpm,BPM Tahmin Et
+theoretical_bpm,Teorik BPM
+beats,Vuruslar
 

@@ -178,6 +178,9 @@ namespace MikuMikuWorld
 		/// @brief Halve the BPM while crunching the affected notes vertically
 		void halveBPM(const int currentTick);
 
+		/// @brief Estimate BPM between two notes and adjust timing
+		void estimateBPM(int startTick, int endTick, int beats, float newBpm, float originalEndBpm, int division);
+
 		void cutSelection();
 		void copySelection();
 		void expandSublayerSelection();

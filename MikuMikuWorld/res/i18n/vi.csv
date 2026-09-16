@@ -281,4 +281,8 @@ speed_change_sd,Decrease speed change by 0.1
 zoom_in,Phóng to
 zoom_out,Thu nhỏ
 toggle_show_all_layers,Hiện tất cả Layer
+quantize,Lượng tử hóa
+estimate_bpm,Ước tính BPM
+theoretical_bpm,BPM lý thuyết
+beats,Phách
 

@@ -72,6 +72,13 @@ namespace MikuMikuWorld
 		/// @brief The ID of the right clicked tempo change
 		int rightClickedTempoTick{};
 
+		bool estimateBpmDialogOpen{false};
+		int estimateBpmStartTick{0};
+		int estimateBpmEndTick{0};
+		float estimateBpmDuration{0.0f};
+		float estimateBpmOriginalEndBpm{120.0f};
+		int estimateBpmBeats{1};
+
 		int holdingNote{};
 		int holdLane{};
 		int holdTick{};
@@ -318,7 +325,9 @@ namespace MikuMikuWorld
 		void insertEvent(const EditArgs &edit);
 		void updateNoteSE();
 		void updateMetronomeSE();
-		void contextMenu() const;
+		void contextMenu();
+		void openEstimateBpmDialog();
+		void updateEstimateBpmDialog();
 
 		int snapTickFromPos(const double posY) const;
 		int positionToTick(const double pos) const;

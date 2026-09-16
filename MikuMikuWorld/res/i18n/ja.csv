@@ -282,4 +282,8 @@ speed_change_sd,Decrease speed change by 0.1
 zoom_in, ズームイン
 zoom_out, ズームアウト
 toggle_show_all_layers,全てのレイヤーを表示
+quantize,クォンタイズ
+estimate_bpm,BPMを推定
+theoretical_bpm,理論上のBPM
+beats,拍数
 

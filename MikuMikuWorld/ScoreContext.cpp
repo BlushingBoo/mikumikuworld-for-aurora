@@ -1114,6 +1114,151 @@ namespace MikuMikuWorld
 		pushHistory("Halve BPM", prev, score);
 	}
 
+	void ScoreContext::estimateBPM(int startTick, int endTick, int beats, float newBpm, float originalEndBpm, int division)
+	{
+		Score prev = score;
+
+		const int T1 = startTick;
+		const int T2 = endTick;
+		const int T2_prime = T1 + beats * TICKS_PER_BEAT;
+		const int diff = T2_prime - T2;
+		const float t1 = accumulateDuration(T1, TICKS_PER_BEAT, prev.tempoChanges);
+
+		// Shift / retime notes
+		for (auto& [id, note] : score.notes)
+		{
+			if (note.tick > T1 && note.tick < T2)
+			{
+				const float itemSec = accumulateDuration(note.tick, TICKS_PER_BEAT, prev.tempoChanges);
+				int newTick = T1 + secsToTicks(itemSec - t1, TICKS_PER_BEAT, newBpm);
+				newTick = snapTick(newTick, division);
+				note.tick = std::clamp(newTick, T1, std::max(T1, T2_prime - 1));
+			}
+			else if (note.tick >= T2)
+			{
+				note.tick += diff;
+			}
+		}
+
+		// Shift / retime waypoints
+		for (auto& wp : score.waypoints)
+		{
+			if (wp.tick > T1 && wp.tick < T2)
+			{
+				const float itemSec = accumulateDuration(wp.tick, TICKS_PER_BEAT, prev.tempoChanges);
+				int newTick = T1 + secsToTicks(itemSec - t1, TICKS_PER_BEAT, newBpm);
+				newTick = snapTick(newTick, division);
+				wp.tick = std::clamp(newTick, T1, std::max(T1, T2_prime - 1));
+			}
+			else if (wp.tick >= T2)
+			{
+				wp.tick += diff;
+			}
+		}
+
+		// Shift / retime speed changes
+		for (auto& [id, sc] : score.speedChanges)
+		{
+			if (sc.tick > T1 && sc.tick < T2)
+			{
+				const float itemSec = accumulateDuration(sc.tick, TICKS_PER_BEAT, prev.tempoChanges);
+				int newTick = T1 + secsToTicks(itemSec - t1, TICKS_PER_BEAT, newBpm);
+				newTick = snapTick(newTick, division);
+				sc.tick = std::clamp(newTick, T1, std::max(T1, T2_prime - 1));
+			}
+			else if (sc.tick >= T2)
+			{
+				sc.tick += diff;
+			}
+		}
+
+		// Shift / retime time skips
+		for (auto& [id, ts] : score.timeSkips)
+		{
+			if (ts.tick > T1 && ts.tick < T2)
+			{
+				const float itemSec = accumulateDuration(ts.tick, TICKS_PER_BEAT, prev.tempoChanges);
+				int newTick = T1 + secsToTicks(itemSec - t1, TICKS_PER_BEAT, newBpm);
+				newTick = snapTick(newTick, division);
+				ts.tick = std::clamp(newTick, T1, std::max(T1, T2_prime - 1));
+			}
+			else if (ts.tick >= T2)
+			{
+				ts.tick += diff;
+			}
+		}
+
+		// Shift / retime hiders
+		for (auto& [id, h] : score.hiders)
+		{
+			if (h.tick > T1 && h.tick < T2)
+			{
+				const float itemSec = accumulateDuration(h.tick, TICKS_PER_BEAT, prev.tempoChanges);
+				int newTick = T1 + secsToTicks(itemSec - t1, TICKS_PER_BEAT, newBpm);
+				newTick = snapTick(newTick, division);
+				h.tick = std::clamp(newTick, T1, std::max(T1, T2_prime - 1));
+			}
+			else if (h.tick >= T2)
+			{
+				h.tick += diff;
+			}
+		}
+
+		// Normalize holds
+		for (const auto& [id, hold] : score.holdNotes)
+		{
+			normalizeHold(id);
+		}
+
+		// Update tempo changes
+		std::vector<Tempo> newTempos;
+		bool hasT1 = false;
+		bool hasT2 = false;
+
+		for (const auto& tempo : prev.tempoChanges)
+		{
+			if (tempo.tick < T1)
+			{
+				newTempos.push_back(tempo);
+			}
+			else if (tempo.tick == T1)
+			{
+				newTempos.push_back({ T1, newBpm });
+				hasT1 = true;
+			}
+			else if (tempo.tick > T1 && tempo.tick < T2)
+			{
+				// Discard tempo changes strictly inside the section
+			}
+			else if (tempo.tick == T2)
+			{
+				newTempos.push_back({ T2_prime, originalEndBpm });
+				hasT2 = true;
+			}
+			else // tempo.tick > T2
+			{
+				newTempos.push_back({ tempo.tick + diff, tempo.bpm });
+			}
+		}
+
+		if (!hasT1)
+		{
+			newTempos.push_back({ T1, newBpm });
+		}
+		if (!hasT2)
+		{
+			newTempos.push_back({ T2_prime, originalEndBpm });
+		}
+
+		std::sort(newTempos.begin(), newTempos.end(), [](const Tempo& a, const Tempo& b) {
+			return a.tick < b.tick;
+		});
+
+		score.tempoChanges = std::move(newTempos);
+
+		pushHistory("Estimate BPM", prev, score);
+	}
+
 	void ScoreContext::expandSublayerSelection()
 	{
 		std::unordered_set<int> sublayerIDs;

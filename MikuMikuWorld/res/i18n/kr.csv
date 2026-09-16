@@ -281,4 +281,8 @@ speed_change_sd,Decrease speed change by 0.1
 zoom_in,확대
 zoom_out,축소
 toggle_show_all_layers,모든 레이어 표시
+quantize,양자화
+estimate_bpm,BPM 추정
+theoretical_bpm,이론적 BPM
+beats,박자
 

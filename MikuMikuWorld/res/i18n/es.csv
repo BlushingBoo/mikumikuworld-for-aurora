@@ -281,4 +281,8 @@ speed_change_sd,Decrease speed change by 0.1
 zoom_in, Acercar
 zoom_out, Alejar
 toggle_show_all_layers,Mostrar todas las capas
+quantize,Cuantizar
+estimate_bpm,Estimar BPM
+theoretical_bpm,BPM teórico
+beats,Pulsos
 

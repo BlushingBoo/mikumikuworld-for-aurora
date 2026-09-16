@@ -281,4 +281,8 @@ speed_change_sd,Decrease speed change by 0.1
 zoom_in, Приблизить
 zoom_out, Отдалить
 toggle_show_all_layers,Показать все слои
+quantize,Квантование
+estimate_bpm,Оценить BPM
+theoretical_bpm,Теоретический BPM
+beats,Доли
 

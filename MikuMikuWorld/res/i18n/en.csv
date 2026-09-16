@@ -522,3 +522,6 @@ speed_addition,Addition
 opacity_multiplication,Multiplication
 metronome,Metronome
 toggle_show_all_layers,Toggle show all layers
+estimate_bpm,Estimate BPM
+theoretical_bpm,Theoretical BPM
+beats,Beats
