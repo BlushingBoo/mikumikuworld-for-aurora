@@ -232,11 +232,11 @@ namespace MikuMikuWorld
 			}
 			if (ImGui::IsAnyPressed(config.input.zoomOut, true))
 			{
-				timeline.setZoom(timeline.getZoom() - 0.25f);
+				timeline.setZoom(timeline.getZoom() - 0.10f);
 			}
 			if (ImGui::IsAnyPressed(config.input.zoomIn, true))
 			{
-				timeline.setZoom(timeline.getZoom() + 0.25f);
+				timeline.setZoom(timeline.getZoom() + 0.10f);
 			}
 			if (ImGui::IsAnyPressed(config.input.shrinkDown))
 			{

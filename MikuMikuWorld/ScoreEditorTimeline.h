@@ -40,7 +40,7 @@ namespace MikuMikuWorld
 
 		static constexpr auto UNIT_HEIGHT = .15f;
 		static constexpr auto SCROLL_UNIT = 50.f;
-		static constexpr auto MIN_ZOOM = .25f;
+		static constexpr auto MIN_ZOOM = .10f;
 		static constexpr auto MAX_ZOOM = 1'920.f;
 		static constexpr auto WAVEFORM_SECONDS_PER_PIXEL = .005;
 
