@@ -131,7 +131,7 @@
     </Link>
     <PostBuildEvent>
       <Command>xcopy "$(ProjectDir)res\" "$(OutDir)res\" /E /Y
-copy /Y "$(SolutionDir)MMW4A-Keybinds.html" "$(OutDir)MMW4A-Keybinds.html"</Command>
+copy /Y "$(SolutionDir)readme.html" "$(OutDir)readme.html"</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
@@ -161,10 +161,10 @@ copy /Y "$(SolutionDir)MMW4A-Keybinds.html" "$(OutDir)MMW4A-Keybinds.html"</Comm
     </Link>
     <PostBuildEvent>
       <Command>xcopy "$(ProjectDir)res\" "$(OutDir)res\" /E /Y
-copy /Y "$(SolutionDir)MMW4A-Keybinds.html" "$(OutDir)MMW4A-Keybinds.html"
+copy /Y "$(SolutionDir)readme.html" "$(OutDir)readme.html"
 if not exist "$(SolutionDir)..\MMW4A_v4.3.1_Output\" mkdir "$(SolutionDir)..\MMW4A_v4.3.1_Output\"
 copy /Y "$(OutDir)$(TargetName)$(TargetExt)" "$(SolutionDir)..\MMW4A_v4.3.1_Output\$(TargetName)$(TargetExt)"
-copy /Y "$(SolutionDir)MMW4A-Keybinds.html" "$(SolutionDir)..\MMW4A_v4.3.1_Output\MMW4A-Keybinds.html"
+copy /Y "$(SolutionDir)readme.html" "$(SolutionDir)..\MMW4A_v4.3.1_Output\readme.html"
 xcopy "$(OutDir)res\" "$(SolutionDir)..\MMW4A_v4.3.1_Output\res\" /E /Y /Q</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>

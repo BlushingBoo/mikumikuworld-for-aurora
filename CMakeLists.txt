@@ -181,7 +181,7 @@ if(WIN32)
     endif()
 endif()
 
-# Post-build: Copy resources folder and keybinds HTML next to the binary
+# Post-build: Copy resources folder and readme HTML next to the binary
 if(APPLE AND MACOSX_BUNDLE)
     # On macOS bundles, place inside the bundle Contents/Resources/res
     add_custom_command(TARGET MikuMikuWorld POST_BUILD
@@ -189,9 +189,9 @@ if(APPLE AND MACOSX_BUNDLE)
             "${CMAKE_SOURCE_DIR}/MikuMikuWorld/res"
             "$<TARGET_FILE_DIR:MikuMikuWorld>/../Resources/res"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_SOURCE_DIR}/MMW4A-Keybinds.html"
-            "$<TARGET_FILE_DIR:MikuMikuWorld>/../Resources/MMW4A-Keybinds.html"
-        COMMENT "Copying resources folder and keybinds HTML into macOS app bundle..."
+            "${CMAKE_SOURCE_DIR}/readme.html"
+            "$<TARGET_FILE_DIR:MikuMikuWorld>/../Resources/readme.html"
+        COMMENT "Copying resources folder and readme HTML into macOS app bundle..."
     )
 else()
     # On Windows and Linux, copy to the executable folder directly
@@ -200,8 +200,8 @@ else()
             "${CMAKE_SOURCE_DIR}/MikuMikuWorld/res"
             "$<TARGET_FILE_DIR:MikuMikuWorld>/res"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_SOURCE_DIR}/MMW4A-Keybinds.html"
-            "$<TARGET_FILE_DIR:MikuMikuWorld>/MMW4A-Keybinds.html"
-        COMMENT "Copying resources folder and keybinds HTML next to executable..."
+            "${CMAKE_SOURCE_DIR}/readme.html"
+            "$<TARGET_FILE_DIR:MikuMikuWorld>/readme.html"
+        COMMENT "Copying resources folder and readme HTML next to executable..."
     )
 endif()

@@ -25,11 +25,11 @@ show_fps,Show FPS
 debug,Debug
 create_auto_save,Create Auto Save
 help,Help
-default_controls,Default Controls
+how_to_use,How to Use
 about,About
 
 # dialogs
-first_launch_prompt,Would you like to look at the default controls for MMW4A? You can always find these under "Help > Default Controls"
+first_launch_prompt,Would you like to look at the help guide for MMW4A? You can always find this under "Help > How to Use"
 file_not_found,File not found
 file_not_found_msg1,The file
 file_not_found_msg2,was not found

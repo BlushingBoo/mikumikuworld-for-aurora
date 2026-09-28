@@ -793,7 +793,7 @@ namespace MikuMikuWorld
 
 		if (ImGui::BeginMenu(getString("help")))
 		{
-			if (ImGui::MenuItem(getString("default_controls"), ToShortcutString(config.input.openHelp)))
+			if (ImGui::MenuItem(getString("how_to_use"), ToShortcutString(config.input.openHelp)))
 				help();
 
 			if (ImGui::MenuItem(getString("about")))
@@ -943,7 +943,7 @@ namespace MikuMikuWorld
 
 	void ScoreEditor::help()
 	{
-		std::string path = Application::getAppDir() + "MMW4A-Keybinds.html";
+		std::string path = Application::getAppDir() + "readme.html";
 #ifdef _WIN32
 		std::wstring wPath = IO::mbToWideStr(path);
 		ShellExecuteW(0, 0, wPath.c_str(), 0, 0, SW_SHOW);

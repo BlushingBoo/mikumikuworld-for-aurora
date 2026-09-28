@@ -1354,7 +1354,7 @@ namespace MikuMikuWorld
 		DialogResult result = DialogResult::None;
 		if (open)
 		{
-			ImGui::OpenPopup(MODAL_TITLE("default_controls"));
+			ImGui::OpenPopup(MODAL_TITLE("how_to_use"));
 			open = false;
 		}
 
@@ -1363,7 +1363,7 @@ namespace MikuMikuWorld
 								ImVec2(0.5f, 0.5f));
 		ImGui::SetNextWindowSize(ImVec2(480, 0), ImGuiCond_Always);
 		ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
-		if (ImGui::BeginPopupModal(MODAL_TITLE("default_controls"), NULL, ImGuiWindowFlags_NoResize))
+		if (ImGui::BeginPopupModal(MODAL_TITLE("how_to_use"), NULL, ImGuiWindowFlags_NoResize))
 		{
 			ImGui::TextWrapped("%s", getString("first_launch_prompt"));
 
