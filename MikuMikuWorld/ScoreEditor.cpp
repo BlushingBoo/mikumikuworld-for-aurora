@@ -350,6 +350,17 @@ namespace MikuMikuWorld
 		settingsWindow.update(context);
 		aboutDialog.update();
 
+		if (config.firstRun)
+		{
+			firstLaunchDialog.open = true;
+			config.firstRun = false;
+		}
+
+		if (firstLaunchDialog.update() == DialogResult::Yes)
+		{
+			help();
+		}
+
 		ImGui::Begin(IMGUI_TITLE(ICON_FA_MUSIC, "notes_timeline"),
 					 NULL,
 					 ImGuiWindowFlags_Static | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
@@ -782,7 +793,7 @@ namespace MikuMikuWorld
 
 		if (ImGui::BeginMenu(getString("help")))
 		{
-			if (ImGui::MenuItem(getString("help"), ToShortcutString(config.input.openHelp)))
+			if (ImGui::MenuItem(getString("default_controls"), ToShortcutString(config.input.openHelp)))
 				help();
 
 			if (ImGui::MenuItem(getString("about")))
@@ -932,7 +943,17 @@ namespace MikuMikuWorld
 
 	void ScoreEditor::help()
 	{
-		ShellExecuteW(0, 0, L"https://github.com/crash5band/MikuMikuWorld/wiki", 0, 0, SW_SHOW);
+		std::string path = Application::getAppDir() + "MMW4A-Keybinds.html";
+#ifdef _WIN32
+		std::wstring wPath = IO::mbToWideStr(path);
+		ShellExecuteW(0, 0, wPath.c_str(), 0, 0, SW_SHOW);
+#elif __APPLE__
+		std::string cmd = "open \"" + path + "\"";
+		system(cmd.c_str());
+#else
+		std::string cmd = "xdg-open \"" + path + "\"";
+		system(cmd.c_str());
+#endif
 	}
 
 	void ScoreEditor::loadPresets(const std::string path)

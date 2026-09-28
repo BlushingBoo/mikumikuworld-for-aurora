@@ -23,8 +23,10 @@ namespace MikuMikuWorld
 		std::wstring wFilename = IO::mbToWideStr(filename);
 		if (!std::filesystem::exists(wFilename))
 		{
+			firstRun = true;
 			return;
 		}
+		firstRun = false;
 
 		std::ifstream configFile(wFilename);
 		json config;

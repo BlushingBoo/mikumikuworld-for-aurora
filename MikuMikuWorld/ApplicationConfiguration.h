@@ -108,6 +108,7 @@ namespace MikuMikuWorld
 		bool maximized;
 		bool vsync;
 		bool showFPS;
+		bool firstRun{false};
 		int accentColor;
 		Color userColor;
 		Color laneColor;

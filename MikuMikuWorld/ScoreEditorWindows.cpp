@@ -25,13 +25,13 @@ namespace MikuMikuWorld
 			UI::propertyLabel(getString("life"));
 
 			auto life = context.workingData.life;
-			ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(ICON_FA_EDIT).x - ImGui::GetStyle().ItemSpacing.x * 2.0f);
+			ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(ICON_FA_SYNC_ALT).x - ImGui::GetStyle().ItemSpacing.x * 2.0f);
 			int step = 1;
 			bool lifeEdited = ImGui::InputScalar("##life_prop", ImGuiDataType_S32, &life, &step, &step, "%d");
 
 			ImGui::SameLine();
 			ImGui::PushID("recalc_life");
-			bool recalcClicked = ImGui::Button(ICON_FA_EDIT);
+			bool recalcClicked = ImGui::Button(ICON_FA_SYNC_ALT);
 			ImGui::PopID();
 			if (recalcClicked)
 			{
@@ -1347,6 +1347,57 @@ namespace MikuMikuWorld
 		}
 
 		return DialogResult::None;
+	}
+
+	DialogResult FirstLaunchDialog::update()
+	{
+		DialogResult result = DialogResult::None;
+		if (open)
+		{
+			ImGui::OpenPopup(MODAL_TITLE("default_controls"));
+			open = false;
+		}
+
+		ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetWorkCenter(),
+								ImGuiCond_Always,
+								ImVec2(0.5f, 0.5f));
+		ImGui::SetNextWindowSize(ImVec2(480, 0), ImGuiCond_Always);
+		ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
+		if (ImGui::BeginPopupModal(MODAL_TITLE("default_controls"), NULL, ImGuiWindowFlags_NoResize))
+		{
+			ImGui::TextWrapped("%s", getString("first_launch_prompt"));
+
+			ImGui::Text("\n");
+
+			ImVec2 padding = ImGui::GetStyle().WindowPadding;
+			ImVec2 spacing = ImGui::GetStyle().ItemSpacing;
+
+			ImVec2 btnSz{(ImGui::GetContentRegionAvail().x - spacing.x - (padding.x * 0.5f)) / 2.0f,
+						  ImGui::GetFrameHeight()};
+			btnSz.x = std::min(btnSz.x, 150.0f);
+
+			// Right align buttons
+			ImGui::SetCursorPos(
+				ImVec2(ImGui::GetWindowSize().x - (btnSz.x * 2) - spacing.x - padding.x,
+					   ImGui::GetCursorPosY()));
+
+			if (ImGui::Button(getString("yes"), btnSz) || ImGui::IsKeyPressed(ImGuiKey_Enter))
+			{
+				close();
+				result = DialogResult::Yes;
+			}
+
+			ImGui::SameLine();
+			if (ImGui::Button(getString("no"), btnSz) || ImGui::IsKeyPressed(ImGuiKey_Escape))
+			{
+				close();
+				result = DialogResult::No;
+			}
+
+			ImGui::EndPopup();
+		}
+
+		return result;
 	}
 
 	void DebugWindow::update(ScoreContext &context, ScoreEditorTimeline &timeline)

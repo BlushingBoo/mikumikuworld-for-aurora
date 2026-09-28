@@ -25,9 +25,11 @@ show_fps,
 debug,
 create_auto_save,
 help,
+default_controls,
 about,
 
 # dialogs
+first_launch_prompt,
 file_not_found,
 file_not_found_msg1,
 file_not_found_msg2,

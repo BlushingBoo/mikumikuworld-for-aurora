@@ -130,7 +130,8 @@
       <AdditionalLibraryDirectories>../Depends/GLFW/lib</AdditionalLibraryDirectories>
     </Link>
     <PostBuildEvent>
-      <Command>xcopy "$(ProjectDir)res\" "$(OutDir)res\" /E /Y</Command>
+      <Command>xcopy "$(ProjectDir)res\" "$(OutDir)res\" /E /Y
+copy /Y "$(SolutionDir)MMW4A-Keybinds.html" "$(OutDir)MMW4A-Keybinds.html"</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
@@ -160,8 +161,10 @@
     </Link>
     <PostBuildEvent>
       <Command>xcopy "$(ProjectDir)res\" "$(OutDir)res\" /E /Y
+copy /Y "$(SolutionDir)MMW4A-Keybinds.html" "$(OutDir)MMW4A-Keybinds.html"
 if not exist "$(SolutionDir)..\MMW4A_v4.3.1_Output\" mkdir "$(SolutionDir)..\MMW4A_v4.3.1_Output\"
 copy /Y "$(OutDir)$(TargetName)$(TargetExt)" "$(SolutionDir)..\MMW4A_v4.3.1_Output\$(TargetName)$(TargetExt)"
+copy /Y "$(SolutionDir)MMW4A-Keybinds.html" "$(SolutionDir)..\MMW4A_v4.3.1_Output\MMW4A-Keybinds.html"
 xcopy "$(OutDir)res\" "$(SolutionDir)..\MMW4A_v4.3.1_Output\res\" /E /Y /Q</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>

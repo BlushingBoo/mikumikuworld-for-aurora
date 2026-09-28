@@ -107,6 +107,19 @@ namespace MikuMikuWorld
 		DialogResult update();
 	};
 
+	class FirstLaunchDialog
+	{
+		public:
+		bool open = false;
+		inline void close()
+		{
+			ImGui::CloseCurrentPopup();
+			open = false;
+		}
+
+		DialogResult update();
+	};
+
 	/// @brief The layers manager
 	class LayersWindow
 	{
