@@ -471,6 +471,7 @@ namespace MikuMikuWorld
 		// New score; nothing to save
 		context.upToDate = true;
 
+		timeline.calculateMaxOffsetFromScore(context.score);
 		UI::setWindowTitle(windowUntitled);
 	}
 
@@ -557,6 +558,7 @@ namespace MikuMikuWorld
 		context.waveformR.generateMipChainsFromSampleBuffer(context.audio.musicBuffer, 1);
 		timeline.setPlaying(context, false);
 		context.audio.setMusicOffset(context.getTimeAtCurrentTick(), context.workingData.musicOffset);
+		timeline.calculateMaxOffsetFromScore(context.score);
 	}
 
 	void ScoreEditor::open()

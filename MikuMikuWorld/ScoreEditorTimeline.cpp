@@ -274,9 +274,46 @@ namespace MikuMikuWorld
 		{
 			maxTick = std::max(maxTick, note.tick);
 		}
+		for (const auto& tempo : score.tempoChanges)
+		{
+			maxTick = std::max(maxTick, tempo.tick);
+		}
+		for (const auto& [tick, ts] : score.timeSignatures)
+		{
+			maxTick = std::max(maxTick, tick);
+		}
+		for (const auto& [id, sc] : score.speedChanges)
+		{
+			maxTick = std::max(maxTick, sc.tick);
+		}
+		for (const auto& [id, ts] : score.timeSkips)
+		{
+			maxTick = std::max(maxTick, ts.tick);
+		}
+		for (const auto& [id, h] : score.hiders)
+		{
+			maxTick = std::max(maxTick, h.tick);
+		}
+		for (const auto& w : score.waypoints)
+		{
+			maxTick = std::max(maxTick, w.tick);
+		}
 
-		// Current offset may be greater than calculated offset from score
-		maxOffset = std::max(offset / zoom, (tickToPosition(maxTick) / zoom) + 1000);
+		float chartMaxOffset = (tickToPosition(maxTick) / zoom);
+		float musicMaxOffset = 0.0f;
+		if (scoreContext.audio.isMusicInitialized())
+		{
+			float musicEndTime = scoreContext.audio.getMusicEndTime();
+			if (musicEndTime > 0.0f)
+			{
+				musicMaxOffset = musicEndTime * 960.0f * UNIT_HEIGHT;
+			}
+		}
+
+		float targetOffset = std::max(chartMaxOffset, musicMaxOffset) + 1000.0f;
+
+		// Current offset may be greater than calculated offset from score / music
+		maxOffset = std::max({ offset / zoom, targetOffset, 10000.0f });
 	}
 
 	void ScoreEditorTimeline::updateScrollingPosition()
