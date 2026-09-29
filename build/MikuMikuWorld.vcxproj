@@ -107,12 +107,12 @@
       <SupportJustMyCode></SupportJustMyCode>
       <TreatWChar_tAsBuiltInType></TreatWChar_tAsBuiltInType>
       <UseFullPaths>false</UseFullPaths>
-      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;_CRT_SECURE_NO_WARNINGS;_ENABLE_EXTENDED_ALIGNED_STORAGE;NOMINMAX;MMW_VERSION="4.9.2.0";CMAKE_INTDIR="Debug"</PreprocessorDefinitions>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;_CRT_SECURE_NO_WARNINGS;_ENABLE_EXTENDED_ALIGNED_STORAGE;NOMINMAX;MMW_VERSION="4.15.0.0";CMAKE_INTDIR="Debug"</PreprocessorDefinitions>
       <ObjectFileName>$(IntDir)</ObjectFileName>
       <ScanSourceForModuleDependencies>false</ScanSourceForModuleDependencies>
     </ClCompile>
     <ResourceCompile>
-      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_DEBUG;_WINDOWS;_CRT_SECURE_NO_WARNINGS;_ENABLE_EXTENDED_ALIGNED_STORAGE;NOMINMAX;MMW_VERSION=\"4.9.2.0\";CMAKE_INTDIR=\"Debug\"</PreprocessorDefinitions>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_DEBUG;_WINDOWS;_CRT_SECURE_NO_WARNINGS;_ENABLE_EXTENDED_ALIGNED_STORAGE;NOMINMAX;MMW_VERSION=\"4.15.0.0\";CMAKE_INTDIR=\"Debug\"</PreprocessorDefinitions>
       <AdditionalIncludeDirectories>D:\Fiverr\MMW4A_v4.3.1_src\Depends\DirectXMath\Inc;D:\Fiverr\MMW4A_v4.3.1_src\Depends\glad\include;D:\Fiverr\MMW4A_v4.3.1_src\Depends\GLFW\include;D:\Fiverr\MMW4A_v4.3.1_src\Depends\stb_image;D:\Fiverr\MMW4A_v4.3.1_src\Depends\miniaudio;D:\Fiverr\MMW4A_v4.3.1_src\Depends\json;D:\Fiverr\MMW4A_v4.3.1_src\Depends\stb_vorbis;D:\Fiverr\MMW4A_v4.3.1_src\Depends\ImGui;D:\Fiverr\MMW4A_v4.3.1_src\Depends;D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\glfw-src\include;D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\portable-file-dialogs-src;D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\ogg-src\include;D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\ogg-build\include;D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\opus-src\include;D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\opusfile-src\include;D:\Fiverr\MMW4A_v4.3.1_src\Depends\zlib\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ResourceCompile>
     <Midl>
@@ -124,9 +124,11 @@
       <ProxyFileName>%(Filename)_p.c</ProxyFileName>
     </Midl>
     <PostBuildEvent>
-      <Message>Copying resources folder next to executable...</Message>
+      <Message>Copying resources folder and readme HTML next to executable...</Message>
       <Command>setlocal
 "C:\Program Files\CMake\bin\cmake.exe" -E copy_directory D:/Fiverr/MMW4A_v4.3.1_src/MikuMikuWorld/res D:/Fiverr/MMW4A_v4.3.1_src/build/Debug/res
+if %errorlevel% neq 0 goto :cmEnd
+"C:\Program Files\CMake\bin\cmake.exe" -E copy_if_different D:/Fiverr/MMW4A_v4.3.1_src/readme.html D:/Fiverr/MMW4A_v4.3.1_src/build/Debug/readme.html
 if %errorlevel% neq 0 goto :cmEnd
 :cmEnd
 endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
@@ -175,14 +177,14 @@ if %errorlevel% neq 0 goto :VCEnd</Command>
       <SupportJustMyCode></SupportJustMyCode>
       <TreatWChar_tAsBuiltInType></TreatWChar_tAsBuiltInType>
       <UseFullPaths>false</UseFullPaths>
-      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;_CRT_SECURE_NO_WARNINGS;_ENABLE_EXTENDED_ALIGNED_STORAGE;NOMINMAX;MMW_VERSION="4.9.2.0";CMAKE_INTDIR="Release"</PreprocessorDefinitions>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;_CRT_SECURE_NO_WARNINGS;_ENABLE_EXTENDED_ALIGNED_STORAGE;NOMINMAX;MMW_VERSION="4.15.0.0";CMAKE_INTDIR="Release"</PreprocessorDefinitions>
       <ObjectFileName>$(IntDir)</ObjectFileName>
       <DebugInformationFormat>
       </DebugInformationFormat>
       <ScanSourceForModuleDependencies>false</ScanSourceForModuleDependencies>
     </ClCompile>
     <ResourceCompile>
-      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;_CRT_SECURE_NO_WARNINGS;_ENABLE_EXTENDED_ALIGNED_STORAGE;NOMINMAX;MMW_VERSION=\"4.9.2.0\";CMAKE_INTDIR=\"Release\"</PreprocessorDefinitions>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;_CRT_SECURE_NO_WARNINGS;_ENABLE_EXTENDED_ALIGNED_STORAGE;NOMINMAX;MMW_VERSION=\"4.15.0.0\";CMAKE_INTDIR=\"Release\"</PreprocessorDefinitions>
       <AdditionalIncludeDirectories>D:\Fiverr\MMW4A_v4.3.1_src\Depends\DirectXMath\Inc;D:\Fiverr\MMW4A_v4.3.1_src\Depends\glad\include;D:\Fiverr\MMW4A_v4.3.1_src\Depends\GLFW\include;D:\Fiverr\MMW4A_v4.3.1_src\Depends\stb_image;D:\Fiverr\MMW4A_v4.3.1_src\Depends\miniaudio;D:\Fiverr\MMW4A_v4.3.1_src\Depends\json;D:\Fiverr\MMW4A_v4.3.1_src\Depends\stb_vorbis;D:\Fiverr\MMW4A_v4.3.1_src\Depends\ImGui;D:\Fiverr\MMW4A_v4.3.1_src\Depends;D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\glfw-src\include;D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\portable-file-dialogs-src;D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\ogg-src\include;D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\ogg-build\include;D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\opus-src\include;D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\opusfile-src\include;D:\Fiverr\MMW4A_v4.3.1_src\Depends\zlib\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ResourceCompile>
     <Midl>
@@ -194,9 +196,11 @@ if %errorlevel% neq 0 goto :VCEnd</Command>
       <ProxyFileName>%(Filename)_p.c</ProxyFileName>
     </Midl>
     <PostBuildEvent>
-      <Message>Copying resources folder next to executable...</Message>
+      <Message>Copying resources folder and readme HTML next to executable...</Message>
       <Command>setlocal
 "C:\Program Files\CMake\bin\cmake.exe" -E copy_directory D:/Fiverr/MMW4A_v4.3.1_src/MikuMikuWorld/res D:/Fiverr/MMW4A_v4.3.1_src/build/Release/res
+if %errorlevel% neq 0 goto :cmEnd
+"C:\Program Files\CMake\bin\cmake.exe" -E copy_if_different D:/Fiverr/MMW4A_v4.3.1_src/readme.html D:/Fiverr/MMW4A_v4.3.1_src/build/Release/readme.html
 if %errorlevel% neq 0 goto :cmEnd
 :cmEnd
 endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
@@ -247,14 +251,14 @@ if %errorlevel% neq 0 goto :VCEnd</Command>
       <SupportJustMyCode></SupportJustMyCode>
       <TreatWChar_tAsBuiltInType></TreatWChar_tAsBuiltInType>
       <UseFullPaths>false</UseFullPaths>
-      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;_CRT_SECURE_NO_WARNINGS;_ENABLE_EXTENDED_ALIGNED_STORAGE;NOMINMAX;MMW_VERSION="4.9.2.0";CMAKE_INTDIR="MinSizeRel"</PreprocessorDefinitions>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;_CRT_SECURE_NO_WARNINGS;_ENABLE_EXTENDED_ALIGNED_STORAGE;NOMINMAX;MMW_VERSION="4.15.0.0";CMAKE_INTDIR="MinSizeRel"</PreprocessorDefinitions>
       <ObjectFileName>$(IntDir)</ObjectFileName>
       <DebugInformationFormat>
       </DebugInformationFormat>
       <ScanSourceForModuleDependencies>false</ScanSourceForModuleDependencies>
     </ClCompile>
     <ResourceCompile>
-      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;_CRT_SECURE_NO_WARNINGS;_ENABLE_EXTENDED_ALIGNED_STORAGE;NOMINMAX;MMW_VERSION=\"4.9.2.0\";CMAKE_INTDIR=\"MinSizeRel\"</PreprocessorDefinitions>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;_CRT_SECURE_NO_WARNINGS;_ENABLE_EXTENDED_ALIGNED_STORAGE;NOMINMAX;MMW_VERSION=\"4.15.0.0\";CMAKE_INTDIR=\"MinSizeRel\"</PreprocessorDefinitions>
       <AdditionalIncludeDirectories>D:\Fiverr\MMW4A_v4.3.1_src\Depends\DirectXMath\Inc;D:\Fiverr\MMW4A_v4.3.1_src\Depends\glad\include;D:\Fiverr\MMW4A_v4.3.1_src\Depends\GLFW\include;D:\Fiverr\MMW4A_v4.3.1_src\Depends\stb_image;D:\Fiverr\MMW4A_v4.3.1_src\Depends\miniaudio;D:\Fiverr\MMW4A_v4.3.1_src\Depends\json;D:\Fiverr\MMW4A_v4.3.1_src\Depends\stb_vorbis;D:\Fiverr\MMW4A_v4.3.1_src\Depends\ImGui;D:\Fiverr\MMW4A_v4.3.1_src\Depends;D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\glfw-src\include;D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\portable-file-dialogs-src;D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\ogg-src\include;D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\ogg-build\include;D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\opus-src\include;D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\opusfile-src\include;D:\Fiverr\MMW4A_v4.3.1_src\Depends\zlib\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ResourceCompile>
     <Midl>
@@ -266,9 +270,11 @@ if %errorlevel% neq 0 goto :VCEnd</Command>
       <ProxyFileName>%(Filename)_p.c</ProxyFileName>
     </Midl>
     <PostBuildEvent>
-      <Message>Copying resources folder next to executable...</Message>
+      <Message>Copying resources folder and readme HTML next to executable...</Message>
       <Command>setlocal
 "C:\Program Files\CMake\bin\cmake.exe" -E copy_directory D:/Fiverr/MMW4A_v4.3.1_src/MikuMikuWorld/res D:/Fiverr/MMW4A_v4.3.1_src/build/MinSizeRel/res
+if %errorlevel% neq 0 goto :cmEnd
+"C:\Program Files\CMake\bin\cmake.exe" -E copy_if_different D:/Fiverr/MMW4A_v4.3.1_src/readme.html D:/Fiverr/MMW4A_v4.3.1_src/build/MinSizeRel/readme.html
 if %errorlevel% neq 0 goto :cmEnd
 :cmEnd
 endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
@@ -320,12 +326,12 @@ if %errorlevel% neq 0 goto :VCEnd</Command>
       <SupportJustMyCode></SupportJustMyCode>
       <TreatWChar_tAsBuiltInType></TreatWChar_tAsBuiltInType>
       <UseFullPaths>false</UseFullPaths>
-      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;_CRT_SECURE_NO_WARNINGS;_ENABLE_EXTENDED_ALIGNED_STORAGE;NOMINMAX;MMW_VERSION="4.9.2.0";CMAKE_INTDIR="RelWithDebInfo"</PreprocessorDefinitions>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;_CRT_SECURE_NO_WARNINGS;_ENABLE_EXTENDED_ALIGNED_STORAGE;NOMINMAX;MMW_VERSION="4.15.0.0";CMAKE_INTDIR="RelWithDebInfo"</PreprocessorDefinitions>
       <ObjectFileName>$(IntDir)</ObjectFileName>
       <ScanSourceForModuleDependencies>false</ScanSourceForModuleDependencies>
     </ClCompile>
     <ResourceCompile>
-      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;_CRT_SECURE_NO_WARNINGS;_ENABLE_EXTENDED_ALIGNED_STORAGE;NOMINMAX;MMW_VERSION=\"4.9.2.0\";CMAKE_INTDIR=\"RelWithDebInfo\"</PreprocessorDefinitions>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;_CRT_SECURE_NO_WARNINGS;_ENABLE_EXTENDED_ALIGNED_STORAGE;NOMINMAX;MMW_VERSION=\"4.15.0.0\";CMAKE_INTDIR=\"RelWithDebInfo\"</PreprocessorDefinitions>
       <AdditionalIncludeDirectories>D:\Fiverr\MMW4A_v4.3.1_src\Depends\DirectXMath\Inc;D:\Fiverr\MMW4A_v4.3.1_src\Depends\glad\include;D:\Fiverr\MMW4A_v4.3.1_src\Depends\GLFW\include;D:\Fiverr\MMW4A_v4.3.1_src\Depends\stb_image;D:\Fiverr\MMW4A_v4.3.1_src\Depends\miniaudio;D:\Fiverr\MMW4A_v4.3.1_src\Depends\json;D:\Fiverr\MMW4A_v4.3.1_src\Depends\stb_vorbis;D:\Fiverr\MMW4A_v4.3.1_src\Depends\ImGui;D:\Fiverr\MMW4A_v4.3.1_src\Depends;D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\glfw-src\include;D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\portable-file-dialogs-src;D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\ogg-src\include;D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\ogg-build\include;D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\opus-src\include;D:\Fiverr\MMW4A_v4.3.1_src\build\_deps\opusfile-src\include;D:\Fiverr\MMW4A_v4.3.1_src\Depends\zlib\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ResourceCompile>
     <Midl>
@@ -337,9 +343,11 @@ if %errorlevel% neq 0 goto :VCEnd</Command>
       <ProxyFileName>%(Filename)_p.c</ProxyFileName>
     </Midl>
     <PostBuildEvent>
-      <Message>Copying resources folder next to executable...</Message>
+      <Message>Copying resources folder and readme HTML next to executable...</Message>
       <Command>setlocal
 "C:\Program Files\CMake\bin\cmake.exe" -E copy_directory D:/Fiverr/MMW4A_v4.3.1_src/MikuMikuWorld/res D:/Fiverr/MMW4A_v4.3.1_src/build/RelWithDebInfo/res
+if %errorlevel% neq 0 goto :cmEnd
+"C:\Program Files\CMake\bin\cmake.exe" -E copy_if_different D:/Fiverr/MMW4A_v4.3.1_src/readme.html D:/Fiverr/MMW4A_v4.3.1_src/build/RelWithDebInfo/readme.html
 if %errorlevel% neq 0 goto :cmEnd
 :cmEnd
 endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone

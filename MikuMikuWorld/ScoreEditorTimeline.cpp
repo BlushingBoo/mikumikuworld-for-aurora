@@ -106,14 +106,22 @@ namespace MikuMikuWorld
 
 	void ScoreEditorTimeline::setZoom(const float value)
 	{
-		auto tick = positionToTick(offset - size.y);
-		auto x1 = position.y - tickToPosition(tick) + offset;
+		float anchorScreenY = position.y + (size.y * 0.5f);
+		if (mouseInTimeline)
+		{
+			anchorScreenY = ImGui::GetIO().MousePos.y;
+		}
 
-		zoom = std::clamp(value, MIN_ZOOM, MAX_ZOOM);
+		float w = position.y + offset - anchorScreenY;
+		float newZoom = std::clamp(value, MIN_ZOOM, MAX_ZOOM);
 
-		// Prevent jittery movement when zooming
-		auto x2 = position.y - tickToPosition(tick) + offset;
-		visualOffset = offset = std::max(offset + x1 - x2, minOffset);
+		if (zoom > 0.0f)
+		{
+			offset += w * ((newZoom / zoom) - 1.0f);
+		}
+
+		zoom = newZoom;
+		visualOffset = offset = std::max(offset, minOffset);
 	}
 
 	int ScoreEditorTimeline::getDivision() const { return division; }

@@ -88,10 +88,11 @@ waveform_opacity,Waveform Opacity
 video, Видео
 notes_se, Звуковой эффект нот
 show_tick_in_properties, Показывать тик в характеристиках
-hold_extension_max_measure_count,How Many Measures Below Should Look For Hold Extension
-hold_extension_beat_weight,Beat Weight When Choosing Which Hold to Extend
-hold_extension_lane_weight,Lane Weight When Choosing Which Hold to Extend
-hold_mid_npm_weight,Hold Mids Weight When Calculating the Notes per Minute Statistic
+hold_extension,Hold Extension
+hold_extension_max_measure_count,Max Distance for Extension
+hold_extension_beat_weight,Beat Distance Weight
+hold_extension_lane_weight,Lane Distance Weight
+hold_mid_npm_weight,Mid Ticks Difficulty Weight
 translation_by, Перевод от %s
 
 # score editor / Редактор уровня
@@ -272,9 +273,16 @@ shorten_to_window_good,Timeline - Shorten To Good Early Window
 reset_note,Timeline - Reset note properties
 reset_note_sfx,Timeline - Reset note SFX
 speed_change_enable_easing,Enable speed change easing
+make_hider_connector,Invert Simline/Sublayer Behaviour
 speed_change_bi,Increase speed change by 1
 speed_change_bd,Decrease speed change by 1
 speed_change_si,Increase speed change by 0.1
 speed_change_sd,Decrease speed change by 0.1
 zoom_in, Приблизить
 zoom_out, Отдалить
+toggle_show_all_layers,Показать все слои
+quantize,Квантование
+estimate_bpm,Оценить BPM
+theoretical_bpm,Теоретический BPM
+beats,Доли
+
