@@ -26,13 +26,13 @@ namespace MikuMikuWorld
 			UI::propertyLabel(getString("life"));
 
 			auto life = context.workingData.life;
-			ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(ICON_FA_REDO).x - ImGui::GetStyle().ItemSpacing.x * 2.0f);
+			ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - UI::btnSmall.x - ImGui::GetStyle().ItemSpacing.x);
 			int step = 1;
 			bool lifeEdited = ImGui::InputScalar("##life_prop", ImGuiDataType_S32, &life, &step, &step, "%d");
 
 			ImGui::SameLine();
 			ImGui::PushID("recalc_life");
-			bool recalcClicked = ImGui::Button(ICON_FA_REDO);
+			bool recalcClicked = ImGui::Button(ICON_FA_REDO, UI::btnSmall);
 			ImGui::PopID();
 			if (recalcClicked)
 			{
@@ -62,6 +62,7 @@ namespace MikuMikuWorld
 				context.pushHistory("Change hitpoints", prev, context.score);
 			}
 
+			ImGui::NextColumn();
 			UI::endPropertyColumns();
 		}
 
