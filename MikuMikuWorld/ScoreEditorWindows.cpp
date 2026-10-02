@@ -9,6 +9,7 @@
 #include "NoteTypes.h"
 #include "ScoreContext.h"
 #include "ScoreEditorWindows.h"
+#include "ResourceManager.h"
 #include "UI.h"
 #include "Utilities.h"
 #include "Tempo.h"
@@ -25,14 +26,27 @@ namespace MikuMikuWorld
 			UI::propertyLabel(getString("life"));
 
 			auto life = context.workingData.life;
-			ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(ICON_FA_SYNC_ALT).x - ImGui::GetStyle().ItemSpacing.x * 2.0f);
+			int texIdx = ResourceManager::getTexture("refresh");
+			float btnWidth = ImGui::GetFrameHeight();
+			ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - btnWidth - ImGui::GetStyle().ItemSpacing.x);
 			int step = 1;
 			bool lifeEdited = ImGui::InputScalar("##life_prop", ImGuiDataType_S32, &life, &step, &step, "%d");
 
 			ImGui::SameLine();
-			ImGui::PushID("recalc_life");
-			bool recalcClicked = ImGui::Button(ICON_FA_SYNC_ALT);
-			ImGui::PopID();
+			bool recalcClicked = false;
+			if (texIdx != -1)
+			{
+				float iconSize = std::max(1.0f, btnWidth - (ImGui::GetStyle().FramePadding.y * 2.0f));
+				recalcClicked = ImGui::ImageButton("##recalc_life",
+												   (ImTextureID)ResourceManager::app_textures[texIdx].getID(),
+												   ImVec2{ iconSize, iconSize });
+			}
+			else
+			{
+				ImGui::PushID("recalc_life");
+				recalcClicked = ImGui::Button(ICON_FA_SYNC_ALT);
+				ImGui::PopID();
+			}
 			if (recalcClicked)
 			{
 				float songDurationInMinutes = 0.0f;
