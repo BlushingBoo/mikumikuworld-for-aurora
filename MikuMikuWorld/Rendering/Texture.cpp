@@ -30,6 +30,24 @@ namespace MikuMikuWorld
 		}
 	}
 
+	Texture::Texture(const std::string& name, int r, int g, int b, int a)
+	{
+		this->name = name;
+		this->filename = "";
+		this->width = 1;
+		this->height = 1;
+		uint8_t pixel[4] = { static_cast<uint8_t>(r), static_cast<uint8_t>(g), static_cast<uint8_t>(b), static_cast<uint8_t>(a) };
+		glGenTextures(1, &glID);
+		glBindTexture(GL_TEXTURE_2D, glID);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		glBindTexture(GL_TEXTURE_2D, 0);
+		sprites.push_back(Sprite(name, 0, 0, 1, 1));
+	}
+
 	Texture::Texture(const std::string& filename, TextureFilterMode filter)
 	    : Texture(filename, filter, filter)
 	{

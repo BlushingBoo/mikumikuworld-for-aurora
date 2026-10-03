@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <unordered_set>
 
 #include "Audio/AudioManager.h"
@@ -114,6 +115,8 @@ namespace MikuMikuWorld
 
 		int selectedLayer = 0;
 		bool showAllLayers = false;
+
+		std::function<void(const std::string&)> onClipboardCopy{ nullptr };
 
 		ScoreContext();
 

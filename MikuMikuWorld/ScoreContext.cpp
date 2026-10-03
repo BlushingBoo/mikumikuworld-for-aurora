@@ -1569,7 +1569,14 @@ namespace MikuMikuWorld
 
 		std::string clipboard{CLIPBOARD_SIGNATURE};
 		clipboard.append(data.dump());
-		ImGui::SetClipboardText(clipboard.c_str());
+		if (onClipboardCopy)
+		{
+			onClipboardCopy(clipboard);
+		}
+		else
+		{
+			ImGui::SetClipboardText(clipboard.c_str());
+		}
 	}
 
 	void ScoreContext::cancelPaste()

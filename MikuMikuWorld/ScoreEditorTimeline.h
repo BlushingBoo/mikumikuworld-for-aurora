@@ -428,5 +428,7 @@ namespace MikuMikuWorld
 		void quantizeSelection();
 
 		void scrollTimeline(ScoreContext &context, const int tick);
+
+		void copySelectionWithPreview(const std::string &clipboardText);
 	};
 }

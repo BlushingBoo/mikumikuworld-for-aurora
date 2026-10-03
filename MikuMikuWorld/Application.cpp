@@ -401,6 +401,8 @@ namespace MikuMikuWorld
 		ResourceManager::loadTexture(timelineTexturesDir + "timeline_note_drag_indicator.png");
 		ResourceManager::loadTexture(timelineTexturesDir + "timeline_opacity_multiplication.png");
 		ResourceManager::loadTexture(timelineTexturesDir + "timeline_speed_addition.png");
+		ResourceManager::loadTexture(timelineTexturesDir + "timeline_timeskip_late.png");
+		ResourceManager::app_textures.push_back(Texture("white", 255, 255, 255, 255));
 
 		config.noteskinIndex = std::clamp(config.noteskinIndex, 0, (int)ResourceManager::noteskinCount - 1);
 		ResourceManager::loadNoteskin(appDir, ResourceManager::noteskinNames[config.noteskinIndex]);

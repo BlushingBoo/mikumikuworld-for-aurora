@@ -8178,4 +8178,255 @@ namespace MikuMikuWorld
 		renderIndicatorsForGroup(bottomItems, false);
 	}
 
+	void ScoreEditorTimeline::copySelectionWithPreview(const std::string& clipboardText)
+	{
+		int minTick = INT_MAX;
+		int maxTick = INT_MIN;
+		float minLane = 1e9f;
+		float maxLane = -1e9f;
+
+		for (int id : scoreContext.selectedNotes)
+		{
+			auto it = scoreContext.score.notes.find(id);
+			if (it != scoreContext.score.notes.end())
+			{
+				minTick = std::min(minTick, it->second.tick);
+				maxTick = std::max(maxTick, it->second.tick);
+				minLane = std::min(minLane, it->second.lane);
+				maxLane = std::max(maxLane, it->second.lane + it->second.width);
+			}
+		}
+
+		for (int id : scoreContext.selectedSpeedChanges)
+		{
+			auto it = scoreContext.score.speedChanges.find(id);
+			if (it != scoreContext.score.speedChanges.end())
+			{
+				minTick = std::min(minTick, it->second.tick);
+				maxTick = std::max(maxTick, it->second.tick);
+				minLane = std::min(minLane, it->second.lane);
+				maxLane = std::max(maxLane, it->second.lane + it->second.width);
+			}
+		}
+
+		for (int id : scoreContext.selectedTimeSkips)
+		{
+			auto it = scoreContext.score.timeSkips.find(id);
+			if (it != scoreContext.score.timeSkips.end())
+			{
+				minTick = std::min(minTick, it->second.tick);
+				maxTick = std::max(maxTick, it->second.tick);
+				minLane = std::min(minLane, it->second.lane);
+				maxLane = std::max(maxLane, it->second.lane + it->second.width);
+			}
+		}
+
+		for (int id : scoreContext.selectedHiders)
+		{
+			auto it = scoreContext.score.hiders.find(id);
+			if (it != scoreContext.score.hiders.end())
+			{
+				minTick = std::min(minTick, it->second.tick);
+				maxTick = std::max(maxTick, it->second.tick);
+				minLane = std::min(minLane, it->second.lane);
+				maxLane = std::max(maxLane, it->second.lane + it->second.width);
+			}
+		}
+
+		if (minTick == INT_MAX)
+		{
+			IO::setClipboardTextAndDIB(clipboardText, nullptr, 0, 0, Application::windowState.windowHandle);
+			return;
+		}
+
+		const int previewWidth = 420;
+		const int previewHeight = 240;
+
+		const int marginTicks = 120;
+		const int tickSpan = std::max(maxTick - minTick, 480);
+		const int renderMinTick = std::max(0, minTick - marginTicks);
+		const int renderMaxTick = std::max(renderMinTick + tickSpan, maxTick + marginTicks);
+
+		const auto origPos = position;
+		const auto origSize = size;
+		const auto origOffset = offset;
+		const auto origVisOffset = visualOffset;
+		const auto origLaneOffset = laneOffset;
+		const auto origLaneWidth = laneWidth;
+		const auto origZoom = zoom;
+
+		position = ImVec2(0.0f, 0.0f);
+		size = ImVec2(static_cast<float>(previewWidth), static_cast<float>(previewHeight));
+
+		const int totalLanes = NUM_LANES + (scoreContext.score.metadata.laneExtension * 2);
+		laneWidth = size.x / static_cast<float>(totalLanes + 4);
+		laneOffset = (size.x * 0.5f) - (NUM_LANES * laneWidth * 0.5f);
+
+		const float duration = accumulateDuration(renderMaxTick, TICKS_PER_BEAT, scoreContext.score.tempoChanges) -
+		                       accumulateDuration(renderMinTick, TICKS_PER_BEAT, scoreContext.score.tempoChanges);
+		if (duration > 0.0f)
+		{
+			zoom = (size.y - 40.0f) / (duration * 960.0f * UNIT_HEIGHT);
+		}
+		else
+		{
+			zoom = 1.0f;
+		}
+		visualOffset = offset = tickToPosition(renderMinTick) - 20.0f + size.y;
+
+		Framebuffer previewFbo(previewWidth, previewHeight);
+		previewFbo.bind();
+		glViewport(0, 0, previewWidth, previewHeight);
+		glEnable(GL_FRAMEBUFFER_SRGB);
+		previewFbo.clear();
+
+		Shader* const shader = ResourceManager::app_shaders[0];
+		shader->use();
+		shader->setMatrix4("projection", camera.getOffCenterOrthographicProjection(0, size.x, 0, size.y));
+
+		scoreRenderer->beginBatch();
+		const int whiteTexIdx = ResourceManager::getTexture("white");
+		if (whiteTexIdx != -1)
+		{
+			const auto& whiteTex = ResourceManager::app_textures[whiteTexIdx];
+
+			// Background base
+			scoreRenderer->drawRectangle({ 0.0f, 0.0f }, { size.x, size.y }, whiteTex, 0.0f, 1.0f, 0.0f, 1.0f, Color(0.12f, 0.12f, 0.14f, 1.0f), -100);
+
+			// Lanes
+			const float minL = MIN_LANE - 2 - scoreContext.score.metadata.laneExtension;
+			const float maxL = MAX_LANE + 2 + scoreContext.score.metadata.laneExtension;
+			for (float l = minL; l < maxL; ++l)
+			{
+				float lx = laneToPosition(l);
+				bool inPlayable = (l >= MIN_LANE - scoreContext.score.metadata.laneExtension && l < MAX_LANE + scoreContext.score.metadata.laneExtension);
+				int laneIndex = static_cast<int>(std::floor(l));
+				Color col;
+				if (!inPlayable)
+				{
+					col = Color(0.08f, 0.08f, 0.10f, 0.95f);
+				}
+				else if (std::abs(laneIndex) % 2 == 0)
+				{
+					col = Color(0.18f, 0.18f, 0.20f, 0.9f);
+				}
+				else
+				{
+					col = Color(0.14f, 0.14f, 0.16f, 0.9f);
+				}
+				scoreRenderer->drawRectangle({ lx, 0 }, { laneWidth, size.y }, whiteTex, 0, 1, 0, 1, col, -90);
+				scoreRenderer->drawRectangle({ lx, 0 }, { 1.0f, size.y }, whiteTex, 0, 1, 0, 1, Color(0.30f, 0.30f, 0.32f, 0.4f), -85);
+			}
+
+			// Grid lines (measures and beats)
+			int startMeas = accumulateMeasures(renderMinTick, TICKS_PER_BEAT, scoreContext.score.timeSignatures);
+			int firstTick = measureToTicks(startMeas, TICKS_PER_BEAT, scoreContext.score.timeSignatures);
+			int endTick = renderMaxTick;
+
+			float gridX1 = laneToPosition(minL);
+			float gridW = laneToPosition(maxL) - gridX1;
+
+			int tsIdx = findTimeSignature(startMeas, scoreContext.score.timeSignatures);
+			int ticksPerMeasure = beatsPerMeasure(scoreContext.score.timeSignatures[tsIdx]) * TICKS_PER_BEAT;
+			int beatTicks = ticksPerMeasure / std::max(1, scoreContext.score.timeSignatures[tsIdx].numerator);
+
+			for (int tick = firstTick; tick <= endTick; tick += beatTicks)
+			{
+				float y = getNoteYPosFromTick(tick);
+				if (y >= 0 && y <= size.y)
+				{
+					int measOfTick = accumulateMeasures(tick, TICKS_PER_BEAT, scoreContext.score.timeSignatures);
+					bool isMeasure = (tick == measureToTicks(measOfTick, TICKS_PER_BEAT, scoreContext.score.timeSignatures));
+					if (isMeasure)
+					{
+						scoreRenderer->drawRectangle({ gridX1, y - 1.0f }, { gridW, 2.0f }, whiteTex, 0, 1, 0, 1, Color(0.85f, 0.85f, 0.88f, 0.85f), -75);
+					}
+					else
+					{
+						scoreRenderer->drawRectangle({ gridX1, y - 0.5f }, { gridW, 1.0f }, whiteTex, 0, 1, 0, 1, Color(0.50f, 0.50f, 0.52f, 0.50f), -78);
+					}
+				}
+			}
+		}
+
+		// Hold connectors
+		for (const auto& [id, hold] : scoreContext.score.holdNotes)
+		{
+			if (scoreContext.selectedNotes.contains(hold.hold_start.ID) ||
+			    scoreContext.selectedNotes.contains(hold.hold_end.ID))
+			{
+				drawHoldNote(scoreContext.score.notes, hold, Color(1.0f, 1.0f, 1.0f, 1.0f), -1, 0, 0, false, true, false);
+			}
+		}
+
+		// Notes
+		for (const int id : scoreContext.selectedNotes)
+		{
+			auto it = scoreContext.score.notes.find(id);
+			if (it != scoreContext.score.notes.end())
+			{
+				drawNote(it->second, Color(1.0f, 1.0f, 1.0f, 1.0f), 0, 0, true, false);
+			}
+		}
+
+		// Hold notes on top
+		for (const auto& [id, hold] : scoreContext.score.holdNotes)
+		{
+			if (scoreContext.selectedNotes.contains(hold.hold_start.ID) ||
+			    scoreContext.selectedNotes.contains(hold.hold_end.ID))
+			{
+				drawHoldNote(scoreContext.score.notes, hold, Color(1.0f, 1.0f, 1.0f, 1.0f), -1, 0, 0, true, false, false);
+			}
+		}
+
+		// Speed changes
+		for (const int id : scoreContext.selectedSpeedChanges)
+		{
+			auto it = scoreContext.score.speedChanges.find(id);
+			if (it != scoreContext.score.speedChanges.end())
+			{
+				drawSpeedChangeNote(it->second, Color(1.0f, 1.0f, 1.0f, 1.0f), 0, 0, true, false);
+			}
+		}
+
+		// Time skips
+		for (const int id : scoreContext.selectedTimeSkips)
+		{
+			auto it = scoreContext.score.timeSkips.find(id);
+			if (it != scoreContext.score.timeSkips.end())
+			{
+				drawTimeSkipNote(it->second, Color(1.0f, 1.0f, 1.0f, 1.0f), 0, 0, true, false);
+			}
+		}
+
+		// Hiders
+		for (const int id : scoreContext.selectedHiders)
+		{
+			auto it = scoreContext.score.hiders.find(id);
+			if (it != scoreContext.score.hiders.end())
+			{
+				drawHiderNote(it->second, Color(1.0f, 1.0f, 1.0f, 1.0f), 0, 0, true, false);
+			}
+		}
+
+		scoreRenderer->endBatch();
+		glDisable(GL_FRAMEBUFFER_SRGB);
+
+		std::vector<uint8_t> pixels(previewWidth * previewHeight * 4);
+		glReadPixels(0, 0, previewWidth, previewHeight, GL_BGRA, GL_UNSIGNED_BYTE, pixels.data());
+
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		previewFbo.dispose();
+
+		position = origPos;
+		size = origSize;
+		offset = origOffset;
+		visualOffset = origVisOffset;
+		laneOffset = origLaneOffset;
+		laneWidth = origLaneWidth;
+		zoom = origZoom;
+
+		IO::setClipboardTextAndDIB(clipboardText, pixels.data(), previewWidth, previewHeight, Application::windowState.windowHandle);
+	}
+
 } // namespace MikuMikuWorld

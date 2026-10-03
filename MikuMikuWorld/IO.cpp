@@ -220,4 +220,76 @@ namespace IO
 	{
 		return std::string(s1).append(join).append(s2);
 	}
+
+#ifdef _WIN32
+	bool setClipboardTextAndDIB(const std::string& text, const uint8_t* bgraPixels, int width, int height, void* parentWindow)
+	{
+		HWND hwnd = parentWindow ? static_cast<HWND>(parentWindow) : NULL;
+		if (!OpenClipboard(hwnd))
+			return false;
+
+		EmptyClipboard();
+
+		// 1. Text data (CF_UNICODETEXT)
+		int wideLen = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, NULL, 0);
+		if (wideLen > 0)
+		{
+			HGLOBAL hText = GlobalAlloc(GMEM_MOVEABLE, wideLen * sizeof(wchar_t));
+			if (hText)
+			{
+				wchar_t* pText = static_cast<wchar_t*>(GlobalLock(hText));
+				if (pText)
+				{
+					MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, pText, wideLen);
+					GlobalUnlock(hText);
+					SetClipboardData(CF_UNICODETEXT, hText);
+				}
+				else
+				{
+					GlobalFree(hText);
+				}
+			}
+		}
+
+		// 2. Image DIB data (CF_DIB)
+		if (bgraPixels && width > 0 && height > 0)
+		{
+			size_t imageSize = static_cast<size_t>(width) * height * 4;
+			size_t totalSize = sizeof(BITMAPINFOHEADER) + imageSize;
+			HGLOBAL hDIB = GlobalAlloc(GMEM_MOVEABLE, totalSize);
+			if (hDIB)
+			{
+				uint8_t* pDIB = static_cast<uint8_t*>(GlobalLock(hDIB));
+				if (pDIB)
+				{
+					BITMAPINFOHEADER* bmi = reinterpret_cast<BITMAPINFOHEADER*>(pDIB);
+					memset(bmi, 0, sizeof(BITMAPINFOHEADER));
+					bmi->biSize = sizeof(BITMAPINFOHEADER);
+					bmi->biWidth = width;
+					bmi->biHeight = height; // positive = bottom-up, matching glReadPixels
+					bmi->biPlanes = 1;
+					bmi->biBitCount = 32;
+					bmi->biCompression = BI_RGB;
+					bmi->biSizeImage = static_cast<DWORD>(imageSize);
+
+					memcpy(pDIB + sizeof(BITMAPINFOHEADER), bgraPixels, imageSize);
+					GlobalUnlock(hDIB);
+					SetClipboardData(CF_DIB, hDIB);
+				}
+				else
+				{
+					GlobalFree(hDIB);
+				}
+			}
+		}
+
+		CloseClipboard();
+		return true;
+	}
+#else
+	bool setClipboardTextAndDIB(const std::string& text, const uint8_t* bgraPixels, int width, int height, void* parentWindow)
+	{
+		return false;
+	}
+#endif
 }

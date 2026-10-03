@@ -44,6 +44,11 @@ namespace MikuMikuWorld
 		timeline.setZoom(config.zoom);
 		timeline.setSnapMode(config.snapMode);
 
+		context.onClipboardCopy = [this](const std::string& text)
+		{
+			timeline.copySelectionWithPreview(text);
+		};
+
 		autoSavePath = Application::getAppDir() + "auto_save";
 		autoSaveTimer.reset();
 	}
