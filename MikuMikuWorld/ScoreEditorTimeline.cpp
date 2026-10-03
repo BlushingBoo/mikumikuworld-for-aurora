@@ -12,6 +12,11 @@
 #include "Tempo.h"
 #include "UI.h"
 #include "Utilities.h"
+#include "IO.h"
+
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#define STB_IMAGE_WRITE_STATIC
+#include "stb_image_write.h"
 
 namespace MikuMikuWorld
 {
@@ -8235,7 +8240,7 @@ namespace MikuMikuWorld
 
 		if (minTick == INT_MAX)
 		{
-			IO::setClipboardTextAndDIB(clipboardText, nullptr, 0, 0, Application::windowState.windowHandle);
+			IO::setClipboardTextAndImage(clipboardText, nullptr, 0, 0, nullptr, 0, Application::windowState.windowHandle);
 			return;
 		}
 
@@ -8416,7 +8421,6 @@ namespace MikuMikuWorld
 		glReadPixels(0, 0, previewWidth, previewHeight, GL_BGRA, GL_UNSIGNED_BYTE, pixels.data());
 
 		glBindFramebuffer(GL_FRAMEBUFFER, 0);
-		previewFbo.dispose();
 
 		position = origPos;
 		size = origSize;
@@ -8426,7 +8430,30 @@ namespace MikuMikuWorld
 		laneWidth = origLaneWidth;
 		zoom = origZoom;
 
-		IO::setClipboardTextAndDIB(clipboardText, pixels.data(), previewWidth, previewHeight, Application::windowState.windowHandle);
+		// Convert BGRA (bottom-up) to RGBA (top-down) for PNG
+		std::vector<uint8_t> topDownRgba(previewWidth * previewHeight * 4);
+		for (int y = 0; y < previewHeight; ++y)
+		{
+			const uint8_t* srcRow = &pixels[(previewHeight - 1 - y) * previewWidth * 4];
+			uint8_t* dstRow = &topDownRgba[y * previewWidth * 4];
+			for (int x = 0; x < previewWidth; ++x)
+			{
+				dstRow[x * 4 + 0] = srcRow[x * 4 + 2]; // R
+				dstRow[x * 4 + 1] = srcRow[x * 4 + 1]; // G
+				dstRow[x * 4 + 2] = srcRow[x * 4 + 0]; // B
+				dstRow[x * 4 + 3] = srcRow[x * 4 + 3]; // A
+			}
+		}
+
+		int pngLen = 0;
+		unsigned char* pngData = stbi_write_png_to_mem(topDownRgba.data(), previewWidth * 4, previewWidth, previewHeight, 4, &pngLen);
+
+		IO::setClipboardTextAndImage(clipboardText, pixels.data(), previewWidth, previewHeight, pngData, static_cast<size_t>(pngLen), Application::windowState.windowHandle);
+
+		if (pngData)
+		{
+			STBIW_FREE(pngData);
+		}
 	}
 
 } // namespace MikuMikuWorld

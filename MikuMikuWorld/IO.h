@@ -73,5 +73,5 @@ namespace IO
 	                            MessageBoxIcon icon, 
 								void* parentWindow = NULL);
 
-	bool setClipboardTextAndDIB(const std::string& text, const uint8_t* bgraPixels = nullptr, int width = 0, int height = 0, void* parentWindow = NULL);
+	bool setClipboardTextAndImage(const std::string& text, const uint8_t* bgraPixels = nullptr, int width = 0, int height = 0, const uint8_t* pngData = nullptr, size_t pngSize = 0, void* parentWindow = NULL);
 }

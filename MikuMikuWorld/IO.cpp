@@ -222,7 +222,63 @@ namespace IO
 	}
 
 #ifdef _WIN32
-	bool setClipboardTextAndDIB(const std::string& text, const uint8_t* bgraPixels, int width, int height, void* parentWindow)
+	static std::string base64Encode(const unsigned char* data, size_t len)
+	{
+		static const char chars[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+		std::string out;
+		out.reserve(((len + 2) / 3) * 4);
+		for (size_t i = 0; i < len; i += 3)
+		{
+			uint32_t b = (data[i] << 16) | ((i + 1 < len ? data[i + 1] : 0) << 8) | (i + 2 < len ? data[i + 2] : 0);
+			out.push_back(chars[(b >> 18) & 0x3F]);
+			out.push_back(chars[(b >> 12) & 0x3F]);
+			out.push_back(i + 1 < len ? chars[(b >> 6) & 0x3F] : '=');
+			out.push_back(i + 2 < len ? chars[b & 0x3F] : '=');
+		}
+		return out;
+	}
+
+	static std::string formatHTMLClipboardData(const std::string& base64Png)
+	{
+		std::string fragment = "<img src=\"data:image/png;base64," + base64Png + "\" />";
+
+		std::string header =
+			"Version:0.9\r\n"
+			"StartHTML:0000000000\r\n"
+			"EndHTML:0000000000\r\n"
+			"StartFragment:0000000000\r\n"
+			"EndFragment:0000000000\r\n"
+			"<html>\r\n"
+			"<body>\r\n"
+			"<!--StartFragment-->";
+		std::string footer =
+			"<!--EndFragment-->\r\n"
+			"</body>\r\n"
+			"</html>";
+
+		std::string full = header + fragment + footer;
+		size_t startHTML = header.find("<html>");
+		size_t endHTML = full.size();
+		size_t startFrag = header.size();
+		size_t endFrag = header.size() + fragment.size();
+
+		char buf[32];
+		snprintf(buf, sizeof(buf), "%010zu", startHTML);
+		full.replace(full.find("StartHTML:") + 10, 10, buf);
+
+		snprintf(buf, sizeof(buf), "%010zu", endHTML);
+		full.replace(full.find("EndHTML:") + 8, 10, buf);
+
+		snprintf(buf, sizeof(buf), "%010zu", startFrag);
+		full.replace(full.find("StartFragment:") + 14, 10, buf);
+
+		snprintf(buf, sizeof(buf), "%010zu", endFrag);
+		full.replace(full.find("EndFragment:") + 12, 10, buf);
+
+		return full;
+	}
+
+	bool setClipboardTextAndImage(const std::string& text, const uint8_t* bgraPixels, int width, int height, const uint8_t* pngData, size_t pngSize, void* parentWindow)
 	{
 		HWND hwnd = parentWindow ? static_cast<HWND>(parentWindow) : NULL;
 		if (!OpenClipboard(hwnd))
@@ -251,7 +307,74 @@ namespace IO
 			}
 		}
 
-		// 2. Image DIB data (CF_DIB)
+		// 2. HTML format with embedded image (CF_HTML)
+		if (pngData && pngSize > 0)
+		{
+			std::string base64Png = base64Encode(pngData, pngSize);
+			std::string htmlData = formatHTMLClipboardData(base64Png);
+			UINT cfHtml = RegisterClipboardFormatW(L"HTML Format");
+			if (cfHtml)
+			{
+				HGLOBAL hHtml = GlobalAlloc(GMEM_MOVEABLE, htmlData.size() + 1);
+				if (hHtml)
+				{
+					char* pHtml = static_cast<char*>(GlobalLock(hHtml));
+					if (pHtml)
+					{
+						memcpy(pHtml, htmlData.c_str(), htmlData.size() + 1);
+						GlobalUnlock(hHtml);
+						SetClipboardData(cfHtml, hHtml);
+					}
+					else
+					{
+						GlobalFree(hHtml);
+					}
+				}
+			}
+
+			// 3. Raw PNG format
+			UINT cfPng = RegisterClipboardFormatW(L"PNG");
+			if (cfPng)
+			{
+				HGLOBAL hPng = GlobalAlloc(GMEM_MOVEABLE, pngSize);
+				if (hPng)
+				{
+					uint8_t* pPng = static_cast<uint8_t*>(GlobalLock(hPng));
+					if (pPng)
+					{
+						memcpy(pPng, pngData, pngSize);
+						GlobalUnlock(hPng);
+						SetClipboardData(cfPng, hPng);
+					}
+					else
+					{
+						GlobalFree(hPng);
+					}
+				}
+			}
+
+			UINT cfImagePng = RegisterClipboardFormatW(L"image/png");
+			if (cfImagePng)
+			{
+				HGLOBAL hImagePng = GlobalAlloc(GMEM_MOVEABLE, pngSize);
+				if (hImagePng)
+				{
+					uint8_t* pImagePng = static_cast<uint8_t*>(GlobalLock(hImagePng));
+					if (pImagePng)
+					{
+						memcpy(pImagePng, pngData, pngSize);
+						GlobalUnlock(hImagePng);
+						SetClipboardData(cfImagePng, hImagePng);
+					}
+					else
+					{
+						GlobalFree(hImagePng);
+					}
+				}
+			}
+		}
+
+		// 4. Image DIB data (CF_DIB)
 		if (bgraPixels && width > 0 && height > 0)
 		{
 			size_t imageSize = static_cast<size_t>(width) * height * 4;
@@ -287,7 +410,7 @@ namespace IO
 		return true;
 	}
 #else
-	bool setClipboardTextAndDIB(const std::string& text, const uint8_t* bgraPixels, int width, int height, void* parentWindow)
+	bool setClipboardTextAndImage(const std::string& text, const uint8_t* bgraPixels, int width, int height, const uint8_t* pngData, size_t pngSize, void* parentWindow)
 	{
 		return false;
 	}
