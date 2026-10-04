@@ -1418,7 +1418,7 @@ namespace MikuMikuWorld
 						float actionBtnHeight = 24.0f;
 						ImVec2 actionSpacing = ImVec2(0, 3.0f);
 						ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, actionSpacing);
-						ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(1.0f, 0.5f));
+						ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.0f, 0.5f));
 
 						// Row 1: Paste / Use Button + Copy Text Button
 						float row1BtnWidth = ImGui::GetContentRegionAvail().x - UI::btnSmall.x - 5.0f;
