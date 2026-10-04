@@ -1418,6 +1418,7 @@ namespace MikuMikuWorld
 						float actionBtnHeight = 24.0f;
 						ImVec2 actionSpacing = ImVec2(0, 3.0f);
 						ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, actionSpacing);
+						ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(1.0f, 0.5f));
 
 						// Row 1: Paste / Use Button + Copy Text Button
 						float row1BtnWidth = ImGui::GetContentRegionAvail().x - UI::btnSmall.x - 5.0f;
@@ -1431,6 +1432,7 @@ namespace MikuMikuWorld
 							UI::tooltip("Load this selection and attach to cursor for pasting");
 
 						ImGui::SameLine(0, 5.0f);
+						ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.5f, 0.5f));
 						if (ImGui::Button(copiedFeedbackId == entry.id ? ICON_FA_CHECK : ICON_FA_COPY, ImVec2(UI::btnSmall.x, actionBtnHeight)))
 						{
 							ImGui::SetClipboardText(entry.stats.formattedText.c_str());
@@ -1438,6 +1440,7 @@ namespace MikuMikuWorld
 						}
 						if (ImGui::IsItemHovered())
 							UI::tooltip(copiedFeedbackId == entry.id ? "Copied!" : "Copy formatted stats text");
+						ImGui::PopStyleVar();
 
 						// Row 2: Create Preset Button
 						if (ImGui::Button(IO::concat(ICON_FA_DRAFTING_COMPASS, " Create Preset", " ").c_str(), ImVec2(-1, actionBtnHeight)))
@@ -1456,7 +1459,7 @@ namespace MikuMikuWorld
 						if (ImGui::IsItemHovered())
 							UI::tooltip("Remove from copy history");
 
-						ImGui::PopStyleVar();
+						ImGui::PopStyleVar(2);
 
 						ImGui::PopID();
 					}
