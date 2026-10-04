@@ -144,6 +144,11 @@ namespace MikuMikuWorld
 			{
 				context.cutSelection();
 			}
+			if ((ImGui::GetIO().KeyMods == (ImGuiMod_Ctrl | ImGuiMod_Shift)) && ImGui::IsKeyPressed(ImGuiKey_C))
+			{
+				if (context.hasSelection())
+					copyInfoDialog.open = true;
+			}
 			if (ImGui::IsAnyPressed(config.input.copySelection))
 			{
 				context.copySelection();
@@ -354,6 +359,7 @@ namespace MikuMikuWorld
 
 		settingsWindow.update(context);
 		aboutDialog.update();
+		copyInfoDialog.update(context, presetManager);
 
 		if (config.firstRun)
 		{
@@ -725,6 +731,10 @@ namespace MikuMikuWorld
 			if (ImGui::MenuItem(getString("copy"), ToShortcutString(config.input.copySelection),
 								false, context.hasSelection()))
 				context.copySelection();
+
+			if (ImGui::MenuItem(getString("copy_info"), "Ctrl+Shift+C",
+								false, context.hasSelection()))
+				copyInfoDialog.open = true;
 
 			if (ImGui::MenuItem(getString("paste"), ToShortcutString(config.input.paste)))
 				context.paste(false);

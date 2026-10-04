@@ -20,6 +20,7 @@ namespace MikuMikuWorld
 		RecentFileNotFoundDialog recentFileNotFoundDialog{};
 		AboutDialog aboutDialog{};
 		FirstLaunchDialog firstLaunchDialog{};
+		CopyInfoDialog copyInfoDialog{};
 		Stopwatch autoSaveTimer;
 		std::string autoSavePath;
 		bool showImGuiDemoWindow;

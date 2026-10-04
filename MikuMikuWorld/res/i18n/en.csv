@@ -225,6 +225,7 @@ no_presets,No presets available
 name,Name
 description,Description
 create_preset,Create Preset
+copy_info,Copy Info
 search,Search...
 confirm,Confirm
 

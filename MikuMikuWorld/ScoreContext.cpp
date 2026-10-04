@@ -2834,6 +2834,58 @@ namespace MikuMikuWorld
 		return holds;
 	}
 
+	ScoreContext::SelectionStats ScoreContext::getSelectionStats() const
+	{
+		SelectionStats stats;
+		stats.modifiers = static_cast<int>(selectedSpeedChanges.size() + selectedTimeSkips.size() + selectedHiders.size());
+		stats.total = static_cast<int>(selectedNotes.size()) + stats.modifiers;
+
+		int hiddenNotes = 0;
+		for (int id : selectedNotes)
+		{
+			auto it = score.notes.find(id);
+			if (it == score.notes.end())
+				continue;
+
+			const Note& note = it->second;
+			if (note.getType() == NoteType::Tap)
+			{
+				stats.taps++;
+			}
+			else if (note.getType() == NoteType::HoldEnd)
+			{
+				stats.ticks++;
+			}
+			else if (note.getType() == NoteType::HoldMid)
+			{
+				if (note.getStepType() == HoldStepType::Normal)
+					stats.ticks++;
+			}
+
+			if (note.getStepType() == HoldStepType::Hidden)
+			{
+				hiddenNotes++;
+			}
+
+			if (note.isFlick())
+			{
+				stats.flicks++;
+			}
+		}
+
+		stats.holds = static_cast<int>(getHoldsFromSelection().size());
+		stats.combo = static_cast<int>(selectedNotes.size()) - hiddenNotes;
+		if (stats.combo < 0) stats.combo = 0;
+
+		stats.formattedText = IO::formatString(
+			"Total: %d Combo: %d Modifiers: %d\nTaps: %d Holds: %d Ticks: %d Flicks: %d\nMikuMikuWorld for Aurora clipboard",
+			stats.total, stats.combo, stats.modifiers,
+			stats.taps, stats.holds, stats.ticks, stats.flicks
+		);
+
+		return stats;
+	}
+
 	void ScoreContext::normalizeHold(int holdID)
 	{
 		auto holdIt = score.holdNotes.find(holdID);

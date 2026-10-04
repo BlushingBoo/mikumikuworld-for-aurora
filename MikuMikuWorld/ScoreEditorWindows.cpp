@@ -1310,6 +1310,159 @@ namespace MikuMikuWorld
 		return result;
 	}
 
+	DialogResult CopyInfoDialog::update(ScoreContext &context, PresetManager &presetManager)
+	{
+		DialogResult result{ DialogResult::None };
+		if (open)
+		{
+			ImGui::OpenPopup(MODAL_TITLE("copy_info"));
+			open = false;
+			showCopiedFeedback = false;
+		}
+
+		ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetWorkCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+		ImGui::SetNextWindowSize(ImVec2(480, 240), ImGuiCond_Appearing);
+		ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
+
+		if (ImGui::BeginPopupModal(MODAL_TITLE("copy_info"), NULL, ImGuiWindowFlags_AlwaysAutoResize))
+		{
+			auto stats = context.getSelectionStats();
+
+			ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
+			if (ImGui::BeginChild("stats_box", ImVec2(450, 115), true, ImGuiWindowFlags_NoScrollbar))
+			{
+				ImGui::Text("Total: %d   Combo: %d   Modifiers: %d", stats.total, stats.combo, stats.modifiers);
+				ImGui::Spacing();
+
+				ImGui::Text("Taps: %d   Holds: %d   Ticks: %d   Flicks: %d", stats.taps, stats.holds, stats.ticks, stats.flicks);
+				ImGui::Spacing();
+				ImGui::Separator();
+				ImGui::Spacing();
+
+				ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.55f, 0.8f, 1.0f, 1.0f));
+				ImGui::TextUnformatted("MikuMikuWorld for Aurora clipboard");
+				ImGui::PopStyleColor();
+			}
+			ImGui::EndChild();
+			ImGui::PopStyleColor();
+
+			if (showCopiedFeedback)
+			{
+				ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.25f, 1.0f, 0.45f, 1.0f));
+				ImGui::Text("%s Copied to clipboard!", ICON_FA_CHECK);
+				ImGui::PopStyleColor();
+			}
+			else
+			{
+				ImGui::Text("\n");
+			}
+
+			ImGui::Separator();
+
+			float btnHeight = ImGui::GetFrameHeight();
+			ImVec2 btnSz((450.0f - (ImGui::GetStyle().ItemSpacing.x * 2.0f)) / 3.0f, btnHeight);
+
+			if (ImGui::Button(IO::concat(ICON_FA_COPY, " Copy Text", " ").c_str(), btnSz))
+			{
+				ImGui::SetClipboardText(stats.formattedText.c_str());
+				showCopiedFeedback = true;
+			}
+			if (ImGui::IsItemHovered())
+				UI::tooltip("Copy formatted stats to clipboard");
+
+			ImGui::SameLine();
+			if (ImGui::Button(IO::concat(ICON_FA_DRAFTING_COMPASS, " Create Preset", " ").c_str(), btnSz))
+			{
+				createPresetDialogOpen = true;
+			}
+			if (ImGui::IsItemHovered())
+				UI::tooltip("Save selection as preset");
+
+			ImGui::SameLine();
+			if (ImGui::Button(getString("close"), btnSz) || ImGui::IsKeyPressed(ImGuiKey_Escape))
+			{
+				close();
+				result = DialogResult::Cancel;
+			}
+
+			ImGui::EndPopup();
+		}
+
+		if (createPresetDialogOpen)
+		{
+			ImGui::OpenPopup(MODAL_TITLE("create_preset"));
+			createPresetDialogOpen = false;
+		}
+
+		if (updateCreationDialog() == DialogResult::Ok)
+		{
+			presetManager.createPreset(context.score,
+									   context.selectedNotes,
+									   context.selectedSpeedChanges,
+									   context.selectedTimeSkips,
+									   context.selectedHiders,
+									   presetName,
+									   presetDesc);
+			presetName.clear();
+			presetDesc.clear();
+		}
+
+		return result;
+	}
+
+	DialogResult CopyInfoDialog::updateCreationDialog()
+	{
+		DialogResult result = DialogResult::None;
+
+		ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetWorkCenter(), ImGuiCond_Always,
+								ImVec2(0.5f, 0.5f));
+		ImGui::SetNextWindowSize(ImVec2(500, 300), ImGuiCond_Always);
+		ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
+		if (ImGui::BeginPopupModal(MODAL_TITLE("create_preset"), NULL, ImGuiWindowFlags_NoResize))
+		{
+			ImVec2 padding = ImGui::GetStyle().WindowPadding;
+			ImVec2 spacing = ImGui::GetStyle().ItemSpacing;
+
+			float xPos = padding.x;
+			float yPos = ImGui::GetWindowSize().y - UI::btnSmall.y - 2.0f - (padding.y * 2);
+
+			ImGui::Text("%s", getString("name"));
+			ImGui::SetNextItemWidth(-1);
+			ImGui::InputText("##preset_name_copy_info", &presetName);
+
+			ImGui::Text("%s", getString("description"));
+			ImGui::InputTextMultiline(
+				"##preset_desc_copy_info", &presetDesc,
+				{-1, ImGui::GetContentRegionAvail().y - UI::btnSmall.y - 10.0f - padding.y});
+
+			ImVec2 btnSz{(ImGui::GetContentRegionAvail().x - spacing.x - (padding.x * 0.5f)) /
+							  2.0f,
+						  ImGui::GetFrameHeight()};
+			ImGui::SetCursorPos(ImVec2(xPos, yPos));
+			if (ImGui::Button(getString("cancel"), btnSz) ||
+				ImGui::IsKeyPressed(ImGuiKey_Escape))
+			{
+				result = DialogResult::Cancel;
+				ImGui::CloseCurrentPopup();
+			}
+
+			ImGui::SameLine();
+			ImGui::PushItemFlag(ImGuiItemFlags_Disabled, !presetName.size());
+			ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 1 - (0.5f * !presetName.size()));
+			if (ImGui::Button(getString("confirm"), btnSz))
+			{
+				result = DialogResult::Ok;
+				ImGui::CloseCurrentPopup();
+			}
+
+			ImGui::PopItemFlag();
+			ImGui::PopStyleVar();
+			ImGui::EndPopup();
+		}
+
+		return result;
+	}
+
 	DialogResult AboutDialog::update()
 	{
 		if (open)

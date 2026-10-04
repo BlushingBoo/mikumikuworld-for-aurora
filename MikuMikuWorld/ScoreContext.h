@@ -120,6 +120,20 @@ namespace MikuMikuWorld
 
 		ScoreContext();
 
+		struct SelectionStats
+		{
+			int total{ 0 };
+			int combo{ 0 };
+			int modifiers{ 0 };
+			int taps{ 0 };
+			int holds{ 0 };
+			int ticks{ 0 };
+			int flicks{ 0 };
+			std::string formattedText;
+		};
+
+		SelectionStats getSelectionStats() const;
+
 		bool hasSelection() const;
 		bool hasHoldInSelection() const;
 		std::unordered_set<int> getHoldsFromSelection() const;

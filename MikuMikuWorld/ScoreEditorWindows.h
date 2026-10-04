@@ -120,6 +120,26 @@ namespace MikuMikuWorld
 		DialogResult update();
 	};
 
+	class CopyInfoDialog
+	{
+		bool createPresetDialogOpen = false;
+		std::string presetName;
+		std::string presetDesc;
+		DialogResult updateCreationDialog();
+
+		public:
+		bool open = false;
+		bool showCopiedFeedback = false;
+		float feedbackTime = 0.0f;
+		inline void close()
+		{
+			ImGui::CloseCurrentPopup();
+			open = false;
+		}
+
+		DialogResult update(ScoreContext &context, PresetManager &presetManager);
+	};
+
 	/// @brief The layers manager
 	class LayersWindow
 	{
