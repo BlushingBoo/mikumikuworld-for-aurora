@@ -4,7 +4,7 @@
 
 namespace MikuMikuWorld
 {
-	void CopyHistoryManager::addEntry(const ScoreContext::SelectionStats& stats, const nlohmann::json& data, const uint8_t* rgbaPixels, int width, int height)
+	void CopyHistoryManager::addEntry(const ScoreContext::SelectionStats& stats, const nlohmann::json& data, const uint8_t* rgbaPixels, int width, int height, int maxEntries)
 	{
 		std::shared_ptr<Texture> thumb = nullptr;
 		if (rgbaPixels && width > 0 && height > 0)
@@ -32,7 +32,8 @@ namespace MikuMikuWorld
 
 		history.insert(history.begin(), entry);
 
-		while (history.size() > MAX_ENTRIES)
+		size_t limit = maxEntries > 0 ? static_cast<size_t>(maxEntries) : 25;
+		while (history.size() > limit)
 		{
 			if (history.back().thumbnail)
 			{

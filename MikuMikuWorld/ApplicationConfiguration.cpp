@@ -116,6 +116,7 @@ namespace MikuMikuWorld
 			autoSaveEnabled = jsonIO::tryGetValue<bool>(config["save"], "auto_save_enabled", true);
 			autoSaveInterval = jsonIO::tryGetValue<int>(config["save"], "auto_save_interval", 5);
 			autoSaveMaxCount = jsonIO::tryGetValue<int>(config["save"], "auto_save_max_count", 100);
+			maxCopyHistoryEntries = jsonIO::tryGetValue<int>(config["save"], "max_copy_history_entries", 25);
 		}
 
 		if (config.contains("audio"))
@@ -325,6 +326,7 @@ namespace MikuMikuWorld
 			{ "auto_save_enabled", autoSaveEnabled },
 			{ "auto_save_interval", autoSaveInterval },
 			{ "auto_save_max_count", autoSaveMaxCount },
+			{ "max_copy_history_entries", maxCopyHistoryEntries },
 		};
 
 		config["audio"] = {{ "se_profile", seProfileIndex },
@@ -418,6 +420,7 @@ namespace MikuMikuWorld
 #endif
 		autoSaveInterval = 5;
 		autoSaveMaxCount = 100;
+		maxCopyHistoryEntries = 25;
 
 		seProfileIndex = 0;
 		masterVolume = 1.f;

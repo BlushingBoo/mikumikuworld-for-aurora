@@ -1324,7 +1324,11 @@ namespace MikuMikuWorld
 			ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
 
 			float filterWidth = ImGui::GetContentRegionAvail().x - 120.0f - UI::btnSmall.x - 10.0f;
-			historyFilter.Draw("##copy_history_filter", std::max(100.0f, filterWidth));
+			ImGui::Text(ICON_FA_SEARCH);
+			ImGui::SameLine();
+			historyFilter.Draw("##copy_history_filter", std::max(100.0f, filterWidth - 25.0f));
+			if (ImGui::IsItemHovered())
+				UI::tooltip("Filter copy history by notes, combo, or timestamp");
 			ImGui::SameLine();
 			if (ImGui::Button(ICON_FA_TIMES, UI::btnSmall))
 				historyFilter.Clear();
@@ -1409,13 +1413,15 @@ namespace MikuMikuWorld
 							open = false;
 						}
 
-						// Column 3: Actions
+						// Column 3: Actions (3 rows)
 						ImGui::TableSetColumnIndex(2);
-						float actionBtnHeight = 25.0f;
-						ImVec2 actionBtnSz(120.0f, actionBtnHeight);
+						float actionBtnHeight = 24.0f;
+						ImVec2 actionSpacing = ImVec2(0, 3.0f);
+						ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, actionSpacing);
 
-						// 1. Paste / Use Button
-						if (ImGui::Button(IO::concat(ICON_FA_PASTE, " Paste / Use", " ").c_str(), actionBtnSz))
+						// Row 1: Paste / Use Button + Copy Text Button
+						float row1BtnWidth = ImGui::GetContentRegionAvail().x - UI::btnSmall.x - 5.0f;
+						if (ImGui::Button(IO::concat(ICON_FA_PASTE, " Paste / Use", " ").c_str(), ImVec2(row1BtnWidth, actionBtnHeight)))
 						{
 							context.doPasteData(entry.data, false);
 							ImGui::SetClipboardText(IO::formatString("MikuMikuWorld for Aurora clipboard\n%s", entry.data.dump().c_str()).c_str());
@@ -1424,26 +1430,7 @@ namespace MikuMikuWorld
 						if (ImGui::IsItemHovered())
 							UI::tooltip("Load this selection and attach to cursor for pasting");
 
-						ImGui::SameLine();
-						// Delete Button
-						if (UI::transparentButton(ICON_FA_TRASH, ImVec2(UI::btnSmall.x, actionBtnHeight)))
-						{
-							removeId = entry.id;
-						}
-						if (ImGui::IsItemHovered())
-							UI::tooltip("Delete from history");
-
-						// 2. Create Preset Button
-						if (ImGui::Button(IO::concat(ICON_FA_DRAFTING_COMPASS, " Preset", " ").c_str(), ImVec2(80.0f, actionBtnHeight)))
-						{
-							pendingPresetData = entry.data;
-							createPresetDialogOpen = true;
-						}
-						if (ImGui::IsItemHovered())
-							UI::tooltip("Save pattern into Presets library");
-
-						ImGui::SameLine();
-						// 3. Copy Text Button
+						ImGui::SameLine(0, 5.0f);
 						if (ImGui::Button(copiedFeedbackId == entry.id ? ICON_FA_CHECK : ICON_FA_COPY, ImVec2(UI::btnSmall.x, actionBtnHeight)))
 						{
 							ImGui::SetClipboardText(entry.stats.formattedText.c_str());
@@ -1451,6 +1438,25 @@ namespace MikuMikuWorld
 						}
 						if (ImGui::IsItemHovered())
 							UI::tooltip(copiedFeedbackId == entry.id ? "Copied!" : "Copy formatted stats text");
+
+						// Row 2: Create Preset Button
+						if (ImGui::Button(IO::concat(ICON_FA_DRAFTING_COMPASS, " Create Preset", " ").c_str(), ImVec2(-1, actionBtnHeight)))
+						{
+							pendingPresetData = entry.data;
+							createPresetDialogOpen = true;
+						}
+						if (ImGui::IsItemHovered())
+							UI::tooltip("Save pattern into Presets library");
+
+						// Row 3: Remove Button
+						if (ImGui::Button(IO::concat(ICON_FA_TRASH, " Remove", " ").c_str(), ImVec2(-1, actionBtnHeight)))
+						{
+							removeId = entry.id;
+						}
+						if (ImGui::IsItemHovered())
+							UI::tooltip("Remove from copy history");
+
+						ImGui::PopStyleVar();
 
 						ImGui::PopID();
 					}
@@ -2031,6 +2037,16 @@ namespace MikuMikuWorld
 												config.autoSaveEnabled);
 						UI::addIntProperty(getString("auto_save_interval"),
 										   config.autoSaveInterval);
+						UI::endPropertyColumns();
+					}
+
+					if (ImGui::CollapsingHeader(getString("copy_history"),
+												ImGuiTreeNodeFlags_DefaultOpen))
+					{
+						UI::beginPropertyColumns("copy_history");
+						UI::addIntProperty(getString("max_copy_history_entries"),
+										   config.maxCopyHistoryEntries,
+										   5, 100);
 						UI::endPropertyColumns();
 					}
 

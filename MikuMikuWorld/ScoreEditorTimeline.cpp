@@ -8463,7 +8463,7 @@ namespace MikuMikuWorld
 			catch (...)
 			{
 			}
-			historyManager->addEntry(scoreContext.getSelectionStats(), selectionData, topDownRgba.data(), previewWidth, previewHeight);
+			historyManager->addEntry(scoreContext.getSelectionStats(), selectionData, topDownRgba.data(), previewWidth, previewHeight, config.maxCopyHistoryEntries);
 		}
 
 		if (pngData)

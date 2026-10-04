@@ -162,6 +162,8 @@ namespace MikuMikuWorld
 		/// @brief Useful when there are a lot of mids compared to the other note types
 		float hold_mid_npm_weight{};
 
+		int maxCopyHistoryEntries{ 25 };
+
 		bool autoSaveEnabled;
 		int autoSaveInterval;
 		int autoSaveMaxCount;

@@ -23,10 +23,9 @@ namespace MikuMikuWorld
 	{
 		int nextId{ 1 };
 		std::vector<CopyHistoryEntry> history;
-		static constexpr size_t MAX_ENTRIES = 30;
 
 	public:
-		void addEntry(const ScoreContext::SelectionStats& stats, const nlohmann::json& data, const uint8_t* rgbaPixels, int width, int height);
+		void addEntry(const ScoreContext::SelectionStats& stats, const nlohmann::json& data, const uint8_t* rgbaPixels, int width, int height, int maxEntries = 25);
 		void removeEntry(int id);
 		void clear();
 		const std::vector<CopyHistoryEntry>& getEntries() const { return history; }
