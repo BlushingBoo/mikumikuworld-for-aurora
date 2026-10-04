@@ -13,6 +13,7 @@
 #include "UI.h"
 #include "Utilities.h"
 #include "IO.h"
+#include "CopyHistory.h"
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #define STB_IMAGE_WRITE_STATIC
@@ -8183,7 +8184,7 @@ namespace MikuMikuWorld
 		renderIndicatorsForGroup(bottomItems, false);
 	}
 
-	void ScoreEditorTimeline::copySelectionWithPreview(const std::string& clipboardText)
+	void ScoreEditorTimeline::copySelectionWithPreview(const std::string& clipboardText, CopyHistoryManager* historyManager)
 	{
 		int minTick = INT_MAX;
 		int maxTick = INT_MIN;
@@ -8449,6 +8450,21 @@ namespace MikuMikuWorld
 		unsigned char* pngData = stbi_write_png_to_mem(topDownRgba.data(), previewWidth * 4, previewWidth, previewHeight, 4, &pngLen);
 
 		IO::setClipboardTextAndImage(clipboardText, pixels.data(), previewWidth, previewHeight, pngData, static_cast<size_t>(pngLen), Application::windowState.windowHandle);
+
+		if (historyManager)
+		{
+			nlohmann::json selectionData;
+			try
+			{
+				size_t newlinePos = clipboardText.find('\n');
+				std::string jsonStr = (newlinePos != std::string::npos) ? clipboardText.substr(newlinePos + 1) : clipboardText;
+				selectionData = nlohmann::json::parse(jsonStr);
+			}
+			catch (...)
+			{
+			}
+			historyManager->addEntry(scoreContext.getSelectionStats(), selectionData, topDownRgba.data(), previewWidth, previewHeight);
+		}
 
 		if (pngData)
 		{

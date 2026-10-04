@@ -4,6 +4,7 @@
 #include "NotesPreset.h"
 #include "ScoreEditorTimeline.h"
 #include "Stopwatch.h"
+#include "CopyHistory.h"
 
 namespace MikuMikuWorld
 {
@@ -120,24 +121,24 @@ namespace MikuMikuWorld
 		DialogResult update();
 	};
 
-	class CopyInfoDialog
+	class CopyHistoryWindow
 	{
+		ImGuiTextFilter historyFilter;
 		bool createPresetDialogOpen = false;
+		nlohmann::json pendingPresetData;
 		std::string presetName;
 		std::string presetDesc;
 		DialogResult updateCreationDialog();
+		int copiedFeedbackId = -1;
 
 		public:
 		bool open = false;
-		bool showCopiedFeedback = false;
-		float feedbackTime = 0.0f;
 		inline void close()
 		{
-			ImGui::CloseCurrentPopup();
 			open = false;
 		}
 
-		DialogResult update(ScoreContext &context, PresetManager &presetManager);
+		void update(ScoreContext &context, PresetManager &presetManager, CopyHistoryManager &historyManager);
 	};
 
 	/// @brief The layers manager

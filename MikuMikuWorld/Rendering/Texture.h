@@ -50,6 +50,7 @@ namespace MikuMikuWorld
 		Texture(const std::string& filename, TextureFilterMode filter);
 		Texture(const std::string& filename);
 		Texture(const std::string& name, int r, int g, int b, int a);
+		Texture(const std::string& name, const uint8_t* rgbaPixels, int width, int height);
 
 		inline int getWidth() const { return width; }
 		inline int getHeight() const { return height; }

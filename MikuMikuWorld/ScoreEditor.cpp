@@ -46,7 +46,7 @@ namespace MikuMikuWorld
 
 		context.onClipboardCopy = [this](const std::string& text)
 		{
-			timeline.copySelectionWithPreview(text);
+			timeline.copySelectionWithPreview(text, &copyHistoryManager);
 		};
 
 		autoSavePath = Application::getAppDir() + "auto_save";
@@ -146,8 +146,7 @@ namespace MikuMikuWorld
 			}
 			if ((ImGui::GetIO().KeyMods == (ImGuiMod_Ctrl | ImGuiMod_Shift)) && ImGui::IsKeyPressed(ImGuiKey_C))
 			{
-				if (context.hasSelection())
-					copyInfoDialog.open = true;
+				copyHistoryWindow.open = !copyHistoryWindow.open;
 			}
 			if (ImGui::IsAnyPressed(config.input.copySelection))
 			{
@@ -359,7 +358,7 @@ namespace MikuMikuWorld
 
 		settingsWindow.update(context);
 		aboutDialog.update();
-		copyInfoDialog.update(context, presetManager);
+		copyHistoryWindow.update(context, presetManager, copyHistoryManager);
 
 		if (config.firstRun)
 		{
@@ -732,9 +731,8 @@ namespace MikuMikuWorld
 								false, context.hasSelection()))
 				context.copySelection();
 
-			if (ImGui::MenuItem(getString("copy_info"), "Ctrl+Shift+C",
-								false, context.hasSelection()))
-				copyInfoDialog.open = true;
+			if (ImGui::MenuItem(getString("copy_history"), "Ctrl+Shift+C"))
+				copyHistoryWindow.open = true;
 
 			if (ImGui::MenuItem(getString("paste"), ToShortcutString(config.input.paste)))
 				context.paste(false);

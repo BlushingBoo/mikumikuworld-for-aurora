@@ -12,6 +12,8 @@
 
 namespace MikuMikuWorld
 {
+	class CopyHistoryManager;
+
 	class ScoreEditorTimeline
 	{
 		// A reference to the score context to avoid needing to pass it all over the place
@@ -429,6 +431,6 @@ namespace MikuMikuWorld
 
 		void scrollTimeline(ScoreContext &context, const int tick);
 
-		void copySelectionWithPreview(const std::string &clipboardText);
+		void copySelectionWithPreview(const std::string &clipboardText, CopyHistoryManager *historyManager = nullptr);
 	};
 }

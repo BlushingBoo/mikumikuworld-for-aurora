@@ -103,6 +103,7 @@ set(SOURCES
     MikuMikuWorld/Stopwatch.cpp
     MikuMikuWorld/Tempo.cpp
     MikuMikuWorld/ScoreEditor.cpp
+    MikuMikuWorld/CopyHistory.cpp
     MikuMikuWorld/UI.cpp
     MikuMikuWorld/Utilities.cpp
 )

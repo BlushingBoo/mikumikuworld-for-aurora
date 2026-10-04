@@ -53,6 +53,9 @@ namespace MikuMikuWorld
 						  const std::unordered_set<int> &selectedHiders,
 						  const std::string &name,
 						  const std::string &desc);
+		void createPresetFromData(const nlohmann::json &data,
+								  const std::string &name,
+								  const std::string &desc);
 		void removePreset(const int id);
 
 		// Replaces illegal filesystem characters with '_'

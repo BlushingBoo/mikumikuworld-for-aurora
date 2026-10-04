@@ -257,6 +257,22 @@ namespace MikuMikuWorld
 		createPresets.push_back(preset.getID());
 	}
 
+	void PresetManager::createPresetFromData(const nlohmann::json &data,
+											 const std::string &name,
+											 const std::string &desc)
+	{
+		if (data.empty() || !name.size())
+			return;
+
+		NotesPreset preset(nextPresetID++, name);
+		preset.name = name;
+		preset.description = desc;
+		preset.data = data;
+
+		presets[preset.getID()] = preset;
+		createPresets.push_back(preset.getID());
+	}
+
 	void PresetManager::removePreset(const int id)
 	{
 		if (presets.find(id) == presets.end())

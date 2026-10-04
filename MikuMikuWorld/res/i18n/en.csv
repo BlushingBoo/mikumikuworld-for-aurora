@@ -226,6 +226,7 @@ name,Name
 description,Description
 create_preset,Create Preset
 copy_info,Copy Info
+copy_history,Copy History
 search,Search...
 confirm,Confirm
 

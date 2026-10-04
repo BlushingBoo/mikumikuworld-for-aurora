@@ -1,0 +1,35 @@
+#pragma once
+
+#include <string>
+#include <vector>
+#include <memory>
+#include <chrono>
+#include "ScoreContext.h"
+#include "Rendering/Texture.h"
+#include <json.hpp>
+
+namespace MikuMikuWorld
+{
+	struct CopyHistoryEntry
+	{
+		int id{ 0 };
+		ScoreContext::SelectionStats stats;
+		nlohmann::json data;
+		std::shared_ptr<Texture> thumbnail;
+		std::string timestamp;
+	};
+
+	class CopyHistoryManager
+	{
+		int nextId{ 1 };
+		std::vector<CopyHistoryEntry> history;
+		static constexpr size_t MAX_ENTRIES = 30;
+
+	public:
+		void addEntry(const ScoreContext::SelectionStats& stats, const nlohmann::json& data, const uint8_t* rgbaPixels, int width, int height);
+		void removeEntry(int id);
+		void clear();
+		const std::vector<CopyHistoryEntry>& getEntries() const { return history; }
+		size_t count() const { return history.size(); }
+	};
+}
