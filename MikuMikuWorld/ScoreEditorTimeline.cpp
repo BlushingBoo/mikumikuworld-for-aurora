@@ -771,7 +771,6 @@ namespace MikuMikuWorld
 		bool clearNoteMarker = isTriggered(config.input.clearNoteMarker, true);
 		bool toggleInterpolation = isTriggered(config.input.speedChangeEnableEasing, true);
 		bool toggleConnector = isTriggered(config.input.makeHiderConnector, true);
-		bool makeTimeSkipLate = ImGui::IsKeyPressed(ImGuiKey_Z);
 
 		// Speed change and Time skip reset
 		if (resetProps)
@@ -1220,7 +1219,7 @@ namespace MikuMikuWorld
 				}
 			}
 
-			if (makeTimeSkipLate)
+			if (toggleConnector)
 			{
 				if (!ts.late)
 				{
@@ -5740,39 +5739,6 @@ namespace MikuMikuWorld
 				ImGui::OpenPopup("edit_event");
 				ImGui::PushID(IO::formatString("ts_%d", timeSkip.ID).c_str());
 				return false;
-			}
-		}
-
-		if (ImGui::IsItemActivated())
-		{
-			bool YKeyActive = ImGui::IsKeyDown(ImGuiKey_Y);
-			bool QKeyActive = ImGui::IsKeyDown(ImGuiKey_Q);
-			bool ZKeyActive = ImGui::IsKeyDown(ImGuiKey_Z);
-
-			if (YKeyActive || QKeyActive || ZKeyActive)
-			{
-				Score prev = scoreContext.score;
-				bool edited = false;
-
-				const auto concerned = scoreContext.selectedTimeSkips.find(timeSkip.ID) != scoreContext.selectedTimeSkips.end()
-					? scoreContext.selectedTimeSkips
-					: std::unordered_set<int>{ timeSkip.ID };
-
-				for (int id : concerned)
-				{
-					const auto it = scoreContext.score.timeSkips.find(id);
-					if (it != scoreContext.score.timeSkips.end())
-					{
-						if (YKeyActive) { it->second.speedProduct = true; edited = true; }
-						if (QKeyActive) { it->second.speedProduct = false; it->second.late = false; edited = true; }
-						if (ZKeyActive) { it->second.late = true; edited = true; }
-					}
-				}
-
-				if (edited)
-				{
-					scoreContext.pushHistory("Update time skips", prev, scoreContext.score);
-				}
 			}
 		}
 
