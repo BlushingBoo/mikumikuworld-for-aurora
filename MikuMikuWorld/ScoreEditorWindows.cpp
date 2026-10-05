@@ -1500,25 +1500,25 @@ namespace MikuMikuWorld
 					}
 				}
 			}
+
+			if (createPresetDialogOpen)
+			{
+				ImGui::OpenPopup(MODAL_TITLE("create_preset_copy_history"));
+				createPresetDialogOpen = false;
+			}
+
+			if (updateCreationDialog() == DialogResult::Ok)
+			{
+				if (presetName.size())
+				{
+					presetManager.createPresetFromData(pendingPresetData, presetName, presetDesc);
+				}
+				presetName.clear();
+				presetDesc.clear();
+				pendingPresetData.clear();
+			}
 		}
 		ImGui::End();
-
-		if (createPresetDialogOpen)
-		{
-			ImGui::OpenPopup(MODAL_TITLE("create_preset_copy_history"));
-			createPresetDialogOpen = false;
-		}
-
-		if (updateCreationDialog() == DialogResult::Ok)
-		{
-			if (presetName.size())
-			{
-				presetManager.createPresetFromData(pendingPresetData, presetName, presetDesc);
-			}
-			presetName.clear();
-			presetDesc.clear();
-			pendingPresetData.clear();
-		}
 	}
 
 	DialogResult CopyHistoryWindow::updateCreationDialog()
