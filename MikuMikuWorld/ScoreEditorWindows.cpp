@@ -1392,7 +1392,7 @@ namespace MikuMikuWorld
 						ImGui::TableSetColumnIndex(0);
 						if (entry.thumbnail && entry.thumbnail->getID())
 						{
-							ImGui::Image((ImTextureID)(intptr_t)entry.thumbnail->getID(), ImVec2(220.0f, 126.0f), ImVec2(0, 1), ImVec2(1, 0));
+							ImGui::Image((ImTextureID)(intptr_t)entry.thumbnail->getID(), ImVec2(220.0f, 126.0f), ImVec2(0, 0), ImVec2(1, 1));
 							if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
 							{
 								context.doPasteData(entry.data, false);
