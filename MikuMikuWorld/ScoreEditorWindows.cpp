@@ -1329,8 +1329,8 @@ namespace MikuMikuWorld
 			open = false;
 		}
 
-		ImGui::SetNextWindowSize(ImVec2(860, 620), ImGuiCond_Appearing);
-		ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetWorkCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+		ImGui::SetNextWindowSize(ImVec2(860, 620), ImGuiCond_FirstUseEver);
+		ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetWorkCenter(), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
 		ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 
 		ImGui::PushStyleColor(ImGuiCol_ModalWindowDimBg, ImVec4(0.0f, 0.0f, 0.0f, 0.25f));

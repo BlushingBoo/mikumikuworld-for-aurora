@@ -771,6 +771,7 @@ namespace MikuMikuWorld
 		bool clearNoteMarker = isTriggered(config.input.clearNoteMarker, true);
 		bool toggleInterpolation = isTriggered(config.input.speedChangeEnableEasing, true);
 		bool toggleConnector = isTriggered(config.input.makeHiderConnector, true);
+		bool makeTimeSkipLate = ImGui::IsKeyPressed(ImGuiKey_Z);
 
 		// Speed change and Time skip reset
 		if (resetProps)
@@ -794,9 +795,10 @@ namespace MikuMikuWorld
 				if (tsIt == scoreContext.score.timeSkips.end())
 					continue;
 				auto& timeSkip = tsIt->second;
-				if (timeSkip.speedProduct)
+				if (timeSkip.speedProduct || timeSkip.late)
 				{
 					timeSkip.speedProduct = false;
+					timeSkip.late = false;
 					edited = true;
 				}
 			}
@@ -1218,10 +1220,13 @@ namespace MikuMikuWorld
 				}
 			}
 
-			if (mouseReleased && ImGui::IsKeyDown(ImGuiKey_Z))
+			if (makeTimeSkipLate)
 			{
-				ts.late = !ts.late;
-				edited = true;
+				if (!ts.late)
+				{
+					ts.late = true;
+					edited = true;
+				}
 			}
 
 			if (resetProps)
@@ -5760,7 +5765,7 @@ namespace MikuMikuWorld
 					{
 						if (YKeyActive) { it->second.speedProduct = true; edited = true; }
 						if (QKeyActive) { it->second.speedProduct = false; it->second.late = false; edited = true; }
-						if (ZKeyActive) { it->second.late = !it->second.late; edited = true; }
+						if (ZKeyActive) { it->second.late = true; edited = true; }
 					}
 				}
 

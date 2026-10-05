@@ -639,6 +639,13 @@ namespace MikuMikuWorld
 							{
 								speedProd = true;
 							}
+							else if (element["name"] == "mode")
+							{
+								if (element.contains("value") && element["value"].is_number())
+									lateVal = (element["value"].get<int>() == 1);
+								else if (element.contains("value") && element["value"].is_boolean())
+									lateVal = element["value"].get<bool>();
+							}
 							else if (element["name"] == "late")
 							{
 								if (element.contains("value") && element["value"].is_boolean())
@@ -690,6 +697,13 @@ namespace MikuMikuWorld
 							if (element["name"] == "originalSkip" || element["name"] == "speed_product")
 							{
 								speedProd = true;
+							}
+							else if (element["name"] == "mode")
+							{
+								if (element.contains("value") && element["value"].is_number())
+									lateVal = (element["value"].get<int>() == 1);
+								else if (element.contains("value") && element["value"].is_boolean())
+									lateVal = element["value"].get<bool>();
 							}
 							else if (element["name"] == "late")
 							{
@@ -1544,8 +1558,8 @@ namespace MikuMikuWorld
 
 					if (ts.late)
 					{
-						entityData.push_back({{"name", "late"},
-											  {"value", true},
+						entityData.push_back({{"name", "mode"},
+											  {"value", 1},
 											 });
 					}
 
@@ -2143,8 +2157,8 @@ namespace MikuMikuWorld
 
 						if (ts.late)
 						{
-							entityData.push_back({{"name", "late"},
-												  {"value", true},
+							entityData.push_back({{"name", "mode"},
+												  {"value", 1},
 												 });
 						}
 
@@ -2253,7 +2267,7 @@ namespace MikuMikuWorld
 			}
 			if (timeSkip.late)
 			{
-				tsData.push_back({{"name", "late"}, {"value", true}});
+				tsData.push_back({{"name", "mode"}, {"value", 1}});
 			}
 			const auto headSpeedIt = layerHeadSpeedName.find(timeSkip.layer_id);
 			if (headSpeedIt != layerHeadSpeedName.end())
