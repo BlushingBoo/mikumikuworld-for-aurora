@@ -1323,14 +1323,38 @@ namespace MikuMikuWorld
 
 	void CopyHistoryWindow::update(ScoreContext &context, PresetManager &presetManager, CopyHistoryManager &historyManager, ScoreEditorTimeline *timeline)
 	{
-		if (!open)
-			return;
-
-		ImGui::SetNextWindowSize(ImVec2(860, 620), ImGuiCond_FirstUseEver);
-		ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetWorkCenter(), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
-
-		if (ImGui::Begin(IMGUI_TITLE(ICON_FA_CLIPBOARD_LIST, "copy_history"), &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking))
+		if (open)
 		{
+			ImGui::OpenPopup(MODAL_TITLE("copy_history"));
+			open = false;
+		}
+
+		ImGui::SetNextWindowSize(ImVec2(860, 620), ImGuiCond_Appearing);
+		ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetWorkCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+		ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
+
+		ImGui::PushStyleColor(ImGuiCol_ModalWindowDimBg, ImVec4(0.0f, 0.0f, 0.0f, 0.25f));
+
+		bool isModalOpen = true;
+		if (ImGui::BeginPopupModal(MODAL_TITLE("copy_history"), &isModalOpen, ImGuiWindowFlags_NoCollapse))
+		{
+			if (!isModalOpen || ImGui::IsKeyPressed(ImGuiKey_Escape))
+			{
+				ImGui::CloseCurrentPopup();
+			}
+
+			if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) || ImGui::IsMouseClicked(ImGuiMouseButton_Right))
+			{
+				ImVec2 mousePos = ImGui::GetMousePos();
+				ImVec2 winPos = ImGui::GetWindowPos();
+				ImVec2 winSize = ImGui::GetWindowSize();
+				if (mousePos.x < winPos.x || mousePos.x > winPos.x + winSize.x ||
+					mousePos.y < winPos.y || mousePos.y > winPos.y + winSize.y)
+				{
+					ImGui::CloseCurrentPopup();
+				}
+			}
+
 			ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(5, ImGui::GetStyle().ItemSpacing.y));
 			ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
 
@@ -1397,7 +1421,7 @@ namespace MikuMikuWorld
 							{
 								context.doPasteData(entry.data, false);
 								ImGui::SetClipboardText(IO::formatString("MikuMikuWorld for Aurora clipboard\n%s", entry.data.dump().c_str()).c_str());
-								open = false;
+								ImGui::CloseCurrentPopup();
 							}
 							if (ImGui::IsItemHovered())
 								UI::tooltip("Double-click to paste this pattern onto the timeline");
@@ -1438,7 +1462,7 @@ namespace MikuMikuWorld
 						{
 							context.doPasteData(entry.data, false);
 							ImGui::SetClipboardText(IO::formatString("MikuMikuWorld for Aurora clipboard\n%s", entry.data.dump().c_str()).c_str());
-							open = false;
+							ImGui::CloseCurrentPopup();
 						}
 
 						// Column 3: Actions (3 rows)
@@ -1454,7 +1478,7 @@ namespace MikuMikuWorld
 						{
 							context.doPasteData(entry.data, false);
 							ImGui::SetClipboardText(IO::formatString("MikuMikuWorld for Aurora clipboard\n%s", entry.data.dump().c_str()).c_str());
-							open = false;
+							ImGui::CloseCurrentPopup();
 						}
 						if (ImGui::IsItemHovered())
 							UI::tooltip("Load this selection and attach to cursor for pasting");
@@ -1475,7 +1499,7 @@ namespace MikuMikuWorld
 						{
 							pendingPresetData = entry.data;
 							createPresetDialogOpen = true;
-							open = false;
+							ImGui::CloseCurrentPopup();
 						}
 						if (ImGui::IsItemHovered())
 							UI::tooltip("Save pattern into Presets library");
@@ -1501,8 +1525,10 @@ namespace MikuMikuWorld
 					}
 				}
 			}
+
+			ImGui::EndPopup();
 		}
-		ImGui::End();
+		ImGui::PopStyleColor(); // ImGuiCol_ModalWindowDimBg
 
 		if (createPresetDialogOpen)
 		{

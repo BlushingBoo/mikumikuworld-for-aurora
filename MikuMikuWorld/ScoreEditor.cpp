@@ -146,7 +146,7 @@ namespace MikuMikuWorld
 			}
 			if ((ImGui::GetIO().KeyMods == (ImGuiMod_Ctrl | ImGuiMod_Shift)) && ImGui::IsKeyPressed(ImGuiKey_C))
 			{
-				copyHistoryWindow.open = !copyHistoryWindow.open;
+				copyHistoryWindow.open = true;
 			}
 			if (ImGui::IsAnyPressed(config.input.copySelection))
 			{
