@@ -225,10 +225,12 @@ no_presets,No presets available
 name,Name
 description,Description
 create_preset,Create Preset
+create_preset_copy_history,Create Preset
 copy_info,Copy Info
 copy_history,Copy History
 max_copy_history_entries,Max Copy History Entries
 remove,Remove
+late,Late
 search,Search...
 confirm,Confirm
 

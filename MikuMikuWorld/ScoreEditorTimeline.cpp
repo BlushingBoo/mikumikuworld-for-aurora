@@ -1898,9 +1898,12 @@ namespace MikuMikuWorld
 			}
 		}
 
-		// Delete the note under cursor when right clicking on it
+		// Delete the note under cursor or open context menu (Alt inverts default tool behavior)
+		bool isAlt = ImGui::GetIO().KeyAlt;
+		bool isDeleteAction = (currentMode != TimelineMode::Select) ? !isAlt : isAlt;
+
 		if (!playing && !pasting && isHoveringNote &&
-		    ImGui::IsMouseReleased(ImGuiMouseButton_Right) && currentMode != TimelineMode::Select)
+		    ImGui::IsMouseReleased(ImGuiMouseButton_Right) && isDeleteAction)
 		{
 			if (hoveredNoteID >= 0)
 			{
@@ -1948,6 +1951,11 @@ namespace MikuMikuWorld
 		}
 		else
 		{
+			if (currentMode != TimelineMode::Select && isAlt && ImGui::IsMouseReleased(ImGuiMouseButton_Right) && mouseInTimeline)
+			{
+				ImGui::OpenPopup(IMGUI_TITLE(ICON_FA_MUSIC, "notes_timeline"));
+			}
+
 			contextMenu();
 
 			if (!ImGui::IsPopupOpen(IMGUI_TITLE(ICON_FA_MUSIC, "notes_timeline")))
@@ -5583,6 +5591,16 @@ namespace MikuMikuWorld
 			                          markerTex, tint, z + 1);
 		}
 
+		if (timeSkip.late)
+		{
+			float badgeSize = laneWidth * 0.33f;
+			float badgeX = drawX + actualWidth * 0.5f + laneWidth * 0.40f;
+			float badgeY = notePosition.y - laneWidth * 0.12f;
+			scoreRenderer->drawSprite(
+			    { badgeX, badgeY },
+			    { badgeSize, badgeSize }, "timeline_timeskip_late", tint, z + 1);
+		}
+
 		if (config.drawNoteOverlapWarnGlow && timeSkip.ID >= 0 && !scoreContext.pasteData.pasting && !isPreview)
 		{
 			const auto overlappingNote = std::ranges::find_if(
@@ -8264,9 +8282,13 @@ namespace MikuMikuWorld
 		position = ImVec2(0.0f, 0.0f);
 		size = ImVec2(static_cast<float>(previewWidth), static_cast<float>(previewHeight));
 
-		const int totalLanes = NUM_LANES + (scoreContext.score.metadata.laneExtension * 2);
-		laneWidth = size.x / static_cast<float>(totalLanes + 4);
-		laneOffset = (size.x * 0.5f) - (NUM_LANES * laneWidth * 0.5f);
+		const int laneExtension = scoreContext.score.metadata.laneExtension;
+		const int minL = -2 - laneExtension;
+		const int maxL = NUM_LANES + 2 + laneExtension;
+		const int totalLanes = maxL - minL;
+
+		laneWidth = size.x / static_cast<float>(totalLanes);
+		laneOffset = -minL * laneWidth;
 
 		const float duration = accumulateDuration(renderMaxTick, TICKS_PER_BEAT, scoreContext.score.tempoChanges) -
 		                       accumulateDuration(renderMinTick, TICKS_PER_BEAT, scoreContext.score.tempoChanges);
@@ -8299,26 +8321,39 @@ namespace MikuMikuWorld
 			// Background base
 			scoreRenderer->drawRectangle({ 0.0f, 0.0f }, { size.x, size.y }, whiteTex, 0.0f, 1.0f, 0.0f, 1.0f, Color(0.12f, 0.12f, 0.14f, 1.0f), -100);
 
-			// Lanes
-			const float minL = MIN_LANE - 2 - scoreContext.score.metadata.laneExtension;
-			const float maxL = MAX_LANE + 2 + scoreContext.score.metadata.laneExtension;
-			for (float l = minL; l < maxL; ++l)
+			// Lanes including red modifier lanes
+			for (int l = minL; l < maxL; ++l)
 			{
 				float lx = laneToPosition(l);
-				bool inPlayable = (l >= MIN_LANE - scoreContext.score.metadata.laneExtension && l < MAX_LANE + scoreContext.score.metadata.laneExtension);
-				int laneIndex = static_cast<int>(std::floor(l));
+				bool isModifierLane = (l < 0 || l >= NUM_LANES);
 				Color col;
-				if (!inPlayable)
+				if (isModifierLane)
 				{
-					col = Color(0.08f, 0.08f, 0.10f, 0.95f);
-				}
-				else if (std::abs(laneIndex) % 2 == 0)
-				{
-					col = Color(0.18f, 0.18f, 0.20f, 0.9f);
+					if (std::abs(l) % 2 == 0)
+					{
+						col = Color(config.speedChangeLaneColor1.r, config.speedChangeLaneColor1.g, config.speedChangeLaneColor1.b, 0.85f);
+					}
+					else
+					{
+						col = Color(config.speedChangeLaneColor2.r, config.speedChangeLaneColor2.g, config.speedChangeLaneColor2.b, 0.85f);
+					}
 				}
 				else
 				{
-					col = Color(0.14f, 0.14f, 0.16f, 0.9f);
+					bool isBoldLane = !(l & 1);
+					bool isMainLane = (l + 2) % 4 == 0;
+					if (isMainLane)
+					{
+						col = Color(config.mainLaneColor.r, config.mainLaneColor.g, config.mainLaneColor.b, 0.9f);
+					}
+					else if (isBoldLane)
+					{
+						col = Color(config.laneColor.r, config.laneColor.g, config.laneColor.b, 0.9f);
+					}
+					else
+					{
+						col = Color(config.subLaneColor.r, config.subLaneColor.g, config.subLaneColor.b, 0.9f);
+					}
 				}
 				scoreRenderer->drawRectangle({ lx, 0 }, { laneWidth, size.y }, whiteTex, 0, 1, 0, 1, col, -90);
 				scoreRenderer->drawRectangle({ lx, 0 }, { 1.0f, size.y }, whiteTex, 0, 1, 0, 1, Color(0.30f, 0.30f, 0.32f, 0.4f), -85);
@@ -8431,18 +8466,30 @@ namespace MikuMikuWorld
 		laneWidth = origLaneWidth;
 		zoom = origZoom;
 
-		// Convert BGRA (bottom-up) to RGBA (top-down) for PNG
+		// Convert BGRA (bottom-up) to RGBA for PNG and texture
+		std::vector<uint8_t> bottomUpRgba(previewWidth * previewHeight * 4);
 		std::vector<uint8_t> topDownRgba(previewWidth * previewHeight * 4);
 		for (int y = 0; y < previewHeight; ++y)
 		{
-			const uint8_t* srcRow = &pixels[(previewHeight - 1 - y) * previewWidth * 4];
-			uint8_t* dstRow = &topDownRgba[y * previewWidth * 4];
+			const uint8_t* srcRow = &pixels[y * previewWidth * 4];
+			uint8_t* dstBottomUpRow = &bottomUpRgba[y * previewWidth * 4];
+			uint8_t* dstTopDownRow = &topDownRgba[(previewHeight - 1 - y) * previewWidth * 4];
 			for (int x = 0; x < previewWidth; ++x)
 			{
-				dstRow[x * 4 + 0] = srcRow[x * 4 + 2]; // R
-				dstRow[x * 4 + 1] = srcRow[x * 4 + 1]; // G
-				dstRow[x * 4 + 2] = srcRow[x * 4 + 0]; // B
-				dstRow[x * 4 + 3] = srcRow[x * 4 + 3]; // A
+				uint8_t r = srcRow[x * 4 + 2];
+				uint8_t g = srcRow[x * 4 + 1];
+				uint8_t b = srcRow[x * 4 + 0];
+				uint8_t a = srcRow[x * 4 + 3];
+
+				dstBottomUpRow[x * 4 + 0] = r;
+				dstBottomUpRow[x * 4 + 1] = g;
+				dstBottomUpRow[x * 4 + 2] = b;
+				dstBottomUpRow[x * 4 + 3] = a;
+
+				dstTopDownRow[x * 4 + 0] = r;
+				dstTopDownRow[x * 4 + 1] = g;
+				dstTopDownRow[x * 4 + 2] = b;
+				dstTopDownRow[x * 4 + 3] = a;
 			}
 		}
 
@@ -8463,7 +8510,7 @@ namespace MikuMikuWorld
 			catch (...)
 			{
 			}
-			historyManager->addEntry(scoreContext.getSelectionStats(), selectionData, topDownRgba.data(), previewWidth, previewHeight, config.maxCopyHistoryEntries);
+			historyManager->addEntry(scoreContext.getSelectionStats(), selectionData, bottomUpRgba.data(), previewWidth, previewHeight, config.maxCopyHistoryEntries, minTick);
 		}
 
 		if (pngData)

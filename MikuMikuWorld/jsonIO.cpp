@@ -259,6 +259,7 @@ namespace jsonIO
 			tsData["lane"] = ts.lane;
 			tsData["width"] = ts.width;
 			tsData["speed_product"] = ts.speedProduct;
+			tsData["late"] = ts.late;
 			if (ts.marker > 0)
 			{
 				tsData["marker"] = ts.marker;
@@ -305,6 +306,7 @@ namespace jsonIO
 		data["lane"] = timeSkip.lane;
 		data["width"] = timeSkip.width;
 		data["speed_product"] = timeSkip.speedProduct;
+		data["late"] = timeSkip.late;
 		if (timeSkip.marker > 0)
 		{
 			data["marker"] = timeSkip.marker;
@@ -326,6 +328,7 @@ namespace jsonIO
 		ts.lane = tryGetValue<float>(data, "lane", 0.0f);
 		ts.width = tryGetValue<float>(data, "width", 1.0f);
 		ts.speedProduct = tryGetValue<bool>(data, "speed_product", false);
+		ts.late = tryGetValue<bool>(data, "late", false);
 		ts.marker = tryGetValue<int>(data, "marker", 0);
 		ts.comment = tryGetValue<std::string>(data, "comment", "");
 		return ts;

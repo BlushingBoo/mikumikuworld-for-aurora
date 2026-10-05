@@ -138,7 +138,7 @@ namespace MikuMikuWorld
 			open = false;
 		}
 
-		void update(ScoreContext &context, PresetManager &presetManager, CopyHistoryManager &historyManager);
+		void update(ScoreContext &context, PresetManager &presetManager, CopyHistoryManager &historyManager, ScoreEditorTimeline *timeline = nullptr);
 	};
 
 	/// @brief The layers manager

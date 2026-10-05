@@ -358,7 +358,7 @@ namespace MikuMikuWorld
 
 		settingsWindow.update(context);
 		aboutDialog.update();
-		copyHistoryWindow.update(context, presetManager, copyHistoryManager);
+		copyHistoryWindow.update(context, presetManager, copyHistoryManager, &timeline);
 
 		if (config.firstRun)
 		{

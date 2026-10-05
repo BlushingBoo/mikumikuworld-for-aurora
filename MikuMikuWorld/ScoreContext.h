@@ -24,6 +24,7 @@ namespace MikuMikuWorld
 		bool speedChangeInterpolation{false};
 		bool speedChangeSpeedProduct{false};
 		float timeSkipValue{1.f};
+		bool timeSkipLate{false};
 		int hiderOpacity{100};
 		bool hiderInterpolation{false};
 		bool isConnectorHider{false};

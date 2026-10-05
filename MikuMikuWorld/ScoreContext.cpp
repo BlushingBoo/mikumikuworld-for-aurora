@@ -1748,6 +1748,7 @@ namespace MikuMikuWorld
 				ts.lane = jsonIO::tryGetValue<float>(entry, "lane", 0.0f);
 				ts.width = jsonIO::tryGetValue<float>(entry, "width", 1.0f);
 				ts.speedProduct = jsonIO::tryGetValue<bool>(entry, "speed_product", false);
+				ts.late = jsonIO::tryGetValue<bool>(entry, "late", false);
 				ts.marker = jsonIO::tryGetValue<int>(entry, "marker", 0);
 				ts.comment = jsonIO::tryGetValue<std::string>(entry, "comment", "");
 				ts.layer_id = resolveLayer(entry, selectedLayer);

@@ -81,6 +81,7 @@ namespace MikuMikuWorld
 		bool speedProduct{false};
 		int marker{0};
 		std::string comment;
+		bool late{false};
 	};
 
 	struct SpeedChange

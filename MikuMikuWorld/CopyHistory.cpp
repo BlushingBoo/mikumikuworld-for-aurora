@@ -4,7 +4,7 @@
 
 namespace MikuMikuWorld
 {
-	void CopyHistoryManager::addEntry(const ScoreContext::SelectionStats& stats, const nlohmann::json& data, const uint8_t* rgbaPixels, int width, int height, int maxEntries)
+	void CopyHistoryManager::addEntry(const ScoreContext::SelectionStats& stats, const nlohmann::json& data, const uint8_t* rgbaPixels, int width, int height, int maxEntries, int firstTick)
 	{
 		std::shared_ptr<Texture> thumb = nullptr;
 		if (rgbaPixels && width > 0 && height > 0)
@@ -25,6 +25,7 @@ namespace MikuMikuWorld
 
 		CopyHistoryEntry entry;
 		entry.id = nextId++;
+		entry.firstTick = firstTick;
 		entry.stats = stats;
 		entry.data = data;
 		entry.thumbnail = thumb;

@@ -901,6 +901,17 @@ namespace MikuMikuWorld
 					edited = true;
 				}
 
+				if (UI::addCheckboxProperty(getString("late"), timeSkip.late))
+				{
+					for (auto id : context.selectedTimeSkips)
+					{
+						const auto it = context.score.timeSkips.find(id);
+						if (it != context.score.timeSkips.end())
+							it->second.late = timeSkip.late;
+					}
+					edited = true;
+				}
+
 				const char* markerTypes[] = {"None", "Mistake", "Question", "Info"};
 				auto markerChanged = UI::addSelectProperty(getString("note_marker"),
 														   timeSkip.marker,
@@ -1310,15 +1321,15 @@ namespace MikuMikuWorld
 		return result;
 	}
 
-	void CopyHistoryWindow::update(ScoreContext &context, PresetManager &presetManager, CopyHistoryManager &historyManager)
+	void CopyHistoryWindow::update(ScoreContext &context, PresetManager &presetManager, CopyHistoryManager &historyManager, ScoreEditorTimeline *timeline)
 	{
 		if (!open)
 			return;
 
-		ImGui::SetNextWindowSize(ImVec2(780, 560), ImGuiCond_FirstUseEver);
+		ImGui::SetNextWindowSize(ImVec2(860, 620), ImGuiCond_FirstUseEver);
 		ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetWorkCenter(), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
 
-		if (ImGui::Begin(IMGUI_TITLE(ICON_FA_CLIPBOARD_LIST, "copy_history"), &open, ImGuiWindowFlags_NoCollapse))
+		if (ImGui::Begin(IMGUI_TITLE(ICON_FA_CLIPBOARD_LIST, "copy_history"), &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking))
 		{
 			ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(5, ImGui::GetStyle().ItemSpacing.y));
 			ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
@@ -1361,9 +1372,9 @@ namespace MikuMikuWorld
 				if (ImGui::BeginTable("##copy_history_table", 3, tableFlags, ImVec2(-1, tableHeight)))
 				{
 					ImGui::TableSetupScrollFreeze(0, 1);
-					ImGui::TableSetupColumn("Preview", ImGuiTableColumnFlags_WidthFixed, 155.0f);
+					ImGui::TableSetupColumn("Preview", ImGuiTableColumnFlags_WidthFixed, 230.0f);
 					ImGui::TableSetupColumn("Statistics & Info", ImGuiTableColumnFlags_WidthStretch);
-					ImGui::TableSetupColumn("Actions", ImGuiTableColumnFlags_WidthFixed, 185.0f);
+					ImGui::TableSetupColumn("Actions", ImGuiTableColumnFlags_WidthFixed, 190.0f);
 					ImGui::TableHeadersRow();
 
 					int removeId = -1;
@@ -1375,13 +1386,13 @@ namespace MikuMikuWorld
 							continue;
 
 						ImGui::PushID(entry.id);
-						ImGui::TableNextRow(0, 92.0f);
+						ImGui::TableNextRow(0, 134.0f);
 
-						// Column 1: Thumbnail Preview
+						// Column 1: Thumbnail Preview (50% larger vertically)
 						ImGui::TableSetColumnIndex(0);
 						if (entry.thumbnail && entry.thumbnail->getID())
 						{
-							ImGui::Image((ImTextureID)(intptr_t)entry.thumbnail->getID(), ImVec2(148.0f, 84.0f));
+							ImGui::Image((ImTextureID)(intptr_t)entry.thumbnail->getID(), ImVec2(220.0f, 126.0f), ImVec2(0, 1), ImVec2(1, 0));
 							if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
 							{
 								context.doPasteData(entry.data, false);
@@ -1402,8 +1413,25 @@ namespace MikuMikuWorld
 						ImGui::Spacing();
 						ImGui::Text("Taps: %d   Holds: %d   Ticks: %d   Flicks: %d", entry.stats.taps, entry.stats.holds, entry.stats.ticks, entry.stats.flicks);
 						ImGui::Spacing();
-						ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.55f, 0.75f, 1.0f, 0.8f));
-						ImGui::Text("Copied at %s • MikuMikuWorld for Aurora", entry.timestamp.c_str());
+
+						// Clickable blue link to jump to copied location
+						int meas = accumulateMeasures(entry.firstTick, TICKS_PER_BEAT, context.score.timeSignatures);
+						std::string locationText = IO::formatString("%s Copied at %s (Measure %d)", ICON_FA_MAP_MARKER_ALT, entry.timestamp.c_str(), meas);
+						ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.40f, 0.70f, 1.0f, 1.0f));
+						ImGui::TextUnformatted(locationText.c_str());
+						if (ImGui::IsItemHovered())
+						{
+							ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+							UI::tooltip(IO::formatString("Click to jump timeline to Measure %d (Tick %d)", meas, entry.firstTick).c_str());
+						}
+						if (ImGui::IsItemClicked(ImGuiMouseButton_Left))
+						{
+							if (timeline)
+							{
+								timeline->scrollTimeline(context, entry.firstTick);
+							}
+							context.cursorTick = entry.firstTick;
+						}
 						ImGui::PopStyleColor();
 
 						if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
@@ -1415,8 +1443,8 @@ namespace MikuMikuWorld
 
 						// Column 3: Actions (3 rows)
 						ImGui::TableSetColumnIndex(2);
-						float actionBtnHeight = 24.0f;
-						ImVec2 actionSpacing = ImVec2(0, 3.0f);
+						float actionBtnHeight = 32.0f;
+						ImVec2 actionSpacing = ImVec2(0, 6.0f);
 						ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, actionSpacing);
 						ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.0f, 0.5f));
 
@@ -1477,7 +1505,7 @@ namespace MikuMikuWorld
 
 		if (createPresetDialogOpen)
 		{
-			ImGui::OpenPopup(MODAL_TITLE("create_preset"));
+			ImGui::OpenPopup(MODAL_TITLE("create_preset_copy_history"));
 			createPresetDialogOpen = false;
 		}
 
@@ -1501,7 +1529,8 @@ namespace MikuMikuWorld
 								ImVec2(0.5f, 0.5f));
 		ImGui::SetNextWindowSize(ImVec2(500, 300), ImGuiCond_Always);
 		ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
-		if (ImGui::BeginPopupModal(MODAL_TITLE("create_preset"), NULL, ImGuiWindowFlags_NoResize))
+		ImGui::SetNextWindowFocus();
+		if (ImGui::BeginPopupModal(MODAL_TITLE("create_preset_copy_history"), NULL, ImGuiWindowFlags_NoResize))
 		{
 			ImVec2 padding = ImGui::GetStyle().WindowPadding;
 			ImVec2 spacing = ImGui::GetStyle().ItemSpacing;
