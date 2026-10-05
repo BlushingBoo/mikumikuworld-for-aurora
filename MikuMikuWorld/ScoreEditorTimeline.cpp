@@ -2737,7 +2737,7 @@ namespace MikuMikuWorld
 				tsPreview.skip = edit.timeSkipValue;
 				tsPreview.layer_id = scoreContext.selectedLayer;
 				tsPreview.speedProduct = edit.speedChangeInterpolation || edit.speedChangeSpeedProduct;
-				tsPreview.late = edit.timeSkipLate || ImGui::IsKeyDown(ImGuiKey_Z);
+				tsPreview.late = edit.timeSkipLate;
 
 				drawTimeSkipText(tsPreview, hoverTint, 0, 0, true, true);
 			}
@@ -3034,7 +3034,7 @@ namespace MikuMikuWorld
 				edit.speedChangeInterpolation || edit.speedChangeSpeedProduct,
 				0,
 				"",
-				edit.timeSkipLate || ImGui::IsKeyDown(ImGuiKey_Z)
+				edit.timeSkipLate
 			};
 
 			scoreContext.clearSelection();
