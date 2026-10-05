@@ -630,12 +630,22 @@ namespace MikuMikuWorld
 					std::string comment = entity.contains("comment") ? entity["comment"].template get<std::string>() : "";
 					
 					bool speedProd = false;
+					bool lateVal = false;
 					for (const auto &element : jEntityData)
 					{
-						if (element.contains("name") && (element["name"] == "originalSkip" || element["name"] == "speed_product"))
+						if (element.contains("name"))
 						{
-							speedProd = true;
-							break;
+							if (element["name"] == "originalSkip" || element["name"] == "speed_product")
+							{
+								speedProd = true;
+							}
+							else if (element["name"] == "late")
+							{
+								if (element.contains("value") && element["value"].is_boolean())
+									lateVal = element["value"].get<bool>();
+								else if (element.contains("value") && element["value"].is_number())
+									lateVal = (element["value"].get<int>() != 0);
+							}
 						}
 					}
 					
@@ -654,7 +664,8 @@ namespace MikuMikuWorld
 						width,
 						speedProd,
 						marker,
-						comment
+						comment,
+						lateVal
 					};
 				}
 				else if (sEntityName.find('e') != std::string::npos)
@@ -671,12 +682,22 @@ namespace MikuMikuWorld
 					std::string comment = entity.contains("comment") ? entity["comment"].template get<std::string>() : "";
 					
 					bool speedProd = false;
+					bool lateVal = false;
 					for (const auto &element : jEntityData)
 					{
-						if (element.contains("name") && (element["name"] == "originalSkip" || element["name"] == "speed_product"))
+						if (element.contains("name"))
 						{
-							speedProd = true;
-							break;
+							if (element["name"] == "originalSkip" || element["name"] == "speed_product")
+							{
+								speedProd = true;
+							}
+							else if (element["name"] == "late")
+							{
+								if (element.contains("value") && element["value"].is_boolean())
+									lateVal = element["value"].get<bool>();
+								else if (element.contains("value") && element["value"].is_number())
+									lateVal = (element["value"].get<int>() != 0);
+							}
 						}
 					}
 					
@@ -699,7 +720,8 @@ namespace MikuMikuWorld
 						width,
 						speedProd,
 						marker,
-						comment
+						comment,
+						lateVal
 					};
 				}
 			}
@@ -1520,6 +1542,13 @@ namespace MikuMikuWorld
 											 });
 					}
 
+					if (ts.late)
+					{
+						entityData.push_back({{"name", "late"},
+											  {"value", true},
+											 });
+					}
+
 					if (!nextRef.empty())
 					{
 						entityData.push_back({{"name", "next"},
@@ -2112,6 +2141,13 @@ namespace MikuMikuWorld
 												 });
 						}
 
+						if (ts.late)
+						{
+							entityData.push_back({{"name", "late"},
+												  {"value", true},
+												 });
+						}
+
 						if (!nextRef.empty())
 						{
 							entityData.push_back({{"name", "next"},
@@ -2214,6 +2250,10 @@ namespace MikuMikuWorld
 			if (timeSkip.speedProduct)
 			{
 				tsData.push_back({{"name", "originalSkip"}, {"value", timeSkip.skip}});
+			}
+			if (timeSkip.late)
+			{
+				tsData.push_back({{"name", "late"}, {"value", true}});
 			}
 			const auto headSpeedIt = layerHeadSpeedName.find(timeSkip.layer_id);
 			if (headSpeedIt != layerHeadSpeedName.end())
