@@ -1218,11 +1218,18 @@ namespace MikuMikuWorld
 				}
 			}
 
+			if (mouseReleased && ImGui::IsKeyDown(ImGuiKey_Z))
+			{
+				ts.late = !ts.late;
+				edited = true;
+			}
+
 			if (resetProps)
 			{
-				if (ts.speedProduct)
+				if (ts.speedProduct || ts.late)
 				{
 					ts.speedProduct = false;
+					ts.late = false;
 					edited = true;
 				}
 			}
@@ -2726,6 +2733,7 @@ namespace MikuMikuWorld
 				tsPreview.skip = edit.timeSkipValue;
 				tsPreview.layer_id = scoreContext.selectedLayer;
 				tsPreview.speedProduct = edit.speedChangeInterpolation || edit.speedChangeSpeedProduct;
+				tsPreview.late = edit.timeSkipLate || ImGui::IsKeyDown(ImGuiKey_Z);
 
 				drawTimeSkipText(tsPreview, hoverTint, 0, 0, true, true);
 			}
@@ -3021,7 +3029,8 @@ namespace MikuMikuWorld
 				(float)edit.noteWidth,
 				edit.speedChangeInterpolation || edit.speedChangeSpeedProduct,
 				0,
-				""
+				"",
+				edit.timeSkipLate || ImGui::IsKeyDown(ImGuiKey_Z)
 			};
 
 			scoreContext.clearSelection();
@@ -5733,8 +5742,9 @@ namespace MikuMikuWorld
 		{
 			bool YKeyActive = ImGui::IsKeyDown(ImGuiKey_Y);
 			bool QKeyActive = ImGui::IsKeyDown(ImGuiKey_Q);
+			bool ZKeyActive = ImGui::IsKeyDown(ImGuiKey_Z);
 
-			if (YKeyActive || QKeyActive)
+			if (YKeyActive || QKeyActive || ZKeyActive)
 			{
 				Score prev = scoreContext.score;
 				bool edited = false;
@@ -5749,7 +5759,8 @@ namespace MikuMikuWorld
 					if (it != scoreContext.score.timeSkips.end())
 					{
 						if (YKeyActive) { it->second.speedProduct = true; edited = true; }
-						if (QKeyActive) { it->second.speedProduct = false; edited = true; }
+						if (QKeyActive) { it->second.speedProduct = false; it->second.late = false; edited = true; }
+						if (ZKeyActive) { it->second.late = !it->second.late; edited = true; }
 					}
 				}
 
@@ -6537,6 +6548,14 @@ namespace MikuMikuWorld
 				{
 					Score prev = scoreContext.score;
 					scoreContext.pushHistory("Change speed product", prev, scoreContext.score);
+				}
+				UI::endPropertyColumns();
+
+				UI::beginPropertyColumns("time_skip_late");
+				if (UI::addCheckboxProperty(getString("late"), timeSkip.late))
+				{
+					Score prev = scoreContext.score;
+					scoreContext.pushHistory("Change time skip late", prev, scoreContext.score);
 				}
 				UI::endPropertyColumns();
 

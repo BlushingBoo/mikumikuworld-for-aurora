@@ -358,7 +358,6 @@ namespace MikuMikuWorld
 
 		settingsWindow.update(context);
 		aboutDialog.update();
-		copyHistoryWindow.update(context, presetManager, copyHistoryManager, &timeline);
 
 		if (config.firstRun)
 		{
@@ -429,6 +428,8 @@ namespace MikuMikuWorld
 			waypointsWindow.update(context, timeline);
 		}
 		ImGui::End();
+
+		copyHistoryWindow.update(context, presetManager, copyHistoryManager, &timeline);
 
 #ifdef DEBUG
 		if (showImGuiDemoWindow)
