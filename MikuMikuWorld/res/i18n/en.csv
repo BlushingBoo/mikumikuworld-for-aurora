@@ -533,3 +533,11 @@ toggle_show_all_layers,Toggle show all layers
 estimate_bpm,Estimate BPM
 theoretical_bpm,Theoretical BPM
 beats,Beats
+speed_changes_only,Speed Changes
+time_skips,Timeskips
+note_hiders,Note Hiders
+connector_hiders,Connector Hiders
+sublayers,Sublayers
+hidden_notes,Hidden Notes
+pin,Pin
+unpin,Unpin

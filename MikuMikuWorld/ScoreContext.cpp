@@ -105,7 +105,8 @@ namespace MikuMikuWorld
 		}
 
 		const auto prev = score;
-		ungroupPartialSublayers(noteList, highSpeedChangeList, timeSkipList, hiderList);
+		const auto actuallyDeletedNotes = getNotesActuallyDeleted(noteList);
+		ungroupPartialSublayers(actuallyDeletedNotes, highSpeedChangeList, timeSkipList, hiderList);
 
 		auto edited = false;
 		for (const auto &id : noteList)
@@ -1339,6 +1340,53 @@ namespace MikuMikuWorld
 		}
 	}
 
+	std::unordered_set<int> ScoreContext::getNotesActuallyDeleted(const std::unordered_set<int>& noteList) const
+	{
+		std::unordered_set<int> actuallyDeleted;
+		for (const int id : noteList)
+		{
+			const auto it = score.notes.find(id);
+			if (it == score.notes.end())
+				continue;
+
+			const Note& note = it->second;
+			if (!note.isHoldStart(score.holdNotes) && !note.isHoldEnd(score.holdNotes))
+			{
+				actuallyDeleted.insert(id);
+			}
+			else if (note.isHoldStart(score.holdNotes))
+			{
+				if (score.holdNotes.find(note.ID) != score.holdNotes.end())
+				{
+					const HoldNote& hold = score.holdNotes.at(note.ID);
+					actuallyDeleted.insert(hold.hold_start.ID);
+					actuallyDeleted.insert(hold.hold_end.ID);
+					for (const auto& step : hold.steps)
+					{
+						actuallyDeleted.insert(step.ID);
+					}
+				}
+				else
+				{
+					actuallyDeleted.insert(id);
+				}
+			}
+			else
+			{
+				actuallyDeleted.insert(note.ID);
+				if (score.holdNotes.find(note.parentID) != score.holdNotes.end())
+				{
+					const HoldNote& hold = score.holdNotes.at(note.parentID);
+					if (hold.steps.empty())
+					{
+						actuallyDeleted.insert(hold.hold_start.ID);
+					}
+				}
+			}
+		}
+		return actuallyDeleted;
+	}
+
 	std::unordered_set<int> ScoreContext::getExpandedNotes(const std::unordered_set<int>& notesToProcess) const
 	{
 		std::unordered_set<int> expanded = notesToProcess;
@@ -1364,11 +1412,12 @@ namespace MikuMikuWorld
 	std::unordered_set<int> ScoreContext::getPartialSublayerIDs(const std::unordered_set<int>& notesToProcess,
 	                                                            const std::unordered_set<int>& scToProcess,
 	                                                            const std::unordered_set<int>& tsToProcess,
-	                                                            const std::unordered_set<int>& hidersToProcess)
+	                                                            const std::unordered_set<int>& hidersToProcess,
+	                                                            bool expandHolds)
 	{
-		const auto expandedNotes = getExpandedNotes(notesToProcess);
+		const auto& notesToCheck = expandHolds ? getExpandedNotes(notesToProcess) : notesToProcess;
 		std::unordered_map<int, int> selectedCounts;
-		for (const int id : expandedNotes)
+		for (const int id : notesToCheck)
 		{
 			const auto it = score.notes.find(id);
 			if (it != score.notes.end() && it->second.sublayer_id != 0)
@@ -1564,7 +1613,7 @@ namespace MikuMikuWorld
 
 		auto data = jsonIO::serializeSelection(score, selectedNotes, copyableSpeedChanges, selectedTimeSkips, selectedHiders, minTick);
 
-		const auto partialSublayers = getPartialSublayerIDs(selectedNotes, copyableSpeedChanges, selectedTimeSkips, selectedHiders);
+		const auto partialSublayers = getPartialSublayerIDs(selectedNotes, copyableSpeedChanges, selectedTimeSkips, selectedHiders, true);
 		stripPartialSublayersFromJSON(data, partialSublayers);
 
 		std::string clipboard{CLIPBOARD_SIGNATURE};

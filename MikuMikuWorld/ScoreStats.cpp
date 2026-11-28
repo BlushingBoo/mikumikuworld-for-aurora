@@ -32,6 +32,12 @@ namespace MikuMikuWorld
 		holds = holds_from_start = holds_in_segment = 0u;
 		ticks = ticks_from_start = ticks_in_segment = 0u;
 		speed_changes = speed_changes_from_start = speed_changes_in_segment = 0u;
+		speed_changes_only = speed_changes_only_from_start = speed_changes_only_in_segment = 0u;
+		time_skips = time_skips_from_start = time_skips_in_segment = 0u;
+		note_hiders = note_hiders_from_start = note_hiders_in_segment = 0u;
+		connector_hiders = connector_hiders_from_start = connector_hiders_in_segment = 0u;
+		hidden_notes = hidden_notes_from_start = hidden_notes_in_segment = 0u;
+		sublayers = sublayers_from_start = sublayers_in_segment = 0u;
 		total = total_from_start = total_in_segment = 0u;
 		combo = combo_from_start = combo_in_segment = 0u;
 		npm = npm_from_start = npm_in_segment = 0.f;
@@ -64,6 +70,20 @@ namespace MikuMikuWorld
 				std::ranges::count_if(score.timeSkips, [cursorTick](const auto &s) { return s.second.tick <= cursorTick; }) +
 				std::ranges::count_if(score.hiders, [cursorTick](const auto &s) { return s.second.tick <= cursorTick; });
 
+			speed_changes_only = score.speedChanges.size();
+			speed_changes_only_from_start = std::ranges::count_if(score.speedChanges, [cursorTick](const auto &s) { return s.second.tick <= cursorTick; });
+
+			time_skips = score.timeSkips.size();
+			time_skips_from_start = std::ranges::count_if(score.timeSkips, [cursorTick](const auto &s) { return s.second.tick <= cursorTick; });
+
+			note_hiders = std::ranges::count_if(score.hiders, [](const auto &h) { return !h.second.isConnector; });
+			note_hiders_from_start = std::ranges::count_if(score.hiders, [cursorTick](const auto &h) { return !h.second.isConnector && h.second.tick <= cursorTick; });
+
+			connector_hiders = std::ranges::count_if(score.hiders, [](const auto &h) { return h.second.isConnector; });
+			connector_hiders_from_start = std::ranges::count_if(score.hiders, [cursorTick](const auto &h) { return h.second.isConnector && h.second.tick <= cursorTick; });
+
+			hidden_notes = hidden_notes_from_start = hidden_notes_in_segment = 0u;
+
 			int lowerWaypointTick = 0;
 			int upperWaypointTick = INT_MAX;
 			if (!score.waypoints.empty())
@@ -81,6 +101,38 @@ namespace MikuMikuWorld
 			speed_changes_in_segment = std::ranges::count_if(score.speedChanges, [lowerWaypointTick, upperWaypointTick](const auto &s) { return s.second.tick >= lowerWaypointTick && s.second.tick < upperWaypointTick; }) +
 				std::ranges::count_if(score.timeSkips, [lowerWaypointTick, upperWaypointTick](const auto &s) { return s.second.tick >= lowerWaypointTick && s.second.tick < upperWaypointTick; }) +
 				std::ranges::count_if(score.hiders, [lowerWaypointTick, upperWaypointTick](const auto &s) { return s.second.tick >= lowerWaypointTick && s.second.tick < upperWaypointTick; });
+
+			speed_changes_only_in_segment = std::ranges::count_if(score.speedChanges, [lowerWaypointTick, upperWaypointTick](const auto &s) { return s.second.tick >= lowerWaypointTick && s.second.tick < upperWaypointTick; });
+			time_skips_in_segment = std::ranges::count_if(score.timeSkips, [lowerWaypointTick, upperWaypointTick](const auto &s) { return s.second.tick >= lowerWaypointTick && s.second.tick < upperWaypointTick; });
+			note_hiders_in_segment = std::ranges::count_if(score.hiders, [lowerWaypointTick, upperWaypointTick](const auto &h) { return !h.second.isConnector && h.second.tick >= lowerWaypointTick && h.second.tick < upperWaypointTick; });
+			connector_hiders_in_segment = std::ranges::count_if(score.hiders, [lowerWaypointTick, upperWaypointTick](const auto &h) { return h.second.isConnector && h.second.tick >= lowerWaypointTick && h.second.tick < upperWaypointTick; });
+
+			sublayers = sublayers_from_start = sublayers_in_segment = 0u;
+			for (uint8_t subId : score.sublayers)
+			{
+				int minModTick = INT_MAX;
+				for (const auto &[_, sc] : score.speedChanges)
+				{
+					if (sc.sublayer_id == subId && sc.tick < minModTick)
+						minModTick = sc.tick;
+				}
+				for (const auto &[_, ts] : score.timeSkips)
+				{
+					if (ts.sublayer_id == subId && ts.tick < minModTick)
+						minModTick = ts.tick;
+				}
+				for (const auto &[_, h] : score.hiders)
+				{
+					if (h.sublayer_id == subId && h.tick < minModTick)
+						minModTick = h.tick;
+				}
+				if (minModTick != INT_MAX)
+				{
+					sublayers++;
+					if (minModTick <= cursorTick) sublayers_from_start++;
+					if (minModTick >= lowerWaypointTick && minModTick < upperWaypointTick) sublayers_in_segment++;
+				}
+			}
 
 			total = speed_changes;
 			total_from_start = speed_changes_from_start;
@@ -209,18 +261,18 @@ namespace MikuMikuWorld
 				note.tick >= lowerWaypointTick && note.tick < upperWaypointTick;
 		});
 
-		const auto hidden_notes = std::ranges::count_if(score.notes, [](const auto &n)
+		hidden_notes = std::ranges::count_if(score.notes, [](const auto &n)
 		{
 			return n.second.getStepType() == HoldStepType::Hidden;
 		});
 
-		const auto hidden_notes_from_start = std::ranges::count_if(score.notes, [cursorTick](const auto &n)
+		hidden_notes_from_start = std::ranges::count_if(score.notes, [cursorTick](const auto &n)
 		{
 			const Note &note = n.second;
 			return note.getStepType() == HoldStepType::Hidden && note.tick <= cursorTick;
 		});
 
-		const auto hidden_notes_in_segment = std::ranges::count_if(score.notes, [lowerWaypointTick, upperWaypointTick](const auto &n)
+		hidden_notes_in_segment = std::ranges::count_if(score.notes, [lowerWaypointTick, upperWaypointTick](const auto &n)
 		{
 			const Note &note = n.second;
 			return note.getStepType() == HoldStepType::Hidden &&
@@ -262,6 +314,69 @@ namespace MikuMikuWorld
 		speed_changes_in_segment = std::ranges::count_if(score.speedChanges, [lowerWaypointTick, upperWaypointTick](const auto &s) { return s.second.tick >= lowerWaypointTick && s.second.tick < upperWaypointTick; }) +
 			std::ranges::count_if(score.timeSkips, [lowerWaypointTick, upperWaypointTick](const auto &s) { return s.second.tick >= lowerWaypointTick && s.second.tick < upperWaypointTick; }) +
 			std::ranges::count_if(score.hiders, [lowerWaypointTick, upperWaypointTick](const auto &s) { return s.second.tick >= lowerWaypointTick && s.second.tick < upperWaypointTick; });
+
+		speed_changes_only = score.speedChanges.size();
+		speed_changes_only_from_start = std::ranges::count_if(score.speedChanges, [cursorTick](const auto &s) { return s.second.tick <= cursorTick; });
+		speed_changes_only_in_segment = std::ranges::count_if(score.speedChanges, [lowerWaypointTick, upperWaypointTick](const auto &s) { return s.second.tick >= lowerWaypointTick && s.second.tick < upperWaypointTick; });
+
+		time_skips = score.timeSkips.size();
+		time_skips_from_start = std::ranges::count_if(score.timeSkips, [cursorTick](const auto &s) { return s.second.tick <= cursorTick; });
+		time_skips_in_segment = std::ranges::count_if(score.timeSkips, [lowerWaypointTick, upperWaypointTick](const auto &s) { return s.second.tick >= lowerWaypointTick && s.second.tick < upperWaypointTick; });
+
+		note_hiders = std::ranges::count_if(score.hiders, [](const auto &h) { return !h.second.isConnector; });
+		note_hiders_from_start = std::ranges::count_if(score.hiders, [cursorTick](const auto &h) { return !h.second.isConnector && h.second.tick <= cursorTick; });
+		note_hiders_in_segment = std::ranges::count_if(score.hiders, [lowerWaypointTick, upperWaypointTick](const auto &h) { return !h.second.isConnector && h.second.tick >= lowerWaypointTick && h.second.tick < upperWaypointTick; });
+
+		connector_hiders = std::ranges::count_if(score.hiders, [](const auto &h) { return h.second.isConnector; });
+		connector_hiders_from_start = std::ranges::count_if(score.hiders, [cursorTick](const auto &h) { return h.second.isConnector && h.second.tick <= cursorTick; });
+		connector_hiders_in_segment = std::ranges::count_if(score.hiders, [lowerWaypointTick, upperWaypointTick](const auto &h) { return h.second.isConnector && h.second.tick >= lowerWaypointTick && h.second.tick < upperWaypointTick; });
+
+		sublayers = 0u;
+		sublayers_from_start = 0u;
+		sublayers_in_segment = 0u;
+		for (uint8_t subId : score.sublayers)
+		{
+			int minNonModTick = INT_MAX;
+			int minModTick = INT_MAX;
+
+			for (const auto &[_, n] : score.notes)
+			{
+				if (n.sublayer_id == subId)
+				{
+					if (n.tick < minNonModTick)
+						minNonModTick = n.tick;
+				}
+			}
+
+			if (minNonModTick == INT_MAX)
+			{
+				for (const auto &[_, sc] : score.speedChanges)
+				{
+					if (sc.sublayer_id == subId && sc.tick < minModTick)
+						minModTick = sc.tick;
+				}
+				for (const auto &[_, ts] : score.timeSkips)
+				{
+					if (ts.sublayer_id == subId && ts.tick < minModTick)
+						minModTick = ts.tick;
+				}
+				for (const auto &[_, h] : score.hiders)
+				{
+					if (h.sublayer_id == subId && h.tick < minModTick)
+						minModTick = h.tick;
+				}
+			}
+
+			int refTick = (minNonModTick != INT_MAX) ? minNonModTick : minModTick;
+			if (refTick != INT_MAX)
+			{
+				sublayers++;
+				if (refTick <= cursorTick)
+					sublayers_from_start++;
+				if (refTick >= lowerWaypointTick && refTick < upperWaypointTick)
+					sublayers_in_segment++;
+			}
+		}
 
 		total = score.notes.size() + speed_changes;
 		total_from_start = std::ranges::count_if(score.notes, [cursorTick](const auto &n)

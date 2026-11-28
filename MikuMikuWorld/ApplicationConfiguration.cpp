@@ -97,6 +97,24 @@ namespace MikuMikuWorld
 			hold_extension_beat_weight = jsonIO::tryGetValue<float>(config["timeline"], "hold_extension_beat_weight", 1.f);
 			hold_extension_lane_weight = jsonIO::tryGetValue<float>(config["timeline"], "hold_extension_lane_weight", 1.f);
 			hold_mid_npm_weight = jsonIO::tryGetValue<float>(config["timeline"], "hold_mid_npm_weight", 1.f);
+			statsShowTaps = jsonIO::tryGetValue<bool>(config["timeline"], "stats_show_taps", true);
+			statsShowFlicks = jsonIO::tryGetValue<bool>(config["timeline"], "stats_show_flicks", true);
+			statsShowHolds = jsonIO::tryGetValue<bool>(config["timeline"], "stats_show_holds", true);
+			statsShowHoldTicks = jsonIO::tryGetValue<bool>(config["timeline"], "stats_show_hold_ticks", true);
+			statsShowModifiers = jsonIO::tryGetValue<bool>(config["timeline"], "stats_show_modifiers", true);
+			statsShowSpeedChanges = jsonIO::tryGetValue<bool>(config["timeline"], "stats_show_speed_changes", false);
+			statsShowTimeSkips = jsonIO::tryGetValue<bool>(config["timeline"], "stats_show_time_skips", false);
+			statsShowNoteHiders = jsonIO::tryGetValue<bool>(config["timeline"], "stats_show_note_hiders", false);
+			statsShowConnectorHiders = jsonIO::tryGetValue<bool>(config["timeline"], "stats_show_connector_hiders", false);
+			statsShowSublayers = jsonIO::tryGetValue<bool>(config["timeline"], "stats_show_sublayers", false);
+			statsShowHiddenNotes = jsonIO::tryGetValue<bool>(config["timeline"], "stats_show_hidden_notes", false);
+			statsShowTotal = jsonIO::tryGetValue<bool>(config["timeline"], "stats_show_total", true);
+			statsShowCombo = jsonIO::tryGetValue<bool>(config["timeline"], "stats_show_combo", true);
+			statsShowNpm = jsonIO::tryGetValue<bool>(config["timeline"], "stats_show_npm", true);
+			statsShowNps = jsonIO::tryGetValue<bool>(config["timeline"], "stats_show_nps", false);
+			statsShowAvgDiff = jsonIO::tryGetValue<bool>(config["timeline"], "stats_show_avg_diff", true);
+			statsShowHardestSegment = jsonIO::tryGetValue<bool>(config["timeline"], "stats_show_hardest_segment", true);
+			statsShowEasiestSegment = jsonIO::tryGetValue<bool>(config["timeline"], "stats_show_easiest_segment", true);
 			base_health_per_minute = jsonIO::tryGetValue<float>(config["timeline"], "base_health_per_minute", 8.f);
 			health_npm_threshold = jsonIO::tryGetValue<float>(config["timeline"], "health_npm_threshold", 60.f);
 			drawNoteOverlapWarnGlow = jsonIO::tryGetValue<bool>(config["timeline"], "drawNoteOverlapWarnGlow", true);
@@ -300,6 +318,24 @@ namespace MikuMikuWorld
 			{ "hold_extension_beat_weight", hold_extension_beat_weight },
 			{ "hold_extension_lane_weight", hold_extension_lane_weight },
 			{ "hold_mid_npm_weight", hold_mid_npm_weight },
+			{ "stats_show_taps", statsShowTaps },
+			{ "stats_show_flicks", statsShowFlicks },
+			{ "stats_show_holds", statsShowHolds },
+			{ "stats_show_hold_ticks", statsShowHoldTicks },
+			{ "stats_show_modifiers", statsShowModifiers },
+			{ "stats_show_speed_changes", statsShowSpeedChanges },
+			{ "stats_show_time_skips", statsShowTimeSkips },
+			{ "stats_show_note_hiders", statsShowNoteHiders },
+			{ "stats_show_connector_hiders", statsShowConnectorHiders },
+			{ "stats_show_sublayers", statsShowSublayers },
+			{ "stats_show_hidden_notes", statsShowHiddenNotes },
+			{ "stats_show_total", statsShowTotal },
+			{ "stats_show_combo", statsShowCombo },
+			{ "stats_show_npm", statsShowNpm },
+			{ "stats_show_nps", statsShowNps },
+			{ "stats_show_avg_diff", statsShowAvgDiff },
+			{ "stats_show_hardest_segment", statsShowHardestSegment },
+			{ "stats_show_easiest_segment", statsShowEasiestSegment },
 			{ "base_health_per_minute", base_health_per_minute },
 			{ "health_npm_threshold", health_npm_threshold },
 			{ "drawNoteOverlapWarnGlow", drawNoteOverlapWarnGlow },
@@ -400,6 +436,24 @@ namespace MikuMikuWorld
 		hold_extension_beat_weight = 1.f;
 		hold_extension_lane_weight = 1.f;
 		hold_mid_npm_weight = 1.f;
+		statsShowTaps = true;
+		statsShowFlicks = true;
+		statsShowHolds = true;
+		statsShowHoldTicks = true;
+		statsShowModifiers = true;
+		statsShowSpeedChanges = false;
+		statsShowTimeSkips = false;
+		statsShowNoteHiders = false;
+		statsShowConnectorHiders = false;
+		statsShowSublayers = false;
+		statsShowHiddenNotes = false;
+		statsShowTotal = true;
+		statsShowCombo = true;
+		statsShowNpm = true;
+		statsShowNps = false;
+		statsShowAvgDiff = true;
+		statsShowHardestSegment = true;
+		statsShowEasiestSegment = true;
 		base_health_per_minute = 8.f;
 		health_npm_threshold = 60.f;
 		doubleInterpolationDensity = 30;

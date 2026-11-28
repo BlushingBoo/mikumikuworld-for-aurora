@@ -203,8 +203,9 @@ namespace MikuMikuWorld
 		void copySelection();
 		void expandSublayerSelection();
 		void deselectSublayer(int sublayer_id);
+		std::unordered_set<int> getNotesActuallyDeleted(const std::unordered_set<int>& noteList) const;
 		std::unordered_set<int> getExpandedNotes(const std::unordered_set<int>& notesToProcess) const;
-		std::unordered_set<int> getPartialSublayerIDs(const std::unordered_set<int>& notesToProcess, const std::unordered_set<int>& scToProcess, const std::unordered_set<int>& tsToProcess, const std::unordered_set<int>& hidersToProcess);
+		std::unordered_set<int> getPartialSublayerIDs(const std::unordered_set<int>& notesToProcess, const std::unordered_set<int>& scToProcess, const std::unordered_set<int>& tsToProcess, const std::unordered_set<int>& hidersToProcess, bool expandHolds = false);
 		void ungroupPartialSublayers(const std::unordered_set<int>& notesToProcess, const std::unordered_set<int>& scToProcess, const std::unordered_set<int>& tsToProcess, const std::unordered_set<int>& hidersToProcess);
 		void paste(const bool flip);
 		void duplicateSelection(const bool flip);

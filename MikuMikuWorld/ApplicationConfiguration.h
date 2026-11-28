@@ -162,6 +162,25 @@ namespace MikuMikuWorld
 		/// @brief Useful when there are a lot of mids compared to the other note types
 		float hold_mid_npm_weight{};
 
+		bool statsShowTaps{ true };
+		bool statsShowFlicks{ true };
+		bool statsShowHolds{ true };
+		bool statsShowHoldTicks{ true };
+		bool statsShowModifiers{ true };
+		bool statsShowSpeedChanges{ false };
+		bool statsShowTimeSkips{ false };
+		bool statsShowNoteHiders{ false };
+		bool statsShowConnectorHiders{ false };
+		bool statsShowSublayers{ false };
+		bool statsShowHiddenNotes{ false };
+		bool statsShowTotal{ true };
+		bool statsShowCombo{ true };
+		bool statsShowNpm{ true };
+		bool statsShowNps{ false };
+		bool statsShowAvgDiff{ true };
+		bool statsShowHardestSegment{ true };
+		bool statsShowEasiestSegment{ true };
+
 		int maxCopyHistoryEntries{ 25 };
 
 		bool autoSaveEnabled;

@@ -18,6 +18,7 @@ namespace MikuMikuWorld
 		nlohmann::json data;
 		std::shared_ptr<Texture> thumbnail;
 		std::string timestamp;
+		bool pinned{ false };
 	};
 
 	class CopyHistoryManager
@@ -28,6 +29,7 @@ namespace MikuMikuWorld
 	public:
 		void addEntry(const ScoreContext::SelectionStats& stats, const nlohmann::json& data, const uint8_t* rgbaPixels, int width, int height, int maxEntries = 25, int firstTick = 0);
 		void removeEntry(int id);
+		void togglePin(int id);
 		void clear();
 		const std::vector<CopyHistoryEntry>& getEntries() const { return history; }
 		size_t count() const { return history.size(); }

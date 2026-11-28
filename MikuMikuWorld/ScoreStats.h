@@ -49,6 +49,42 @@ namespace MikuMikuWorld
 
 		uint16_t speed_changes_in_segment;
 
+		uint16_t speed_changes_only;
+
+		uint16_t speed_changes_only_from_start;
+
+		uint16_t speed_changes_only_in_segment;
+
+		uint16_t time_skips;
+
+		uint16_t time_skips_from_start;
+
+		uint16_t time_skips_in_segment;
+
+		uint16_t note_hiders;
+
+		uint16_t note_hiders_from_start;
+
+		uint16_t note_hiders_in_segment;
+
+		uint16_t connector_hiders;
+
+		uint16_t connector_hiders_from_start;
+
+		uint16_t connector_hiders_in_segment;
+
+		uint16_t hidden_notes;
+
+		uint16_t hidden_notes_from_start;
+
+		uint16_t hidden_notes_in_segment;
+
+		uint16_t sublayers;
+
+		uint16_t sublayers_from_start;
+
+		uint16_t sublayers_in_segment;
+
 		uint16_t total;
 
 		uint16_t total_from_start;

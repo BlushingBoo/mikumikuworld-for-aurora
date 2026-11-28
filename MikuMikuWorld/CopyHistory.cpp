@@ -30,17 +30,58 @@ namespace MikuMikuWorld
 		entry.data = data;
 		entry.thumbnail = thumb;
 		entry.timestamp = timeStr;
+		entry.pinned = false;
 
-		history.insert(history.begin(), entry);
+		// Insert immediately after all pinned entries (below pinned entries, top of unpinned)
+		auto insertPos = std::find_if(history.begin(), history.end(), [](const CopyHistoryEntry& e) { return !e.pinned; });
+		history.insert(insertPos, entry);
 
 		size_t limit = maxEntries > 0 ? static_cast<size_t>(maxEntries) : 25;
 		while (history.size() > limit)
 		{
-			if (history.back().thumbnail)
+			// Evict the oldest unpinned entry first
+			auto it = std::find_if(history.rbegin(), history.rend(), [](const CopyHistoryEntry& e) { return !e.pinned; });
+			if (it != history.rend())
 			{
-				history.back().thumbnail->dispose();
+				if (it->thumbnail)
+				{
+					it->thumbnail->dispose();
+				}
+				history.erase(std::next(it).base());
 			}
-			history.pop_back();
+			else
+			{
+				if (history.back().thumbnail)
+				{
+					history.back().thumbnail->dispose();
+				}
+				history.pop_back();
+			}
+		}
+	}
+
+	void CopyHistoryManager::togglePin(int id)
+	{
+		auto it = std::find_if(history.begin(), history.end(), [id](const CopyHistoryEntry& e) { return e.id == id; });
+		if (it == history.end())
+			return;
+
+		CopyHistoryEntry entry = std::move(*it);
+		history.erase(it);
+
+		if (!entry.pinned)
+		{
+			// Pinning: move to the bottom of the pinned list (below all other pinned entries)
+			entry.pinned = true;
+			auto insertPos = std::find_if(history.begin(), history.end(), [](const CopyHistoryEntry& e) { return !e.pinned; });
+			history.insert(insertPos, std::move(entry));
+		}
+		else
+		{
+			// Unpinning: move to the top of unpinned entries
+			entry.pinned = false;
+			auto insertPos = std::find_if(history.begin(), history.end(), [](const CopyHistoryEntry& e) { return !e.pinned; });
+			history.insert(insertPos, std::move(entry));
 		}
 	}
 

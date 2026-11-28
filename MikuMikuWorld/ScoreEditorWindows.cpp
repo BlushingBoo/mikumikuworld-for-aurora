@@ -145,103 +145,221 @@ namespace MikuMikuWorld
 				ImGui::TableSetupColumn("Up to cursor");
 				ImGui::TableHeadersRow();
 
-				ImGui::TableNextColumn();
-				ImGui::Text(getString("taps"));
-				ImGui::TableNextColumn();
-				ImGui::Text("%d", context.scoreStats.taps);
-				ImGui::TableNextColumn();
-				ImGui::Text("%d", context.scoreStats.taps_in_segment);
-				ImGui::TableNextColumn();
-				ImGui::Text("%d", context.scoreStats.taps_from_start);
+				if (config.statsShowTaps)
+				{
+					ImGui::TableNextColumn();
+					ImGui::Text(getString("taps"));
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.taps);
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.taps_in_segment);
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.taps_from_start);
+				}
 
-				ImGui::TableNextColumn();
-				ImGui::Text(getString("flicks"));
-				ImGui::TableNextColumn();
-				ImGui::Text("%d", context.scoreStats.flicks);
-				ImGui::TableNextColumn();
-				ImGui::Text("%d", context.scoreStats.flicks_in_segment);
-				ImGui::TableNextColumn();
-				ImGui::Text("%d", context.scoreStats.flicks_from_start);
+				if (config.statsShowFlicks)
+				{
+					ImGui::TableNextColumn();
+					ImGui::Text(getString("flicks"));
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.flicks);
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.flicks_in_segment);
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.flicks_from_start);
+				}
 
-				ImGui::TableNextColumn();
-				ImGui::Text(getString("holds"));
-				ImGui::TableNextColumn();
-				ImGui::Text("%d", context.scoreStats.holds);
-				ImGui::TableNextColumn();
-				ImGui::Text("%d", context.scoreStats.holds_in_segment);
-				ImGui::TableNextColumn();
-				ImGui::Text("%d", context.scoreStats.holds_from_start);
+				if (config.statsShowHolds)
+				{
+					ImGui::TableNextColumn();
+					ImGui::Text(getString("holds"));
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.holds);
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.holds_in_segment);
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.holds_from_start);
+				}
 
-				ImGui::TableNextColumn();
-				ImGui::Text(getString("steps"));
-				ImGui::TableNextColumn();
-				ImGui::Text("%d", context.scoreStats.ticks);
-				ImGui::TableNextColumn();
-				ImGui::Text("%d", context.scoreStats.ticks_in_segment);
-				ImGui::TableNextColumn();
-				ImGui::Text("%d", context.scoreStats.ticks_from_start);
-				ImGui::TableNextColumn();
-				ImGui::Text(getString("speed_changes"));
-				ImGui::TableNextColumn();
-				ImGui::Text("%d", context.scoreStats.speed_changes);
-				ImGui::TableNextColumn();
-				ImGui::Text("%d", context.scoreStats.speed_changes_in_segment);
-				ImGui::TableNextColumn();
-				ImGui::Text("%d", context.scoreStats.speed_changes_from_start);
+				if (config.statsShowHoldTicks)
+				{
+					ImGui::TableNextColumn();
+					ImGui::Text(getString("steps"));
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.ticks);
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.ticks_in_segment);
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.ticks_from_start);
+				}
 
-				ImGui::TableNextColumn();
-				ImGui::Text(getString("total"));
-				ImGui::TableNextColumn();
-				ImGui::Text("%d", context.scoreStats.total);
-				ImGui::TableNextColumn();
-				ImGui::Text("%d", context.scoreStats.total_in_segment);
-				ImGui::TableNextColumn();
-				ImGui::Text("%d", context.scoreStats.total_from_start);
+				if (config.statsShowModifiers)
+				{
+					ImGui::TableNextColumn();
+					ImGui::Text(getString("speed_changes"));
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.speed_changes);
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.speed_changes_in_segment);
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.speed_changes_from_start);
+				}
 
-				ImGui::TableNextColumn();
-				ImGui::Text(getString("combo"));
-				ImGui::TableNextColumn();
-				ImGui::Text("%d", context.scoreStats.combo);
-				ImGui::TableNextColumn();
-				ImGui::Text("%d", context.scoreStats.combo_in_segment);
-				ImGui::TableNextColumn();
-				ImGui::Text("%d", context.scoreStats.combo_from_start);
+				if (config.statsShowSpeedChanges)
+				{
+					ImGui::TableNextColumn();
+					ImGui::Text(getString("speed_changes_only"));
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.speed_changes_only);
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.speed_changes_only_in_segment);
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.speed_changes_only_from_start);
+				}
 
-				ImGui::TableNextColumn();
-				ImGui::Text(getString("notes_per_minute"));
-				ImGui::TableNextColumn();
-				ImGui::Text("%.1f", context.scoreStats.npm);
-				ImGui::TableNextColumn();
-				ImGui::Text("%.1f", context.scoreStats.npm_in_segment);
-				ImGui::TableNextColumn();
-				ImGui::Text("%.1f", context.scoreStats.npm_from_start);
+				if (config.statsShowTimeSkips)
+				{
+					ImGui::TableNextColumn();
+					ImGui::Text(getString("time_skips"));
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.time_skips);
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.time_skips_in_segment);
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.time_skips_from_start);
+				}
 
-				ImGui::TableNextColumn();
-				ImGui::Text(getString("average_difficulty"));
-				ImGui::TableNextColumn();
-				ImGui::Text("%.1f", context.scoreStats.avg_diff);
-				ImGui::TableNextColumn();
-				ImGui::Text("%.1f", context.scoreStats.avg_diff_in_segment);
-				ImGui::TableNextColumn();
-				ImGui::Text("%.1f", context.scoreStats.avg_diff_from_start);
+				if (config.statsShowNoteHiders)
+				{
+					ImGui::TableNextColumn();
+					ImGui::Text(getString("note_hiders"));
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.note_hiders);
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.note_hiders_in_segment);
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.note_hiders_from_start);
+				}
 
-				ImGui::TableNextColumn();
-				ImGui::Text(getString("hardest_segment"));
-				ImGui::TableNextColumn();
-				ImGui::Text("%.1f", context.scoreStats.hardest_segm);
-				ImGui::TableNextColumn();
-				ImGui::Text("");
-				ImGui::TableNextColumn();
-				ImGui::Text("");
+				if (config.statsShowConnectorHiders)
+				{
+					ImGui::TableNextColumn();
+					ImGui::Text(getString("connector_hiders"));
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.connector_hiders);
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.connector_hiders_in_segment);
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.connector_hiders_from_start);
+				}
 
-				ImGui::TableNextColumn();
-				ImGui::Text(getString("easiest_segment"));
-				ImGui::TableNextColumn();
-				ImGui::Text("%.1f", context.scoreStats.easiest_segm);
-				ImGui::TableNextColumn();
-				ImGui::Text("");
-				ImGui::TableNextColumn();
-				ImGui::Text("");
+				if (config.statsShowSublayers)
+				{
+					ImGui::TableNextColumn();
+					ImGui::Text(getString("sublayers"));
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.sublayers);
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.sublayers_in_segment);
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.sublayers_from_start);
+				}
+
+				if (config.statsShowHiddenNotes)
+				{
+					ImGui::TableNextColumn();
+					ImGui::Text(getString("hidden_notes"));
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.hidden_notes);
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.hidden_notes_in_segment);
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.hidden_notes_from_start);
+				}
+
+				if (config.statsShowTotal)
+				{
+					ImGui::TableNextColumn();
+					ImGui::Text(getString("total"));
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.total);
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.total_in_segment);
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.total_from_start);
+				}
+
+				if (config.statsShowCombo)
+				{
+					ImGui::TableNextColumn();
+					ImGui::Text(getString("combo"));
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.combo);
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.combo_in_segment);
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", context.scoreStats.combo_from_start);
+				}
+
+				if (config.statsShowNpm)
+				{
+					ImGui::TableNextColumn();
+					ImGui::Text(getString("notes_per_minute"));
+					ImGui::TableNextColumn();
+					ImGui::Text("%.0f", context.scoreStats.npm);
+					ImGui::TableNextColumn();
+					ImGui::Text("%.0f", context.scoreStats.npm_in_segment);
+					ImGui::TableNextColumn();
+					ImGui::Text("%.0f", context.scoreStats.npm_from_start);
+				}
+
+				if (config.statsShowNps)
+				{
+					ImGui::TableNextColumn();
+					ImGui::Text(getString("notes_per_second"));
+					ImGui::TableNextColumn();
+					ImGui::Text("%.2f", context.scoreStats.npm / 60.0f);
+					ImGui::TableNextColumn();
+					ImGui::Text("%.2f", context.scoreStats.npm_in_segment / 60.0f);
+					ImGui::TableNextColumn();
+					ImGui::Text("%.2f", context.scoreStats.npm_from_start / 60.0f);
+				}
+
+				if (config.statsShowAvgDiff)
+				{
+					ImGui::TableNextColumn();
+					ImGui::Text(getString("average_difficulty"));
+					ImGui::TableNextColumn();
+					ImGui::Text("%.1f", context.scoreStats.avg_diff);
+					ImGui::TableNextColumn();
+					ImGui::Text("%.1f", context.scoreStats.avg_diff_in_segment);
+					ImGui::TableNextColumn();
+					ImGui::Text("%.1f", context.scoreStats.avg_diff_from_start);
+				}
+
+				if (config.statsShowHardestSegment)
+				{
+					ImGui::TableNextColumn();
+					ImGui::Text(getString("hardest_segment"));
+					ImGui::TableNextColumn();
+					ImGui::Text("%.1f", context.scoreStats.hardest_segm);
+					ImGui::TableNextColumn();
+					ImGui::Text("");
+					ImGui::TableNextColumn();
+					ImGui::Text("");
+				}
+
+				if (config.statsShowEasiestSegment)
+				{
+					ImGui::TableNextColumn();
+					ImGui::Text(getString("easiest_segment"));
+					ImGui::TableNextColumn();
+					ImGui::Text("%.1f", context.scoreStats.easiest_segm);
+					ImGui::TableNextColumn();
+					ImGui::Text("");
+					ImGui::TableNextColumn();
+					ImGui::Text("");
+				}
 
 				ImGui::EndTable();
 			}
@@ -1402,6 +1520,7 @@ namespace MikuMikuWorld
 					ImGui::TableHeadersRow();
 
 					int removeId = -1;
+					int pinToggleId = -1;
 
 					for (const auto& entry : entries)
 					{
@@ -1440,8 +1559,10 @@ namespace MikuMikuWorld
 
 						// Clickable blue link to jump to copied location
 						int meas = accumulateMeasures(entry.firstTick, TICKS_PER_BEAT, context.score.timeSignatures);
-						std::string locationText = IO::formatString("%s Copied at %s (Measure %d)", ICON_FA_MAP_MARKER_ALT, entry.timestamp.c_str(), meas);
-						ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.40f, 0.70f, 1.0f, 1.0f));
+						std::string locationText = IO::formatString("%s%s Copied at %s (Measure %d)",
+							entry.pinned ? (std::string(ICON_FA_THUMBTACK) + " [PINNED] ") : "",
+							ICON_FA_MAP_MARKER_ALT, entry.timestamp.c_str(), meas);
+						ImGui::PushStyleColor(ImGuiCol_Text, entry.pinned ? ImVec4(0.95f, 0.75f, 0.25f, 1.0f) : ImVec4(0.40f, 0.70f, 1.0f, 1.0f));
 						ImGui::TextUnformatted(locationText.c_str());
 						if (ImGui::IsItemHovered())
 						{
@@ -1465,10 +1586,10 @@ namespace MikuMikuWorld
 							ImGui::CloseCurrentPopup();
 						}
 
-						// Column 3: Actions (3 rows)
+						// Column 3: Actions (4 rows)
 						ImGui::TableSetColumnIndex(2);
-						float actionBtnHeight = 32.0f;
-						ImVec2 actionSpacing = ImVec2(0, 6.0f);
+						float actionBtnHeight = 25.0f;
+						ImVec2 actionSpacing = ImVec2(0, 4.0f);
 						ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, actionSpacing);
 						ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.0f, 0.5f));
 
@@ -1504,7 +1625,31 @@ namespace MikuMikuWorld
 						if (ImGui::IsItemHovered())
 							UI::tooltip("Save pattern into Presets library");
 
-						// Row 3: Remove Button
+						// Row 3: Pin / Unpin Button
+						if (entry.pinned)
+						{
+							ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.45f, 0.65f, 1.0f));
+							ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.25f, 0.55f, 0.75f, 1.0f));
+							ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.15f, 0.40f, 0.60f, 1.0f));
+							if (ImGui::Button(IO::concat(ICON_FA_THUMBTACK, " Unpin", " ").c_str(), ImVec2(-1, actionBtnHeight)))
+							{
+								pinToggleId = entry.id;
+							}
+							ImGui::PopStyleColor(3);
+							if (ImGui::IsItemHovered())
+								UI::tooltip("Unpin entry from top");
+						}
+						else
+						{
+							if (ImGui::Button(IO::concat(ICON_FA_THUMBTACK, " Pin", " ").c_str(), ImVec2(-1, actionBtnHeight)))
+							{
+								pinToggleId = entry.id;
+							}
+							if (ImGui::IsItemHovered())
+								UI::tooltip("Pin entry to top");
+						}
+
+						// Row 4: Remove Button
 						if (ImGui::Button(IO::concat(ICON_FA_TRASH, " Remove", " ").c_str(), ImVec2(-1, actionBtnHeight)))
 						{
 							removeId = entry.id;
@@ -1519,6 +1664,10 @@ namespace MikuMikuWorld
 
 					ImGui::EndTable();
 
+					if (pinToggleId != -1)
+					{
+						historyManager.togglePin(pinToggleId);
+					}
 					if (removeId != -1)
 					{
 						historyManager.removeEntry(removeId);
@@ -2708,15 +2857,47 @@ namespace MikuMikuWorld
 						UI::beginPropertyColumns("advanced");
 						UI::addCheckboxProperty(getString("show_tick_in_properties"),
 												config.showTickInProperties);
-						UI::addPercentSliderProperty(getString("hold_mid_npm_weight"),
-													 config.hold_mid_npm_weight);
+						UI::endPropertyColumns();
+
+						constexpr ImGuiTreeNodeFlags headerFlags = ImGuiTreeNodeFlags_DefaultOpen;
+						constexpr ImGuiTreeNodeFlags treeNodeFlags = headerFlags | ImGuiTreeNodeFlags_Framed;
+						if (ImGui::TreeNodeEx(getString("statistics"), treeNodeFlags))
+						{
+							UI::beginPropertyColumns("statistics");
+							UI::addPercentSliderProperty(getString("hold_mid_npm_weight"),
+														 config.hold_mid_npm_weight);
+							context.scoreStats.calculateStats(context.score, context.cursorTick);
+							ImGui::Separator();
+
+							UI::addCheckboxProperty(getString("taps"), config.statsShowTaps);
+							UI::addCheckboxProperty(getString("flicks"), config.statsShowFlicks);
+							UI::addCheckboxProperty(getString("holds"), config.statsShowHolds);
+							UI::addCheckboxProperty(getString("steps"), config.statsShowHoldTicks);
+							UI::addCheckboxProperty(getString("speed_changes"), config.statsShowModifiers);
+							UI::addCheckboxProperty(getString("speed_changes_only"), config.statsShowSpeedChanges);
+							UI::addCheckboxProperty(getString("time_skips"), config.statsShowTimeSkips);
+							UI::addCheckboxProperty(getString("note_hiders"), config.statsShowNoteHiders);
+							UI::addCheckboxProperty(getString("connector_hiders"), config.statsShowConnectorHiders);
+							UI::addCheckboxProperty(getString("sublayers"), config.statsShowSublayers);
+							UI::addCheckboxProperty(getString("hidden_notes"), config.statsShowHiddenNotes);
+							UI::addCheckboxProperty(getString("total"), config.statsShowTotal);
+							UI::addCheckboxProperty(getString("combo"), config.statsShowCombo);
+							UI::addCheckboxProperty(getString("notes_per_minute"), config.statsShowNpm);
+							UI::addCheckboxProperty(getString("notes_per_second"), config.statsShowNps);
+							UI::addCheckboxProperty(getString("average_difficulty"), config.statsShowAvgDiff);
+							UI::addCheckboxProperty(getString("hardest_segment"), config.statsShowHardestSegment);
+							UI::addCheckboxProperty(getString("easiest_segment"), config.statsShowEasiestSegment);
+							UI::endPropertyColumns();
+							ImGui::TreePop();
+						}
+
+						UI::beginPropertyColumns("advanced_rest");
 						UI::addFloatProperty(getString("base_health_per_minute"),
 											 config.base_health_per_minute, "%.1f", 0.f, 1000.f, 1.f, 5.f);
 						UI::addFloatProperty(getString("health_npm_threshold"),
 											 config.health_npm_threshold, "%.1f", 1.f, 1000.f, 1.f, 10.f);
 						UI::addIntProperty(getString("double_interpolation_density"),
 										   config.doubleInterpolationDensity, 1, 1000);
-						context.scoreStats.calculateStats(context.score, context.cursorTick);
 						UI::endPropertyColumns();
 					}
 
