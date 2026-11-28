@@ -1311,16 +1311,16 @@ namespace MikuMikuWorld
 
 	void ScoreEditorTimeline::update(ScoreContext& context, EditArgs& edit)
 	{
-		edit.speedChangeInterpolation = ImGui::IsAnyDown(config.input.speedChangeEnableEasing) || ImGui::IsKeyDown(ImGuiKey_Y);
+		const bool easingHeld = ImGui::IsAnyDown(config.input.speedChangeEnableEasing) || ImGui::IsKeyDown(ImGuiKey_Y);
+		const bool connectorModHeld = ImGui::IsAnyDown(config.input.makeHiderConnector) || ImGui::IsKeyDown(ImGuiKey_Z);
+		const bool resetHeld = ImGui::IsKeyDown(ImGuiKey_Q) || ImGui::IsAnyDown(config.input.resetNoteProps);
+
+		edit.speedChangeInterpolation = easingHeld && !resetHeld;
 		edit.speedChangeSpeedProduct = edit.speedChangeInterpolation;
 
-		edit.hiderInterpolation = ImGui::IsKeyDown(ImGuiKey_Y) || ImGui::IsAnyDown(config.input.speedChangeEnableEasing);
+		edit.hiderInterpolation = easingHeld && !resetHeld;
+		edit.timeSkipLate = connectorModHeld && !resetHeld;
 		edit.isConnectorHider = false;
-
-		if (ImGui::IsKeyDown(ImGuiKey_Q) || ImGui::IsAnyDown(config.input.resetNoteProps))
-		{
-			edit.hiderInterpolation = false;
-		}
 
 		drawnOverlapPositions.clear();
 		prevSize = size;
@@ -1368,13 +1368,17 @@ namespace MikuMikuWorld
 			                   bgPos + ImVec2{ bgWidth, bgHeight });
 		}
 
-		if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
+		if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsMouseReleased(ImGuiMouseButton_Left))
 		{
 			isHoldingNote = false;
 			isMovingNote = false;
 			holdingNote = 0;
 		}
-		else if (holdingNote > 0 && context.score.notes.find(holdingNote) == context.score.notes.end())
+		else if (holdingNote > 0 &&
+		         context.score.notes.find(holdingNote) == context.score.notes.end() &&
+		         context.score.speedChanges.find(holdingNote) == context.score.speedChanges.end() &&
+		         context.score.timeSkips.find(holdingNote) == context.score.timeSkips.end() &&
+		         context.score.hiders.find(holdingNote) == context.score.hiders.end())
 		{
 			isHoldingNote = false;
 			isMovingNote = false;
@@ -1853,6 +1857,20 @@ namespace MikuMikuWorld
 
 		// This function updates isHoveringNote and the hovered note ID
 		updateNotes(edit);
+
+		if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
+		{
+			isHoldingNote = false;
+			isMovingNote = false;
+			holdingNote = 0;
+		}
+
+		if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
+		{
+			isHoldingNote = false;
+			isMovingNote = false;
+			holdingNote = 0;
+		}
 
 		if (isHoveringNote)
 		{
@@ -2708,6 +2726,7 @@ namespace MikuMikuWorld
 				scPreview.speed = 1.0f;
 				scPreview.layer_id = scoreContext.selectedLayer;
 				scPreview.interpolation = edit.speedChangeInterpolation;
+				scPreview.speedAddition = edit.timeSkipLate;
 
 				drawSpeedChangeText(scPreview);
 			}
@@ -2769,6 +2788,7 @@ namespace MikuMikuWorld
 				hPreview.layer_id = scoreContext.selectedLayer;
 				hPreview.isConnector = isConnector;
 				hPreview.interpolation = edit.speedChangeInterpolation || edit.hiderInterpolation;
+				hPreview.opacityMultiplication = edit.timeSkipLate;
 
 				drawHiderText(hPreview, hoverTint, 0, 0, true, true);
 			}
@@ -2840,14 +2860,16 @@ namespace MikuMikuWorld
 		inputNotes.holdStep.lane = lane;
 		inputNotes.holdStep.width = width;
 		inputNotes.holdStep.tick = tick;
-		inputNotes.holdStep.setType(flickType == NoteType::Tap ? NoteType::HoldMid : flickType);
-
 		HoldStepType holdStepType = HoldStepType::Normal;
 		if (ImGui::IsAnyDown(config.input.makeMidSkipped))
 			holdStepType = HoldStepType::Skip;
 		else if (ImGui::IsAnyDown(config.input.makeHoldNoteHidden))
 			holdStepType = HoldStepType::Hidden;
 		inputNotes.holdStep.setStepType(holdStepType);
+		inputNotes.holdStep.setType(
+		    (flickType == NoteType::Tap || holdStepType == HoldStepType::Hidden)
+		        ? NoteType::HoldMid
+		        : flickType);
 
 		HoldStepType holdStartEndType = HoldStepType::Normal;
 		if (ImGui::IsAnyDown(config.input.makeHoldNoteHidden))
@@ -2859,7 +2881,10 @@ namespace MikuMikuWorld
 			inputNotes.holdEnd.width = width;
 			inputNotes.holdEnd.tick = tick;
 			inputNotes.holdEnd.setStepType(holdStartEndType);
-			inputNotes.holdEnd.setType(flickType == NoteType::Tap ? NoteType::HoldEnd : flickType);
+			inputNotes.holdEnd.setType(
+			    (flickType == NoteType::Tap || holdStartEndType == HoldStepType::Hidden)
+			        ? NoteType::HoldEnd
+			        : flickType);
 		}
 		else
 		{
@@ -2867,7 +2892,10 @@ namespace MikuMikuWorld
 			inputNotes.holdStart.width = width;
 			inputNotes.holdStart.tick = tick;
 			inputNotes.holdStart.setStepType(holdStartEndType);
-			inputNotes.holdStart.setType(flickType == NoteType::Tap ? NoteType::HoldStart : flickType);
+			inputNotes.holdStart.setType(
+			    (flickType == NoteType::Tap || holdStartEndType == HoldStepType::Hidden)
+			        ? NoteType::HoldStart
+			        : flickType);
 		}
 
 		inputNotes.flickLeft.lane = lane;
@@ -2907,9 +2935,18 @@ namespace MikuMikuWorld
 		};
 
 		inputNotes.tap.customSoundEffect = getNoteSfx(inputNotes.tap.isFlick(), inputNotes.tap.isFlick() ? config.defaultFlickSfx : config.defaultTapSfx);
-		inputNotes.holdStart.customSoundEffect = sfxModifierHeld ? sfx : (CustomSoundEffect)config.defaultHoldStartSfx;
-		inputNotes.holdEnd.customSoundEffect = getNoteSfx(inputNotes.holdEnd.isFlick(), inputNotes.holdEnd.isFlick() ? config.defaultFlickSfx : config.defaultTickSfx);
-		inputNotes.holdStep.customSoundEffect = getNoteSfx(inputNotes.holdStep.isFlick(), inputNotes.holdStep.isFlick() ? config.defaultFlickSfx : config.defaultTickSfx);
+		inputNotes.holdStart.customSoundEffect =
+		    inputNotes.holdStart.getStepType() == HoldStepType::Hidden
+		        ? CustomSoundEffect::Default
+		        : (sfxModifierHeld ? sfx : (CustomSoundEffect)config.defaultHoldStartSfx);
+		inputNotes.holdEnd.customSoundEffect =
+		    inputNotes.holdEnd.getStepType() == HoldStepType::Hidden
+		        ? CustomSoundEffect::Default
+		        : getNoteSfx(inputNotes.holdEnd.isFlick(), inputNotes.holdEnd.isFlick() ? config.defaultFlickSfx : config.defaultTickSfx);
+		inputNotes.holdStep.customSoundEffect =
+		    inputNotes.holdStep.getStepType() == HoldStepType::Hidden
+		        ? CustomSoundEffect::Default
+		        : getNoteSfx(inputNotes.holdStep.isFlick(), inputNotes.holdStep.isFlick() ? config.defaultFlickSfx : config.defaultTickSfx);
 
 		inputNotes.flickLeft.customSoundEffect = sfxModifierHeld ? sfx : (CustomSoundEffect)config.defaultFlickSfx;
 		inputNotes.flickRight.customSoundEffect = sfxModifierHeld ? sfx : (CustomSoundEffect)config.defaultFlickSfx;
@@ -2919,6 +2956,68 @@ namespace MikuMikuWorld
 		inputNotes.holdStart.connectorSfx = connSfxModifierHeld ? connSfx : (CustomSoundEffect)config.defaultConnectorSfx;
 		inputNotes.holdEnd.connectorSfx = connSfxModifierHeld ? connSfx : (CustomSoundEffect)config.defaultConnectorSfx;
 		inputNotes.holdStep.connectorSfx = connSfxModifierHeld ? connSfx : (CustomSoundEffect)config.defaultConnectorSfx;
+
+		ShortenToWindowType shortenType = ShortenToWindowType::None;
+		if (ImGui::IsAnyDown(config.input.shortenToPerfectWindow))
+			shortenType = ShortenToWindowType::Perfect;
+		if (ImGui::IsAnyDown(config.input.shortenToGreatWindow))
+			shortenType = ShortenToWindowType::Great;
+		if (ImGui::IsAnyDown(config.input.shortenToGoodWindow))
+			shortenType = ShortenToWindowType::Good;
+		if (ImGui::IsAnyDown(config.input.resetNoteProps))
+			shortenType = ShortenToWindowType::None;
+
+		inputNotes.tap.earlyWindowShortenType = shortenType;
+		inputNotes.flickLeft.earlyWindowShortenType = shortenType;
+		inputNotes.flickRight.earlyWindowShortenType = shortenType;
+		inputNotes.flickUp.earlyWindowShortenType = shortenType;
+		inputNotes.flickDown.earlyWindowShortenType = shortenType;
+
+		if (inputNotes.holdStep.getStepType() == HoldStepType::Hidden)
+		{
+			inputNotes.holdStep.earlyWindowShortenType = ShortenToWindowType::None;
+		}
+		else if (!inputNotes.holdStep.isFlick() && shortenType == ShortenToWindowType::Good)
+		{
+			if (ImGui::IsAnyDown(config.input.shortenToGreatWindow))
+				inputNotes.holdStep.earlyWindowShortenType = ShortenToWindowType::Great;
+			else if (ImGui::IsAnyDown(config.input.shortenToPerfectWindow))
+				inputNotes.holdStep.earlyWindowShortenType = ShortenToWindowType::Perfect;
+			else
+				inputNotes.holdStep.earlyWindowShortenType = ShortenToWindowType::None;
+		}
+		else
+		{
+			inputNotes.holdStep.earlyWindowShortenType = shortenType;
+		}
+
+		if (insertingHold)
+		{
+			if (inputNotes.holdEnd.getStepType() == HoldStepType::Hidden)
+			{
+				inputNotes.holdEnd.earlyWindowShortenType = ShortenToWindowType::None;
+			}
+			else if (!inputNotes.holdEnd.isFlick() && shortenType == ShortenToWindowType::Good)
+			{
+				if (ImGui::IsAnyDown(config.input.shortenToGreatWindow))
+					inputNotes.holdEnd.earlyWindowShortenType = ShortenToWindowType::Great;
+				else if (ImGui::IsAnyDown(config.input.shortenToPerfectWindow))
+					inputNotes.holdEnd.earlyWindowShortenType = ShortenToWindowType::Perfect;
+				else
+					inputNotes.holdEnd.earlyWindowShortenType = ShortenToWindowType::None;
+			}
+			else
+			{
+				inputNotes.holdEnd.earlyWindowShortenType = shortenType;
+			}
+		}
+		else
+		{
+			inputNotes.holdStart.earlyWindowShortenType =
+			    inputNotes.holdStart.getStepType() == HoldStepType::Hidden
+			        ? ShortenToWindowType::None
+			        : shortenType;
+		}
 
 		bool simlineInvertedHeld = ImGui::IsAnyDown(config.input.makeHiderConnector);
 		inputNotes.tap.hasLine = !simlineInvertedHeld;
@@ -2998,7 +3097,8 @@ namespace MikuMikuWorld
 				(float)speedChangeLaneFromCenterPosition(scoreContext.score, hoverLane, edit.noteWidth),
 				(float)edit.noteWidth,
 				interpolation,
-				false
+				false,
+				edit.timeSkipLate
 			};
 
 			scoreContext.clearSelection();
@@ -3070,7 +3170,7 @@ namespace MikuMikuWorld
 				(float)edit.noteWidth,
 				edit.speedChangeInterpolation || edit.hiderInterpolation,
 				isConnector,
-				false,
+				edit.timeSkipLate,
 				0,
 				""
 			};
@@ -3148,6 +3248,7 @@ namespace MikuMikuWorld
 				tsPreview.skip = edit.timeSkipValue;
 				tsPreview.layer_id = scoreContext.selectedLayer;
 				tsPreview.speedProduct = edit.speedChangeInterpolation || edit.speedChangeSpeedProduct;
+				tsPreview.late = edit.timeSkipLate;
 				drawTimeSkipNote(tsPreview, hoverTint, 0, 0, true, true);
 			}
 			break;
@@ -3180,6 +3281,7 @@ namespace MikuMikuWorld
 				hPreview.layer_id = scoreContext.selectedLayer;
 				hPreview.isConnector = isConnector;
 				hPreview.interpolation = edit.speedChangeInterpolation || edit.hiderInterpolation;
+				hPreview.opacityMultiplication = edit.timeSkipLate;
 				drawHiderNote(hPreview, hoverTint, 0, 0, true, true);
 			}
 			break;
@@ -3208,6 +3310,7 @@ namespace MikuMikuWorld
 				scPreview.speed = 1.0f;
 				scPreview.layer_id = scoreContext.selectedLayer;
 				scPreview.interpolation = edit.speedChangeInterpolation;
+				scPreview.speedAddition = edit.timeSkipLate;
 				drawSpeedChangeNote(scPreview, hoverTint, 0, 0, true, true);
 			}
 			break;
@@ -3264,6 +3367,10 @@ namespace MikuMikuWorld
 			insertingHold = true;
 			inputNotes.holdEnd = inputNotes.holdStart;
 			inputNotes.holdEnd.setType(NoteType::HoldEnd);
+			if (inputNotes.holdEnd.earlyWindowShortenType == ShortenToWindowType::Good)
+			{
+				inputNotes.holdEnd.earlyWindowShortenType = ShortenToWindowType::None;
+			}
 			break;
 
 		case TimelineMode::InsertHoldMid:
@@ -3621,71 +3728,6 @@ namespace MikuMikuWorld
 			ctrlMousePos = mousePos;
 			holdLane = hoverLane;
 			holdTick = hoverTick;
-
-			if (currentMode == TimelineMode::InsertTap && !playing)
-			{
-				CustomSoundEffect sfx = CustomSoundEffect::Default;
-				bool sfxChanged = false;
-				if (ImGui::IsAnyDown(config.input.makeSfxAlt2))
-				{
-					sfx = CustomSoundEffect::Alt2;
-					sfxChanged = true;
-				}
-				else if (ImGui::IsAnyDown(config.input.makeSfxAlt3))
-				{
-					sfx = CustomSoundEffect::Alt3;
-					sfxChanged = true;
-				}
-				else if (ImGui::IsAnyDown(config.input.makeSfxAlt4))
-				{
-					sfx = CustomSoundEffect::Alt4;
-					sfxChanged = true;
-				}
-				else if (ImGui::IsAnyDown(config.input.makeSfxMute))
-				{
-					sfx = CustomSoundEffect::Mute;
-					sfxChanged = true;
-				}
-
-				if (sfxChanged && note.getStepType() != HoldStepType::Hidden &&
-				    (note.getType() != NoteType::HoldEnd || note.isFlick()))
-				{
-					note.customSoundEffect = sfx;
-				}
-
-				NoteType tapType = NoteType::Tap;
-				bool flickChanged = false;
-				if (ImGui::IsAnyDown(config.input.makeFlickLeft))
-				{
-					tapType = NoteType::FlickLeft;
-					flickChanged = true;
-				}
-				else if (ImGui::IsAnyDown(config.input.makeFlickRight))
-				{
-					tapType = NoteType::FlickRight;
-					flickChanged = true;
-				}
-				else if (ImGui::IsAnyDown(config.input.makeFlickUp))
-				{
-					tapType = NoteType::FlickUp;
-					flickChanged = true;
-				}
-				else if (ImGui::IsAnyDown(config.input.makeFlickDown))
-				{
-					tapType = NoteType::FlickDown;
-					flickChanged = true;
-				}
-
-				if (flickChanged)
-				{
-					if (note.getStepType() == HoldStepType::Hidden)
-					{
-						note.setHoldType(scoreContext.score.holdNotes, HoldStepType::Normal);
-						note.setStepType(HoldStepType::Normal);
-					}
-					note.setType(tapType);
-				}
-			}
 		}
 
 		// Holding note
@@ -3712,7 +3754,7 @@ namespace MikuMikuWorld
 		{
 			const auto& io = ImGui::GetIO();
 			bool noChange = false;
-			const auto it = scoreContext.score.notes.find(holdingNote);
+			const auto it = scoreContext.score.notes.find(note.ID);
 			if (it != scoreContext.score.notes.end())
 			{
 				noChange = noteTransformOrigin.isSame(it->second);
@@ -4213,37 +4255,6 @@ namespace MikuMikuWorld
 				ImGui::OpenPopup("edit_event");
 				ImGui::PushID(IO::formatString("sc_%d", speedChange.ID).c_str());
 				return false;
-			}
-		}
-
-		if (ImGui::IsItemActivated())
-		{
-			bool YKeyActive = ImGui::IsKeyDown(ImGuiKey_Y);
-			bool QKeyActive = ImGui::IsKeyDown(ImGuiKey_Q);
-
-			if (YKeyActive || QKeyActive)
-			{
-				Score prev = scoreContext.score;
-				bool edited = false;
-
-				const auto concerned = scoreContext.selectedSpeedChanges.find(speedChange.ID) != scoreContext.selectedSpeedChanges.end()
-					? scoreContext.selectedSpeedChanges
-					: std::unordered_set<int>{ speedChange.ID };
-
-				for (int id : concerned)
-				{
-					const auto it = scoreContext.score.speedChanges.find(id);
-					if (it != scoreContext.score.speedChanges.end())
-					{
-						if (YKeyActive) { it->second.interpolation = true; edited = true; }
-						if (QKeyActive) { it->second.interpolation = false; edited = true; }
-					}
-				}
-
-				if (edited)
-				{
-					scoreContext.pushHistory("Update speed changes", prev, scoreContext.score);
-				}
 			}
 		}
 
@@ -6868,16 +6879,27 @@ namespace MikuMikuWorld
 			{
 				oldEnd.setType(NoteType::HoldMid);
 			}
-			holdStep.setType(NoteType::HoldEnd);
+			if (!holdStep.isFlick())
+			{
+				holdStep.setType(NoteType::HoldEnd);
+			}
 
 			hold.steps.push_back({
 				oldEnd.ID,
 				oldEnd.getStepType()
 			});
 
-			holdStep.setStepType(HoldStepType::Normal);
+			if (holdStep.getStepType() == HoldStepType::Skip)
+			{
+				holdStep.setStepType(HoldStepType::Normal);
+			}
+			if (!holdStep.isFlick() && holdStep.earlyWindowShortenType == ShortenToWindowType::Good)
+			{
+				holdStep.earlyWindowShortenType = ShortenToWindowType::None;
+			}
 			scoreContext.score.notes[holdStep.ID] = holdStep;
 			hold.hold_end.ID = holdStep.ID;
+			hold.hold_end.step_type = holdStep.getStepType();
 		}
 		else
 		{
@@ -7526,37 +7548,6 @@ namespace MikuMikuWorld
 				ImGui::OpenPopup("edit_event");
 				ImGui::PushID(IO::formatString("h_%d", hider.ID).c_str());
 				return false;
-			}
-		}
-
-		if (ImGui::IsItemActivated())
-		{
-			bool YKeyActive = ImGui::IsKeyDown(ImGuiKey_Y);
-			bool QKeyActive = ImGui::IsKeyDown(ImGuiKey_Q);
-
-			if (YKeyActive || QKeyActive)
-			{
-				Score prev = scoreContext.score;
-				bool edited = false;
-
-				const auto concerned = scoreContext.selectedHiders.find(hider.ID) != scoreContext.selectedHiders.end()
-					? scoreContext.selectedHiders
-					: std::unordered_set<int>{ hider.ID };
-
-				for (int id : concerned)
-				{
-					const auto it = scoreContext.score.hiders.find(id);
-					if (it != scoreContext.score.hiders.end())
-					{
-						if (YKeyActive) { it->second.interpolation = true; edited = true; }
-						if (QKeyActive) { it->second.interpolation = false; edited = true; }
-					}
-				}
-
-				if (edited)
-				{
-					scoreContext.pushHistory("Update hiders", prev, scoreContext.score);
-				}
 			}
 		}
 

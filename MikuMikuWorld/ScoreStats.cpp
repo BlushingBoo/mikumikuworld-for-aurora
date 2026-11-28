@@ -440,6 +440,10 @@ namespace MikuMikuWorld
 				}
 
 				const auto holdID = note.parentID;
+				if (!score.holdNotes.contains(holdID))
+				{
+					return false;
+				}
 				const auto &holdNote = score.holdNotes.at(holdID);
 				const auto holdStep = std::ranges::find(holdNote.steps, note.ID, &HoldStep::ID);
 				return holdStep != holdNote.steps.cend() ? holdStep->step_type == HoldStepType::Normal : false;
@@ -458,6 +462,10 @@ namespace MikuMikuWorld
 				if (note.getType() == NoteType::HoldMid)
 				{
 					const auto holdID = note.parentID;
+					if (!score.holdNotes.contains(holdID))
+					{
+						return false;
+					}
 					const auto &holdNote = score.holdNotes.at(holdID);
 					const auto holdStep = std::ranges::find(holdNote.steps, note.ID, &HoldStep::ID);
 					return holdStep != holdNote.steps.cend() ? holdStep->step_type != HoldStepType::Hidden : false;

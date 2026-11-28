@@ -116,7 +116,7 @@
     <ClCompile>
       <WarningLevel>Level1</WarningLevel>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>_CRT_SECURE_NO_WARNINGS;_ENABLE_EXTENDED_ALIGNED_STORAGE;NOMINMAX;MMW_VERSION="4.16.0.0";_DEBUG;DEBUG</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_CRT_SECURE_NO_WARNINGS;_ENABLE_EXTENDED_ALIGNED_STORAGE;NOMINMAX;MMW_VERSION="4.16.2.0";_DEBUG;DEBUG</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalIncludeDirectories>../Depends/DirectXMath;../Depends/glad/include;../Depends/GLFW/include;../Depends/stb_image;../Depends/miniaudio;../Depends/json;../Depends/stb_vorbis;../Depends;../Depends/openssl/include;../Depends/zlib/include;../build/_deps/portable-file-dialogs-src;../build/_deps/opusfile-src/include;../build/_deps/opus-src/include;../build/_deps/ogg-src/include</AdditionalIncludeDirectories>
@@ -140,7 +140,7 @@ copy /Y "$(SolutionDir)readme.html" "$(OutDir)readme.html"</Command>
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>_CRT_SECURE_NO_WARNINGS;_ENABLE_EXTENDED_ALIGNED_STORAGE;NOMINMAX;MMW_VERSION="4.16.0.0"</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_CRT_SECURE_NO_WARNINGS;_ENABLE_EXTENDED_ALIGNED_STORAGE;NOMINMAX;MMW_VERSION="4.16.2.0"</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalIncludeDirectories>../Depends/DirectXMath;../Depends/glad/include;../Depends/GLFW/include;../Depends/stb_image;../Depends/miniaudio;../Depends/json;../Depends/stb_vorbis;../Depends;../Depends/openssl/include;../Depends/zlib/include;../build/_deps/portable-file-dialogs-src;../build/_deps/opusfile-src/include;../build/_deps/opus-src/include;../build/_deps/ogg-src/include</AdditionalIncludeDirectories>

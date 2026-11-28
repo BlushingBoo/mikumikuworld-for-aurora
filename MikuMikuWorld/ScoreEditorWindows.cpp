@@ -2851,47 +2851,42 @@ namespace MikuMikuWorld
 						UI::endPropertyColumns();
 					}
 
+					if (ImGui::CollapsingHeader(getString("statistics"),
+												ImGuiTreeNodeFlags_DefaultOpen))
+					{
+						UI::beginPropertyColumns("statistics");
+						UI::addPercentSliderProperty(getString("hold_mid_npm_weight"),
+													 config.hold_mid_npm_weight);
+						context.scoreStats.calculateStats(context.score, context.cursorTick);
+						ImGui::Separator();
+
+						UI::addCheckboxProperty(getString("taps"), config.statsShowTaps);
+						UI::addCheckboxProperty(getString("flicks"), config.statsShowFlicks);
+						UI::addCheckboxProperty(getString("holds"), config.statsShowHolds);
+						UI::addCheckboxProperty(getString("steps"), config.statsShowHoldTicks);
+						UI::addCheckboxProperty(getString("speed_changes"), config.statsShowModifiers);
+						UI::addCheckboxProperty(getString("speed_changes_only"), config.statsShowSpeedChanges);
+						UI::addCheckboxProperty(getString("time_skips"), config.statsShowTimeSkips);
+						UI::addCheckboxProperty(getString("note_hiders"), config.statsShowNoteHiders);
+						UI::addCheckboxProperty(getString("connector_hiders"), config.statsShowConnectorHiders);
+						UI::addCheckboxProperty(getString("sublayers"), config.statsShowSublayers);
+						UI::addCheckboxProperty(getString("hidden_notes"), config.statsShowHiddenNotes);
+						UI::addCheckboxProperty(getString("total"), config.statsShowTotal);
+						UI::addCheckboxProperty(getString("combo"), config.statsShowCombo);
+						UI::addCheckboxProperty(getString("notes_per_minute"), config.statsShowNpm);
+						UI::addCheckboxProperty(getString("notes_per_second"), config.statsShowNps);
+						UI::addCheckboxProperty(getString("average_difficulty"), config.statsShowAvgDiff);
+						UI::addCheckboxProperty(getString("hardest_segment"), config.statsShowHardestSegment);
+						UI::addCheckboxProperty(getString("easiest_segment"), config.statsShowEasiestSegment);
+						UI::endPropertyColumns();
+					}
+
 					if (ImGui::CollapsingHeader(getString("advanced"),
 												ImGuiTreeNodeFlags_DefaultOpen))
 					{
 						UI::beginPropertyColumns("advanced");
 						UI::addCheckboxProperty(getString("show_tick_in_properties"),
 												config.showTickInProperties);
-						UI::endPropertyColumns();
-
-						constexpr ImGuiTreeNodeFlags headerFlags = ImGuiTreeNodeFlags_DefaultOpen;
-						constexpr ImGuiTreeNodeFlags treeNodeFlags = headerFlags | ImGuiTreeNodeFlags_Framed;
-						if (ImGui::TreeNodeEx(getString("statistics"), treeNodeFlags))
-						{
-							UI::beginPropertyColumns("statistics");
-							UI::addPercentSliderProperty(getString("hold_mid_npm_weight"),
-														 config.hold_mid_npm_weight);
-							context.scoreStats.calculateStats(context.score, context.cursorTick);
-							ImGui::Separator();
-
-							UI::addCheckboxProperty(getString("taps"), config.statsShowTaps);
-							UI::addCheckboxProperty(getString("flicks"), config.statsShowFlicks);
-							UI::addCheckboxProperty(getString("holds"), config.statsShowHolds);
-							UI::addCheckboxProperty(getString("steps"), config.statsShowHoldTicks);
-							UI::addCheckboxProperty(getString("speed_changes"), config.statsShowModifiers);
-							UI::addCheckboxProperty(getString("speed_changes_only"), config.statsShowSpeedChanges);
-							UI::addCheckboxProperty(getString("time_skips"), config.statsShowTimeSkips);
-							UI::addCheckboxProperty(getString("note_hiders"), config.statsShowNoteHiders);
-							UI::addCheckboxProperty(getString("connector_hiders"), config.statsShowConnectorHiders);
-							UI::addCheckboxProperty(getString("sublayers"), config.statsShowSublayers);
-							UI::addCheckboxProperty(getString("hidden_notes"), config.statsShowHiddenNotes);
-							UI::addCheckboxProperty(getString("total"), config.statsShowTotal);
-							UI::addCheckboxProperty(getString("combo"), config.statsShowCombo);
-							UI::addCheckboxProperty(getString("notes_per_minute"), config.statsShowNpm);
-							UI::addCheckboxProperty(getString("notes_per_second"), config.statsShowNps);
-							UI::addCheckboxProperty(getString("average_difficulty"), config.statsShowAvgDiff);
-							UI::addCheckboxProperty(getString("hardest_segment"), config.statsShowHardestSegment);
-							UI::addCheckboxProperty(getString("easiest_segment"), config.statsShowEasiestSegment);
-							UI::endPropertyColumns();
-							ImGui::TreePop();
-						}
-
-						UI::beginPropertyColumns("advanced_rest");
 						UI::addFloatProperty(getString("base_health_per_minute"),
 											 config.base_health_per_minute, "%.1f", 0.f, 1000.f, 1.f, 5.f);
 						UI::addFloatProperty(getString("health_npm_threshold"),

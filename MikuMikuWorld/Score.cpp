@@ -1185,6 +1185,70 @@ namespace MikuMikuWorld
 			score.notes[hold.hold_start.ID].connectorSfx = CustomSoundEffect::Default;
 		}
 
+		// Sanitize and purge nonsensical / incomplete hold and note objects
+		std::vector<int> invalidHoldIDs;
+		for (const auto& [id, hold] : score.holdNotes)
+		{
+			if (!score.notes.contains(hold.hold_start.ID) ||
+				!score.notes.contains(hold.hold_end.ID) ||
+				hold.hold_start.ID == hold.hold_end.ID)
+			{
+				invalidHoldIDs.push_back(id);
+			}
+		}
+		for (int hid : invalidHoldIDs)
+		{
+			score.holdNotes.erase(hid);
+		}
+
+		// Clean up steps within valid holds that don't exist in score.notes
+		for (auto& [id, hold] : score.holdNotes)
+		{
+			std::erase_if(hold.steps, [&](const HoldStep& step) {
+				return !score.notes.contains(step.ID);
+			});
+		}
+
+		// Clean up notes that reference non-existent holds or are orphaned hold parts (e.g. disconnected IgnoredNotes)
+		std::vector<int> orphanNoteIDs;
+		for (auto& [nid, n] : score.notes)
+		{
+			if (n.getType() == NoteType::HoldMid || n.getType() == NoteType::HoldEnd)
+			{
+				if (n.parentID == -1 || !score.holdNotes.contains(n.parentID))
+				{
+					// Disconnected hold mid/end (such as standalone IgnoredNotes) - delete them
+					orphanNoteIDs.push_back(nid);
+				}
+			}
+			else if (n.getType() == NoteType::HoldStart)
+			{
+				if (!score.holdNotes.contains(nid))
+				{
+					// Convert orphaned hold start to tap (or remove if hidden)
+					if (n.getStepType() == HoldStepType::Hidden)
+					{
+						orphanNoteIDs.push_back(nid);
+					}
+					else
+					{
+						n.setType(NoteType::Tap);
+						n.setStepType(HoldStepType::Normal);
+						n.parentID = -1;
+					}
+				}
+			}
+			else if (n.parentID != -1 && !score.holdNotes.contains(n.parentID))
+			{
+				n.parentID = -1;
+			}
+		}
+
+		for (int oid : orphanNoteIDs)
+		{
+			score.notes.erase(oid);
+		}
+
 		int maxNID = 0;
 		for (auto it = score.notes.begin(); it != score.notes.end(); ++it)
 		{
@@ -2841,6 +2905,10 @@ namespace MikuMikuWorld
 			else if (note.getType() == NoteType::HoldMid ||
 				(note.isFlick() && note.parentID != -1))
 			{
+				if (!score.holdNotes.contains(note.parentID))
+				{
+					continue;
+				}
 				const auto &holdStart = score.holdNotes.at(note.parentID);
 				const auto pos = holdStart.getHoldStepIndex(note.ID);
 				if (pos != -1 &&
