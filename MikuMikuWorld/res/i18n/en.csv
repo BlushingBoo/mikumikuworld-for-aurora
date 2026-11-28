@@ -171,6 +171,7 @@ steps,Hold Ticks
 total,Total
 combo,Combo
 notes_per_minute,Notes per Minute
+notes_per_second,Notes per Second
 average_difficulty,Average Difficulty
 hardest_segment,Hardest Segment
 easiest_segment,Easiest Segment
@@ -389,6 +390,7 @@ steps,Hold Ticks
 total,Total
 combo,Combo
 notes_per_minute,Notes per Minute
+notes_per_second,Notes per Second
 average_difficulty,Average Difficulty
 hardest_segment,Hardest Segment
 easiest_segment,Easiest Segment

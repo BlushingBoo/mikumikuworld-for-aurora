@@ -166,6 +166,7 @@ steps, スライド中継点
 total, 合計
 combo, コンボ
 notes_per_minute,Notes per Minute
+notes_per_second,Notes per Second
 average_difficulty,Average Difficulty
 hardest_segment,Hardest Segment
 easiest_segment,Easiest Segment
@@ -286,4 +287,13 @@ quantize,クォンタイズ
 estimate_bpm,BPMを推定
 theoretical_bpm,理論上のBPM
 beats,拍数
+speed_changes_only,Speed Changes
+time_skips,Timeskips
+note_hiders,Note Hiders
+connector_hiders,Connector Hiders
+sublayers,Sublayers
+hidden_notes,Hidden Notes
+pin,Pin
+unpin,Unpin
+notes_per_second,Notes per Second
 

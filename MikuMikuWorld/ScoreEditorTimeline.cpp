@@ -832,9 +832,13 @@ namespace MikuMikuWorld
 						concernedNote.setHoldType(scoreContext.score.holdNotes,
 						                          HoldStepType::Normal);
 						concernedNote.setStepType(HoldStepType::Normal);
+						edited = true;
 					}
-					concernedNote.setType(NoteType::FlickLeft);
-					edited = true;
+					if (concernedNote.getType() != NoteType::FlickLeft)
+					{
+						concernedNote.setType(NoteType::FlickLeft);
+						edited = true;
+					}
 				}
 
 				if (makeFlickRight)
@@ -844,9 +848,13 @@ namespace MikuMikuWorld
 						concernedNote.setHoldType(scoreContext.score.holdNotes,
 						                          HoldStepType::Normal);
 						concernedNote.setStepType(HoldStepType::Normal);
+						edited = true;
 					}
-					concernedNote.setType(NoteType::FlickRight);
-					edited = true;
+					if (concernedNote.getType() != NoteType::FlickRight)
+					{
+						concernedNote.setType(NoteType::FlickRight);
+						edited = true;
+					}
 				}
 
 				if (makeFlickUp)
@@ -856,9 +864,13 @@ namespace MikuMikuWorld
 						concernedNote.setHoldType(scoreContext.score.holdNotes,
 						                          HoldStepType::Normal);
 						concernedNote.setStepType(HoldStepType::Normal);
+						edited = true;
 					}
-					concernedNote.setType(NoteType::FlickUp);
-					edited = true;
+					if (concernedNote.getType() != NoteType::FlickUp)
+					{
+						concernedNote.setType(NoteType::FlickUp);
+						edited = true;
+					}
 				}
 
 				if (makeFlickDown)
@@ -868,17 +880,24 @@ namespace MikuMikuWorld
 						concernedNote.setHoldType(scoreContext.score.holdNotes,
 						                          HoldStepType::Normal);
 						concernedNote.setStepType(HoldStepType::Normal);
+						edited = true;
 					}
-					concernedNote.setType(NoteType::FlickDown);
-					edited = true;
+					if (concernedNote.getType() != NoteType::FlickDown)
+					{
+						concernedNote.setType(NoteType::FlickDown);
+						edited = true;
+					}
 				}
 
 				if (shortenPerfect)
 				{
 					if (concernedNote.getStepType() != HoldStepType::Hidden)
 					{
-						concernedNote.earlyWindowShortenType = ShortenToWindowType::Perfect;
-						edited = true;
+						if (concernedNote.earlyWindowShortenType != ShortenToWindowType::Perfect)
+						{
+							concernedNote.earlyWindowShortenType = ShortenToWindowType::Perfect;
+							edited = true;
+						}
 					}
 				}
 
@@ -886,8 +905,11 @@ namespace MikuMikuWorld
 				{
 					if (concernedNote.getStepType() != HoldStepType::Hidden)
 					{
-						concernedNote.earlyWindowShortenType = ShortenToWindowType::Great;
-						edited = true;
+						if (concernedNote.earlyWindowShortenType != ShortenToWindowType::Great)
+						{
+							concernedNote.earlyWindowShortenType = ShortenToWindowType::Great;
+							edited = true;
+						}
 					}
 				}
 
@@ -899,8 +921,11 @@ namespace MikuMikuWorld
 					          !concernedNote.isFlick()) &&
 					    concernedNote.getStepType() != HoldStepType::Hidden)
 					{
-						concernedNote.earlyWindowShortenType = ShortenToWindowType::Good;
-						edited = true;
+						if (concernedNote.earlyWindowShortenType != ShortenToWindowType::Good)
+						{
+							concernedNote.earlyWindowShortenType = ShortenToWindowType::Good;
+							edited = true;
+						}
 					}
 				}
 
@@ -908,24 +933,27 @@ namespace MikuMikuWorld
 				{
 					if (concernedNote.isHold(scoreContext.score.holdNotes))
 					{
-						if (concernedNote.isFlick())
+						if (concernedNote.getStepType() != HoldStepType::Hidden)
 						{
-							concernedNote.flick = FlickType::None;
-							concernedNote.setType(
-							    concernedNote.isHoldStart(scoreContext.score.holdNotes)
-							        ? NoteType::HoldStart
-							    : concernedNote.isHoldEnd(scoreContext.score.holdNotes)
-							        ? NoteType::HoldEnd
-							        : NoteType::HoldMid);
+							if (concernedNote.isFlick())
+							{
+								concernedNote.flick = FlickType::None;
+								concernedNote.setType(
+								    concernedNote.isHoldStart(scoreContext.score.holdNotes)
+								        ? NoteType::HoldStart
+								    : concernedNote.isHoldEnd(scoreContext.score.holdNotes)
+								        ? NoteType::HoldEnd
+								        : NoteType::HoldMid);
+							}
+							concernedNote.setHoldType(scoreContext.score.holdNotes,
+							                          HoldStepType::Hidden);
+							concernedNote.setStepType(HoldStepType::Hidden);
+							// Clear SFX when hiding (hidden notes don't play sounds)
+							// but preserve connectorSfx on hold starts
+							concernedNote.customSoundEffect = CustomSoundEffect::Default;
+							concernedNote.earlyWindowShortenType = ShortenToWindowType::None;
+							edited = true;
 						}
-						concernedNote.setHoldType(scoreContext.score.holdNotes,
-						                          HoldStepType::Hidden);
-						concernedNote.setStepType(HoldStepType::Hidden);
-						// Clear SFX when hiding (hidden notes don't play sounds)
-						// but preserve connectorSfx on hold starts
-						concernedNote.customSoundEffect = CustomSoundEffect::Default;
-						concernedNote.earlyWindowShortenType = ShortenToWindowType::None;
-						edited = true;
 					}
 				}
 
@@ -935,9 +963,12 @@ namespace MikuMikuWorld
 					    !concernedNote.isHoldStart(scoreContext.score.holdNotes) &&
 					    !concernedNote.isHoldEnd(scoreContext.score.holdNotes))
 					{
-						concernedNote.setHoldType(scoreContext.score.holdNotes, HoldStepType::Skip);
-						concernedNote.setStepType(HoldStepType::Skip);
-						edited = true;
+						if (concernedNote.getStepType() != HoldStepType::Skip)
+						{
+							concernedNote.setHoldType(scoreContext.score.holdNotes, HoldStepType::Skip);
+							concernedNote.setStepType(HoldStepType::Skip);
+							edited = true;
+						}
 					}
 				}
 
@@ -959,10 +990,13 @@ namespace MikuMikuWorld
 					if (concernedNote.isHold(scoreContext.score.holdNotes))
 					{
 						// Hold note
-						concernedNote.setHoldType(scoreContext.score.holdNotes,
-						                          HoldStepType::Normal);
-						concernedNote.setStepType(HoldStepType::Normal);
-						edited = true;
+						if (concernedNote.getStepType() != HoldStepType::Normal)
+						{
+							concernedNote.setHoldType(scoreContext.score.holdNotes,
+							                          HoldStepType::Normal);
+							concernedNote.setStepType(HoldStepType::Normal);
+							edited = true;
+						}
 					}
 
 					if (concernedNote.isFlick())
@@ -1040,7 +1074,8 @@ namespace MikuMikuWorld
 				// Sound effects modifiers
 				if (makeSfxAlt2)
 				{
-					if (concernedNote.getStepType() != HoldStepType::Hidden)
+					if (concernedNote.getStepType() != HoldStepType::Hidden &&
+					    concernedNote.customSoundEffect != CustomSoundEffect::Alt2)
 					{
 						concernedNote.customSoundEffect = CustomSoundEffect::Alt2;
 						edited = true;
@@ -1049,7 +1084,8 @@ namespace MikuMikuWorld
 
 				if (makeSfxAlt3)
 				{
-					if (concernedNote.getStepType() != HoldStepType::Hidden)
+					if (concernedNote.getStepType() != HoldStepType::Hidden &&
+					    concernedNote.customSoundEffect != CustomSoundEffect::Alt3)
 					{
 						concernedNote.customSoundEffect = CustomSoundEffect::Alt3;
 						edited = true;
@@ -1058,7 +1094,8 @@ namespace MikuMikuWorld
 
 				if (makeSfxAlt4)
 				{
-					if (concernedNote.getStepType() != HoldStepType::Hidden)
+					if (concernedNote.getStepType() != HoldStepType::Hidden &&
+					    concernedNote.customSoundEffect != CustomSoundEffect::Alt4)
 					{
 						concernedNote.customSoundEffect = CustomSoundEffect::Alt4;
 						edited = true;
@@ -1067,7 +1104,8 @@ namespace MikuMikuWorld
 
 				if (makeSfxMute)
 				{
-					if (concernedNote.getStepType() != HoldStepType::Hidden)
+					if (concernedNote.getStepType() != HoldStepType::Hidden &&
+					    concernedNote.customSoundEffect != CustomSoundEffect::Mute)
 					{
 						concernedNote.customSoundEffect = CustomSoundEffect::Mute;
 						edited = true;
@@ -1079,23 +1117,35 @@ namespace MikuMikuWorld
 				{
 					if (makeConnSfxMute)
 					{
-						concernedNote.connectorSfx = CustomSoundEffect::Mute;
-						edited = true;
+						if (concernedNote.connectorSfx != CustomSoundEffect::Mute)
+						{
+							concernedNote.connectorSfx = CustomSoundEffect::Mute;
+							edited = true;
+						}
 					}
 					else if (makeConnSfxAlt2)
 					{
-						concernedNote.connectorSfx = CustomSoundEffect::Alt2;
-						edited = true;
+						if (concernedNote.connectorSfx != CustomSoundEffect::Alt2)
+						{
+							concernedNote.connectorSfx = CustomSoundEffect::Alt2;
+							edited = true;
+						}
 					}
 					else if (makeConnSfxAlt3)
 					{
-						concernedNote.connectorSfx = CustomSoundEffect::Alt3;
-						edited = true;
+						if (concernedNote.connectorSfx != CustomSoundEffect::Alt3)
+						{
+							concernedNote.connectorSfx = CustomSoundEffect::Alt3;
+							edited = true;
+						}
 					}
 					else if (makeConnSfxAlt4)
 					{
-						concernedNote.connectorSfx = CustomSoundEffect::Alt4;
-						edited = true;
+						if (concernedNote.connectorSfx != CustomSoundEffect::Alt4)
+						{
+							concernedNote.connectorSfx = CustomSoundEffect::Alt4;
+							edited = true;
+						}
 					}
 				}
 
