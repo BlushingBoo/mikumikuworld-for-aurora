@@ -6869,6 +6869,10 @@ namespace MikuMikuWorld
 		else if (holdStart.tick > holdEnd.tick)
 		{
 			std::swap(holdStart, holdEnd);
+			if (!holdStart.isFlick())
+				holdStart.setType(NoteType::HoldStart);
+			if (!holdEnd.isFlick())
+				holdEnd.setType(NoteType::HoldEnd);
 		}
 
 		holdStart.ID = nextNoteID++;

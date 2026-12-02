@@ -256,12 +256,6 @@ namespace MikuMikuWorld
 
 	void ScoreContext::flipSelection()
 	{
-		if (pasteData.pasting)
-		{
-			flipPasteData();
-			return;
-		}
-
 		if (selectedNotes.empty() && selectedSpeedChanges.empty() && selectedTimeSkips.empty() && selectedHiders.empty())
 		{
 			return;
@@ -330,12 +324,6 @@ namespace MikuMikuWorld
 
 	void ScoreContext::mirrorSelection()
 	{
-		if (pasteData.pasting)
-		{
-			mirrorPasteData();
-			return;
-		}
-
 		if (selectedNotes.empty() && selectedSpeedChanges.empty() && selectedTimeSkips.empty() && selectedHiders.empty())
 		{
 			return;
