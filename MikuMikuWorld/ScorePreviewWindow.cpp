@@ -45,7 +45,7 @@ namespace MikuMikuWorld
 	{
 		if (timeline.isPlaying())
 		{
-			return timeline.time;
+			return timeline.getTime();
 		}
 		return accumulateDuration(context.cursorTick, TICKS_PER_BEAT, context.score.tempoChanges);
 	}
@@ -124,7 +124,7 @@ namespace MikuMikuWorld
 		int texIdx = ResourceManager::getTexture("default");
 		if (texIdx == -1)
 			return;
-		const Texture& tex = ResourceManager::textures[texIdx];
+		const Texture& tex = ResourceManager::app_textures[texIdx];
 
 		float centerX = width * 0.5f;
 		float topHalfW = 0.0f;
@@ -176,7 +176,7 @@ namespace MikuMikuWorld
 		int texIdx = ResourceManager::getTexture("default");
 		if (texIdx == -1)
 			return;
-		const Texture& tex = ResourceManager::textures[texIdx];
+		const Texture& tex = ResourceManager::app_textures[texIdx];
 
 		const Score& score = context.score;
 		float centerX = width * 0.5f;
@@ -197,8 +197,8 @@ namespace MikuMikuWorld
 		// Draw hold connectors first
 		for (const auto& [holdId, hold] : score.holdNotes)
 		{
-			auto startIt = score.notes.find(hold.start.ID);
-			auto endIt = score.notes.find(hold.end.ID);
+			auto startIt = score.notes.find(hold.hold_start.ID);
+			auto endIt = score.notes.find(hold.hold_end.ID);
 			if (startIt == score.notes.end() || endIt == score.notes.end())
 				continue;
 
@@ -206,7 +206,7 @@ namespace MikuMikuWorld
 			chain.push_back(&startIt->second);
 			for (const auto& step : hold.steps)
 			{
-				if (step.type == HoldStepType::Hidden)
+				if (step.step_type == HoldStepType::Hidden)
 					continue;
 				auto sIt = score.notes.find(step.ID);
 				if (sIt != score.notes.end())
@@ -326,7 +326,7 @@ namespace MikuMikuWorld
 		// Unbind back to default framebuffer
 		glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
-		ImGui::Image(reinterpret_cast<ImTextureID>(static_cast<uintptr_t>(framebuffer.getTexture())),
+		ImGui::Image(static_cast<ImTextureID>(framebuffer.getTexture()),
 		             avail, ImVec2(0, 1), ImVec2(1, 0));
 	}
 }

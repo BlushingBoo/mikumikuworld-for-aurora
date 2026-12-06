@@ -409,6 +409,7 @@ namespace MikuMikuWorld
 		void setSnapMode(const SnapMode sm);
 
 		bool isPlaying() const;
+		float getTime() const { return time; }
 		void setPlaying(ScoreContext &context, const bool state);
 		void stopPlaying(ScoreContext &context);
 
