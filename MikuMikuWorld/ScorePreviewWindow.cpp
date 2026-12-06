@@ -1,8 +1,4 @@
 #include "ScorePreviewWindow.h"
-#include "ApplicationConfiguration.h"
-#include "Localization.h"
-#include "ResourceManager.h"
-#include "UI.h"
 #include "Tempo.h"
 #include "ImGui/imgui.h"
 #include <algorithm>
@@ -13,31 +9,32 @@ namespace MikuMikuWorld
 {
 	namespace
 	{
-		// Perspective stage constants (normalized to viewport)
-		constexpr float TOP_Y_RATIO = 0.14f;
-		constexpr float BOTTOM_Y_RATIO = 0.86f;
-		constexpr float TOP_WIDTH_RATIO = 0.16f;
-		constexpr float BOTTOM_WIDTH_RATIO = 0.72f;
+		constexpr float PI = 3.14159265358979323846f;
 
-		float perspectiveY(float progress, float width, float height, float& outHalfWidth)
+		// Map a normalized lane position [0, 1] onto the bottom judgment arc
+		ImVec2 getArcPoint(float normLane, const ImVec2& origin, const ImVec2& size)
 		{
-			// progress: 0.0 = vanishing/horizon (top), 1.0 = judgment line (bottom)
-			float t = std::clamp(progress, -0.2f, 1.25f);
-			// Non-linear perspective curve for authentic 3D depth feel
-			float persp = t <= 0.0f ? t * 0.35f : std::pow(t, 2.2f);
-			float topY = height * TOP_Y_RATIO;
-			float botY = height * BOTTOM_Y_RATIO;
-			float topHalfW = width * TOP_WIDTH_RATIO * 0.5f;
-			float botHalfW = width * BOTTOM_WIDTH_RATIO * 0.5f;
+			// Arc spans from -55 deg to +55 deg around bottom-center
+			float angle = (normLane - 0.5f) * (110.0f * PI / 180.0f);
+			float radiusX = size.x * 0.44f;
+			float radiusY = size.y * 0.48f;
+			float arcCenterY = origin.y + size.y * 0.38f;
+			float centerX = origin.x + size.x * 0.5f;
 
-			outHalfWidth = topHalfW + (botHalfW - topHalfW) * persp;
-			return topY + (botY - topY) * persp;
+			return ImVec2(
+				centerX + std::sin(angle) * radiusX,
+				arcCenterY + std::cos(angle) * radiusY
+			);
 		}
 
-		float laneToScreenX(float lane, float totalLanes, float centerX, float halfWidth)
+		ImVec2 getPortalCenter(const ImVec2& origin, const ImVec2& size)
 		{
-			float norm = (lane / totalLanes) * 2.0f - 1.0f;
-			return centerX + norm * halfWidth;
+			return ImVec2(origin.x + size.x * 0.5f, origin.y + size.y * 0.14f);
+		}
+
+		ImVec2 lerpVec2(const ImVec2& a, const ImVec2& b, float t)
+		{
+			return ImVec2(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
 		}
 	}
 
@@ -119,82 +116,84 @@ namespace MikuMikuWorld
 		return alpha;
 	}
 
-	void ScorePreviewWindow::renderStage(Renderer& renderer, const Score& score, float width, float height)
+	void ScorePreviewWindow::update(ScoreContext& context, ScoreEditorTimeline& timeline, std::unique_ptr<Renderer>& renderer)
 	{
-		int texIdx = ResourceManager::getTexture("default");
-		if (texIdx == -1)
+		ImGui::SetNextItemWidth(140.0f);
+		ImGui::SliderFloat("##preview_speed", &noteSpeed, 1.0f, 12.0f, "Speed: %.1f");
+		ImGui::SameLine();
+		float currentTime = getCurrentTime(context, timeline);
+		ImGui::Text("Time: %.2fs", currentTime);
+
+		ImVec2 origin = ImGui::GetCursorScreenPos();
+		ImVec2 avail = ImGui::GetContentRegionAvail();
+		if (avail.x < 32.0f || avail.y < 32.0f)
 			return;
-		const Texture& tex = ResourceManager::app_textures[texIdx];
 
-		float centerX = width * 0.5f;
-		float topHalfW = 0.0f;
-		float botHalfW = 0.0f;
-		float topY = perspectiveY(0.0f, width, height, topHalfW);
-		float botY = perspectiveY(1.0f, width, height, botHalfW);
+		ImDrawList* dl = ImGui::GetWindowDrawList();
+		dl->PushClipRect(origin, ImVec2(origin.x + avail.x, origin.y + avail.y), true);
 
-		// Stage lane background
-		renderer.drawQuad(
-			{ centerX - topHalfW, topY },
-			{ centerX + topHalfW, topY },
-			{ centerX + botHalfW, botY },
-			{ centerX - botHalfW, botY },
-			tex, 0.0f, 1.0f, 0.0f, 1.0f,
-			{ 0.06f, 0.07f, 0.12f, 0.92f }, 0);
+		// Background gradient
+		dl->AddRectFilledMultiColor(
+			origin,
+			ImVec2(origin.x + avail.x, origin.y + avail.y),
+			IM_COL32(18, 12, 34, 255),
+			IM_COL32(18, 12, 34, 255),
+			IM_COL32(10, 18, 42, 255),
+			IM_COL32(10, 18, 42, 255)
+		);
 
-		int totalLanes = NUM_LANES + score.metadata.laneExtension * 2;
-		for (int i = 0; i <= totalLanes; ++i)
+		ImVec2 portal = getPortalCenter(origin, avail);
+		float baseScale = std::min(avail.x, avail.y) / 600.0f;
+
+		// Judgment arc curve & 7 receptor circles
+		constexpr int ARC_SEGMENTS = 48;
+		std::vector<ImVec2> arcPoints;
+		arcPoints.reserve(ARC_SEGMENTS + 1);
+		for (int i = 0; i <= ARC_SEGMENTS; ++i)
 		{
-			float norm = static_cast<float>(i) / static_cast<float>(totalLanes);
-			float xTop = centerX + (norm * 2.0f - 1.0f) * topHalfW;
-			float xBot = centerX + (norm * 2.0f - 1.0f) * botHalfW;
-			float lineW = (i == 0 || i == totalLanes) ? 2.5f : 1.0f;
-			Color lineCol = (i == 0 || i == totalLanes)
-				? Color{ 0.45f, 0.78f, 0.95f, 0.85f }
-				: Color{ 0.35f, 0.40f, 0.55f, 0.45f };
+			arcPoints.push_back(getArcPoint(static_cast<float>(i) / ARC_SEGMENTS, origin, avail));
+		}
+		dl->AddPolyline(arcPoints.data(), static_cast<int>(arcPoints.size()), IM_COL32(220, 235, 255, 200), 0, 3.0f * baseScale);
 
-			renderer.drawQuad(
-				{ xTop - lineW * 0.3f, topY },
-				{ xTop + lineW * 0.3f, topY },
-				{ xBot + lineW * 0.5f, botY },
-				{ xBot - lineW * 0.5f, botY },
-				tex, 0.0f, 1.0f, 0.0f, 1.0f,
-				lineCol, 1);
+		constexpr int RECEPTOR_COUNT = 7;
+		for (int i = 0; i < RECEPTOR_COUNT; ++i)
+		{
+			float norm = static_cast<float>(i) / static_cast<float>(RECEPTOR_COUNT - 1);
+			ImVec2 pt = getArcPoint(norm, origin, avail);
+			dl->AddLine(portal, pt, IM_COL32(120, 150, 220, 35), 1.5f * baseScale);
+			dl->AddCircle(pt, 18.0f * baseScale, IM_COL32(255, 255, 255, 140), 24, 2.0f * baseScale);
+			dl->AddCircleFilled(pt, 10.0f * baseScale, IM_COL32(255, 255, 255, 220), 20);
 		}
 
-		// Judgment line
-		renderer.drawQuad(
-			{ centerX - botHalfW * 1.03f, botY - 2.5f },
-			{ centerX + botHalfW * 1.03f, botY - 2.5f },
-			{ centerX + botHalfW * 1.03f, botY + 2.5f },
-			{ centerX - botHalfW * 1.03f, botY + 2.5f },
-			tex, 0.0f, 1.0f, 0.0f, 1.0f,
-			{ 0.25f, 0.90f, 1.0f, 0.95f }, 2);
-	}
-
-	void ScorePreviewWindow::renderNotes(Renderer& renderer, const ScoreContext& context, float currentTime, float width, float height)
-	{
-		int texIdx = ResourceManager::getTexture("default");
-		if (texIdx == -1)
-			return;
-		const Texture& tex = ResourceManager::app_textures[texIdx];
+		// Top-center spawn portal circle
+		float portalR = 28.0f * baseScale;
+		dl->AddCircleFilled(portal, portalR, IM_COL32(8, 10, 18, 255), 32);
+		dl->AddCircle(portal, portalR, IM_COL32(230, 240, 255, 220), 32, 2.5f * baseScale);
+		dl->AddCircle(portal, portalR * 1.25f, IM_COL32(180, 210, 255, 110), 32, 1.5f * baseScale);
 
 		const Score& score = context.score;
-		float centerX = width * 0.5f;
 		int totalLanes = NUM_LANES + score.metadata.laneExtension * 2;
 		float laneOffset = static_cast<float>(score.metadata.laneExtension);
-
-		// Approach duration in seconds based on noteSpeed
 		float approachDuration = std::max(0.25f, 11.5f / std::max(1.0f, noteSpeed));
 
-		auto computeProgress = [&](const Note& n, float& outTime) -> float {
-			outTime = accumulateDuration(n.tick, TICKS_PER_BEAT, score.tempoChanges);
+		auto computeProgress = [&](const Note& n) -> float {
+			float noteTime = accumulateDuration(n.tick, TICKS_PER_BEAT, score.tempoChanges);
 			float speed = evaluateLayerSpeed(score, n.layer_id, currentTime);
 			float skip = evaluateTimeSkipOffset(score, n.layer_id, currentTime);
-			float dt = (outTime + skip) - currentTime;
+			float dt = (noteTime + skip) - currentTime;
 			return 1.0f - (dt * speed / approachDuration);
 		};
 
-		// Draw hold connectors first
+		auto getNoteScreenPos = [&](const Note& n, float progress) -> ImVec2 {
+			float centerLane = (n.lane + laneOffset + n.width * 0.5f) / static_cast<float>(totalLanes);
+			centerLane = std::clamp(centerLane, 0.0f, 1.0f);
+			ImVec2 target = getArcPoint(centerLane, origin, avail);
+			// Perspective acceleration from portal to judgment arc
+			float t = std::pow(std::clamp(progress, 0.0f, 1.1f), 1.65f);
+			return lerpVec2(portal, target, t);
+		};
+
+		// Draw hold connectors
 		for (const auto& [holdId, hold] : score.holdNotes)
 		{
 			auto startIt = score.notes.find(hold.hold_start.ID);
@@ -218,15 +217,11 @@ namespace MikuMikuWorld
 			if (connAlpha <= 0.01f)
 				continue;
 
+			ImU32 ribbonCol = IM_COL32(60, 220, 175, static_cast<int>(140 * connAlpha));
 			for (size_t i = 0; i + 1 < chain.size(); ++i)
 			{
-				const Note* n1 = chain[i];
-				const Note* n2 = chain[i + 1];
-
-				float t1 = 0.0f, t2 = 0.0f;
-				float p1 = computeProgress(*n1, t1);
-				float p2 = computeProgress(*n2, t2);
-
+				float p1 = computeProgress(*chain[i]);
+				float p2 = computeProgress(*chain[i + 1]);
 				if (p1 < 0.0f && p2 < 0.0f)
 					continue;
 				if (p1 > 1.05f && p2 > 1.05f)
@@ -234,20 +229,10 @@ namespace MikuMikuWorld
 
 				float cp1 = std::clamp(p1, 0.0f, 1.0f);
 				float cp2 = std::clamp(p2, 0.0f, 1.0f);
-
-				float hw1 = 0.0f, hw2 = 0.0f;
-				float y1 = perspectiveY(cp1, width, height, hw1);
-				float y2 = perspectiveY(cp2, width, height, hw2);
-
-				float x1L = laneToScreenX(n1->lane + laneOffset, totalLanes, centerX, hw1);
-				float x1R = laneToScreenX(n1->lane + laneOffset + n1->width, totalLanes, centerX, hw1);
-				float x2L = laneToScreenX(n2->lane + laneOffset, totalLanes, centerX, hw2);
-				float x2R = laneToScreenX(n2->lane + laneOffset + n2->width, totalLanes, centerX, hw2);
-
-				renderer.drawQuad(
-					{ x2L, y2 }, { x2R, y2 }, { x1R, y1 }, { x1L, y1 },
-					tex, 0.0f, 1.0f, 0.0f, 1.0f,
-					{ 0.18f, 0.82f, 0.62f, 0.55f * connAlpha }, 3);
+				ImVec2 pos1 = getNoteScreenPos(*chain[i], cp1);
+				ImVec2 pos2 = getNoteScreenPos(*chain[i + 1], cp2);
+				float thickness = (6.0f + 14.0f * ((cp1 + cp2) * 0.5f)) * baseScale;
+				dl->AddLine(pos1, pos2, ribbonCol, thickness);
 			}
 		}
 
@@ -257,8 +242,7 @@ namespace MikuMikuWorld
 			if (note.getStepType() == HoldStepType::Hidden)
 				continue;
 
-			float noteTime = 0.0f;
-			float progress = computeProgress(note, noteTime);
+			float progress = computeProgress(note);
 			if (progress < 0.0f || progress > 1.02f)
 				continue;
 
@@ -266,67 +250,35 @@ namespace MikuMikuWorld
 			if (noteAlpha <= 0.01f)
 				continue;
 
-			float halfW = 0.0f;
-			float y = perspectiveY(progress, width, height, halfW);
-			float xL = laneToScreenX(note.lane + laneOffset, totalLanes, centerX, halfW);
-			float xR = laneToScreenX(note.lane + laneOffset + note.width, totalLanes, centerX, halfW);
-			float noteH = std::max(3.0f, 12.0f * std::clamp(progress, 0.15f, 1.0f));
+			int a = static_cast<int>(255 * noteAlpha);
+			ImVec2 pos = getNoteScreenPos(note, progress);
+			float r = (6.0f + 14.0f * std::clamp(progress, 0.0f, 1.0f)) * baseScale;
 
-			Color noteCol{ 0.25f, 0.78f, 1.0f, noteAlpha };
 			if (note.isFlick())
-				noteCol = { 1.0f, 0.35f, 0.62f, noteAlpha };
+			{
+				ImVec2 p1(pos.x, pos.y - r * 1.1f);
+				ImVec2 p2(pos.x - r * 0.95f, pos.y + r * 0.8f);
+				ImVec2 p3(pos.x + r * 0.95f, pos.y + r * 0.8f);
+				dl->AddTriangleFilled(p1, p2, p3, IM_COL32(255, 80, 145, a));
+				dl->AddTriangle(p1, p2, p3, IM_COL32(255, 220, 235, a), 2.0f * baseScale);
+			}
 			else if (note.getType() == NoteType::HoldStart || note.getType() == NoteType::HoldEnd)
-				noteCol = { 0.22f, 0.90f, 0.65f, noteAlpha };
+			{
+				dl->AddCircleFilled(pos, r, IM_COL32(45, 225, 165, a), 24);
+				dl->AddCircle(pos, r, IM_COL32(220, 255, 240, a), 24, 2.0f * baseScale);
+			}
 			else if (note.getType() == NoteType::HoldMid)
 			{
-				noteCol = { 0.35f, 0.95f, 0.72f, noteAlpha };
-				noteH *= 0.7f;
+				dl->AddCircleFilled(pos, r * 0.65f, IM_COL32(80, 245, 190, a), 16);
 			}
-
-			renderer.drawQuad(
-				{ xL, y - noteH * 0.5f },
-				{ xR, y - noteH * 0.5f },
-				{ xR, y + noteH * 0.5f },
-				{ xL, y + noteH * 0.5f },
-				tex, 0.0f, 1.0f, 0.0f, 1.0f,
-				noteCol, 4);
-		}
-	}
-
-	void ScorePreviewWindow::update(ScoreContext& context, ScoreEditorTimeline& timeline, std::unique_ptr<Renderer>& renderer)
-	{
-		if (!renderer)
-			return;
-
-		ImGui::SetNextItemWidth(140.0f);
-		ImGui::SliderFloat("##preview_speed", &noteSpeed, 1.0f, 12.0f, "Speed: %.1f");
-		ImGui::SameLine();
-		float currentTime = getCurrentTime(context, timeline);
-		ImGui::Text("Time: %.2fs", currentTime);
-
-		ImVec2 avail = ImGui::GetContentRegionAvail();
-		if (avail.x < 32.0f || avail.y < 32.0f)
-			return;
-
-		unsigned int targetW = static_cast<unsigned int>(avail.x);
-		unsigned int targetH = static_cast<unsigned int>(avail.y);
-		if (framebuffer.getWidth() != targetW || framebuffer.getHeight() != targetH)
-		{
-			framebuffer.resize(targetW, targetH);
+			else
+			{
+				dl->AddCircleFilled(pos, r, IM_COL32(50, 175, 255, a), 24);
+				dl->AddCircle(pos, r, IM_COL32(220, 245, 255, a), 24, 2.0f * baseScale);
+			}
 		}
 
-		framebuffer.bind();
-		framebuffer.clear();
-
-		renderer->beginBatch();
-		renderStage(*renderer, context.score, static_cast<float>(targetW), static_cast<float>(targetH));
-		renderNotes(*renderer, context, currentTime, static_cast<float>(targetW), static_cast<float>(targetH));
-		renderer->endBatch();
-
-		// Unbind back to default framebuffer
-		glBindFramebuffer(GL_FRAMEBUFFER, 0);
-
-		ImGui::Image(static_cast<ImTextureID>(framebuffer.getTexture()),
-		             avail, ImVec2(0, 1), ImVec2(1, 0));
+		dl->PopClipRect();
+		ImGui::Dummy(avail);
 	}
 }
