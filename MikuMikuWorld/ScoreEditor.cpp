@@ -431,6 +431,14 @@ namespace MikuMikuWorld
 
 		copyHistoryWindow.update(context, presetManager, copyHistoryManager, &timeline);
 
+		if (ImGui::Begin(IMGUI_TITLE(ICON_FA_PLAY, "game_preview"),
+						 NULL,
+						 ImGuiWindowFlags_Static))
+		{
+			previewWindow.update(context, timeline, renderer);
+		}
+		ImGui::End();
+
 #ifdef DEBUG
 		if (showImGuiDemoWindow)
 			ImGui::ShowDemoWindow(&showImGuiDemoWindow);

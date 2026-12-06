@@ -104,6 +104,7 @@ set(SOURCES
     MikuMikuWorld/Tempo.cpp
     MikuMikuWorld/ScoreEditor.cpp
     MikuMikuWorld/CopyHistory.cpp
+    MikuMikuWorld/ScorePreviewWindow.cpp
     MikuMikuWorld/UI.cpp
     MikuMikuWorld/Utilities.cpp
 )

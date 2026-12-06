@@ -172,6 +172,7 @@ total,Total
 combo,Combo
 notes_per_minute,Notes per Minute
 notes_per_second,Notes per Second
+game_preview,Game Preview
 average_difficulty,Average Difficulty
 hardest_segment,Hardest Segment
 easiest_segment,Easiest Segment
@@ -391,6 +392,7 @@ total,Total
 combo,Combo
 notes_per_minute,Notes per Minute
 notes_per_second,Notes per Second
+game_preview,Game Preview
 average_difficulty,Average Difficulty
 hardest_segment,Hardest Segment
 easiest_segment,Easiest Segment
@@ -544,3 +546,4 @@ hidden_notes,Hidden Notes
 pin,Pin
 unpin,Unpin
 notes_per_second,Notes per Second
+game_preview,Game Preview

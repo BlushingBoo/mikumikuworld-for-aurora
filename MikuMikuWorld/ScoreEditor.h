@@ -1,4 +1,5 @@
 #include "ScoreEditorWindows.h"
+#include "ScorePreviewWindow.h"
 
 namespace MikuMikuWorld
 {
@@ -22,6 +23,7 @@ namespace MikuMikuWorld
 		FirstLaunchDialog firstLaunchDialog{};
 		CopyHistoryManager copyHistoryManager;
 		CopyHistoryWindow copyHistoryWindow{};
+		ScorePreviewWindow previewWindow{};
 		Stopwatch autoSaveTimer;
 		std::string autoSavePath;
 		bool showImGuiDemoWindow;
