@@ -412,6 +412,7 @@ namespace MikuMikuWorld
 		float getTime() const { return time; }
 		void setPlaying(ScoreContext &context, const bool state);
 		void stopPlaying(ScoreContext &context);
+		void seekToTime(ScoreContext &context, float sec);
 
 		void calculateMaxOffsetFromScore(const Score &score);
 

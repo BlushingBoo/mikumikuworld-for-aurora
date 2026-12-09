@@ -7155,6 +7155,29 @@ namespace MikuMikuWorld
 		context.scoreStats.calculateStats(context.score, context.cursorTick);
 	}
 
+	void ScoreEditorTimeline::seekToTime(ScoreContext& context, float sec)
+	{
+		sec = std::max(0.0f, sec);
+		time = sec;
+		int targetTick = std::max(0, accumulateTicks(sec, TICKS_PER_BEAT, context.score.tempoChanges));
+		lastSelectedTick = context.cursorTick = targetTick;
+		offset = std::max(minOffset, tickToPosition(context.cursorTick) +
+		                                 (size.y * (1.f - config.cursorPositionThreshold)));
+		context.scoreStats.calculateStats(context.score, context.cursorTick);
+
+		if (playing)
+		{
+			playStartTime = time;
+			context.audio.stopSoundEffects(false);
+			context.audio.seekMusic(time);
+			context.audio.playMusic(time);
+			context.audio.setLastPlaybackTime(time);
+			context.audio.syncAudioEngineTimer();
+			engineStartTime = context.audio.getAudioEngineAbsoluteTime();
+			playingNoteSounds.clear();
+		}
+	}
+
 	void ScoreEditorTimeline::updateNoteSE()
 	{
 		if (!playing)

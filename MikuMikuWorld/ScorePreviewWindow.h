@@ -3,20 +3,64 @@
 #include "Rendering/Renderer.h"
 #include "ScoreContext.h"
 #include "ScoreEditorTimeline.h"
+#include <cstdint>
 #include <memory>
+#include <unordered_map>
+#include <vector>
 
 namespace MikuMikuWorld
 {
 	class ScorePreviewWindow
 	{
 	  private:
-		float noteSpeed{ 10.5f };
+		struct SpeedSegment
+		{
+			float timeStart{};
+			float timeEnd{};
+			float speedStart{ 1.0f };
+			float speedMid{ 1.0f };
+			float speedEnd{ 1.0f };
+			float cumScaledStart{};
+		};
 
+		struct CompiledTimeSkip
+		{
+			float time{};
+			float skipSeconds{};
+			bool late{ false };
+		};
+
+		struct OpacityKeyframe
+		{
+			float time{};
+			float opacity{ 1.0f };
+			bool interpolate{ false };
+		};
+
+		struct GroupTimeline
+		{
+			std::vector<SpeedSegment> speedSegments;
+			float endTime{};
+			float endCumScaled{};
+			float endSpeed{ 1.0f };
+			float startSpeed{ 1.0f };
+
+			std::vector<CompiledTimeSkip> timeSkips;
+
+			std::vector<OpacityKeyframe> noteOpacity;
+			std::vector<OpacityKeyframe> connectorOpacity;
+
+			float evaluateScaledTime(float t, bool isNoteQuery) const;
+			float evaluateOpacity(float t, bool isConnector) const;
+		};
+
+		float noteSpeed{ 10.0f };
+		bool showGuideLines{ false };
+
+		static uint64_t makeGroupKey(int layerId, int sublayerId);
+		static std::vector<OpacityKeyframe> compileHiderTrack(const Score& score, int layerId, int sublayerId, bool isConnector);
+		GroupTimeline buildGroupTimeline(const Score& score, int layerId, int sublayerId) const;
 		float getCurrentTime(const ScoreContext& context, const ScoreEditorTimeline& timeline) const;
-		float evaluateLayerSpeed(const Score& score, int layerId, int sublayerId, float targetTime) const;
-		float integrateNoteDistance(const Score& score, int layerId, int sublayerId, float fromTime, float toTime) const;
-		float evaluateTimeSkipOffset(const Score& score, int layerId, int sublayerId, float targetTime) const;
-		float evaluateHiderAlpha(const Score& score, int layerId, int sublayerId, float targetTime, bool isConnector) const;
 
 	  public:
 		ScorePreviewWindow() = default;
