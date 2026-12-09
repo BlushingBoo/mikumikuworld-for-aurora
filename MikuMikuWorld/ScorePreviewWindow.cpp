@@ -14,7 +14,6 @@ namespace MikuMikuWorld
 		// Map a normalized lane position [0, 1] onto the bottom judgment arc
 		ImVec2 getArcPoint(float normLane, const ImVec2& origin, const ImVec2& size)
 		{
-			// Arc spans from -55 deg to +55 deg around bottom-center
 			float angle = (normLane - 0.5f) * (110.0f * PI / 180.0f);
 			float radiusX = size.x * 0.44f;
 			float radiusY = size.y * 0.48f;
@@ -36,6 +35,61 @@ namespace MikuMikuWorld
 		{
 			return ImVec2(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
 		}
+
+		float evalSpeedTrack(const std::vector<const SpeedChange*>& track, const std::vector<Tempo>& tempos, float targetTime, float defaultVal, bool& outIsAdditive)
+		{
+			float val = defaultVal;
+			outIsAdditive = false;
+			const SpeedChange* prevSc = nullptr;
+			float prevTime = 0.0f;
+
+			for (const SpeedChange* sc : track)
+			{
+				float scTime = accumulateDuration(sc->tick, TICKS_PER_BEAT, tempos);
+				if (scTime > targetTime)
+				{
+					if (prevSc && prevSc->interpolation && scTime > prevTime)
+					{
+						float alpha = (targetTime - prevTime) / (scTime - prevTime);
+						val = val + (sc->speed - val) * alpha;
+					}
+					break;
+				}
+				val = sc->speed;
+				outIsAdditive = sc->speedAddition;
+				prevSc = sc;
+				prevTime = scTime;
+			}
+			return val;
+		}
+
+		float evalHiderTrack(const std::vector<const Hider*>& track, const std::vector<Tempo>& tempos, float targetTime, float defaultVal, bool& outIsMult)
+		{
+			float val = defaultVal;
+			outIsMult = false;
+			const Hider* prevH = nullptr;
+			float prevTime = 0.0f;
+
+			for (const Hider* h : track)
+			{
+				float hTime = accumulateDuration(h->tick, TICKS_PER_BEAT, tempos);
+				if (hTime > targetTime)
+				{
+					if (prevH && prevH->interpolation && hTime > prevTime)
+					{
+						float alpha = (targetTime - prevTime) / (hTime - prevTime);
+						float nextVal = std::clamp(h->opacity / 100.0f, 0.0f, 1.0f);
+						val = val + (nextVal - val) * alpha;
+					}
+					break;
+				}
+				val = std::clamp(h->opacity / 100.0f, 0.0f, 1.0f);
+				outIsMult = h->opacityMultiplication;
+				prevH = h;
+				prevTime = hTime;
+			}
+			return val;
+		}
 	}
 
 	float ScorePreviewWindow::getCurrentTime(const ScoreContext& context, const ScoreEditorTimeline& timeline) const
@@ -47,48 +101,66 @@ namespace MikuMikuWorld
 		return accumulateDuration(context.cursorTick, TICKS_PER_BEAT, context.score.tempoChanges);
 	}
 
-	float ScorePreviewWindow::evaluateLayerSpeed(const Score& score, int layerId, float targetTime) const
+	float ScorePreviewWindow::evaluateLayerSpeed(const Score& score, int layerId, int sublayerId, float targetTime) const
 	{
-		float speed = 1.0f;
-		const SpeedChange* prevSc = nullptr;
-		float prevTime = 0.0f;
+		std::vector<const SpeedChange*> parentTrack;
+		std::vector<const SpeedChange*> subTrack;
 
-		std::vector<const SpeedChange*> layerChanges;
 		for (const auto& [_, sc] : score.speedChanges)
 		{
-			if (sc.layer_id == layerId)
-				layerChanges.push_back(&sc);
+			if (sc.layer_id != layerId)
+				continue;
+			if (sc.sublayer_id == 0)
+				parentTrack.push_back(&sc);
+			else if (sc.sublayer_id == sublayerId)
+				subTrack.push_back(&sc);
 		}
-		std::sort(layerChanges.begin(), layerChanges.end(), [](const SpeedChange* a, const SpeedChange* b) {
-			return a->tick < b->tick;
-		});
 
-		for (const SpeedChange* sc : layerChanges)
-		{
-			float scTime = accumulateDuration(sc->tick, TICKS_PER_BEAT, score.tempoChanges);
-			if (scTime > targetTime)
-			{
-				if (prevSc && prevSc->interpolation && scTime > prevTime)
-				{
-					float alpha = (targetTime - prevTime) / (scTime - prevTime);
-					float nextSpeed = sc->speedAddition ? (speed + sc->speed) : sc->speed;
-					speed = speed + (nextSpeed - speed) * alpha;
-				}
-				break;
-			}
-			speed = sc->speedAddition ? (speed + sc->speed) : sc->speed;
-			prevSc = sc;
-			prevTime = scTime;
-		}
-		return speed;
+		auto byTick = [](const SpeedChange* a, const SpeedChange* b) { return a->tick < b->tick; };
+		std::sort(parentTrack.begin(), parentTrack.end(), byTick);
+		std::sort(subTrack.begin(), subTrack.end(), byTick);
+
+		bool parentAdd = false;
+		float parentSpeed = evalSpeedTrack(parentTrack, score.tempoChanges, targetTime, 1.0f, parentAdd);
+
+		if (sublayerId == 0 || subTrack.empty())
+			return parentSpeed;
+
+		float firstSubTime = accumulateDuration(subTrack.front()->tick, TICKS_PER_BEAT, score.tempoChanges);
+		if (targetTime < firstSubTime)
+			return parentSpeed;
+
+		bool subAdd = false;
+		float subSpeed = evalSpeedTrack(subTrack, score.tempoChanges, targetTime, 1.0f, subAdd);
+
+		// Speed is multiplicative by default, or additive when speedAddition is set
+		return subAdd ? (parentSpeed + subSpeed) : (parentSpeed * subSpeed);
 	}
 
-	float ScorePreviewWindow::evaluateTimeSkipOffset(const Score& score, int layerId, float targetTime) const
+	float ScorePreviewWindow::integrateNoteDistance(const Score& score, int layerId, int sublayerId, float fromTime, float toTime) const
+	{
+		if (std::abs(toTime - fromTime) < 1e-5f)
+			return 0.0f;
+
+		constexpr int STEPS = 12;
+		float dt = (toTime - fromTime) / static_cast<float>(STEPS);
+		float sum = 0.0f;
+		for (int i = 0; i < STEPS; ++i)
+		{
+			float tMid = fromTime + (static_cast<float>(i) + 0.5f) * dt;
+			sum += evaluateLayerSpeed(score, layerId, sublayerId, tMid) * dt;
+		}
+		return sum;
+	}
+
+	float ScorePreviewWindow::evaluateTimeSkipOffset(const Score& score, int layerId, int sublayerId, float targetTime) const
 	{
 		float offset = 0.0f;
 		for (const auto& [_, ts] : score.timeSkips)
 		{
 			if (ts.layer_id != layerId)
+				continue;
+			if (ts.sublayer_id != 0 && ts.sublayer_id != sublayerId)
 				continue;
 			float tsTime = accumulateDuration(ts.tick, TICKS_PER_BEAT, score.tempoChanges);
 			if (tsTime <= targetTime)
@@ -99,21 +171,41 @@ namespace MikuMikuWorld
 		return offset;
 	}
 
-	float ScorePreviewWindow::evaluateHiderAlpha(const Score& score, int layerId, float targetTime, bool isConnector) const
+	float ScorePreviewWindow::evaluateHiderAlpha(const Score& score, int layerId, int sublayerId, float targetTime, bool isConnector) const
 	{
-		float alpha = 1.0f;
+		std::vector<const Hider*> parentTrack;
+		std::vector<const Hider*> subTrack;
+
 		for (const auto& [_, h] : score.hiders)
 		{
 			if (h.layer_id != layerId || h.isConnector != isConnector)
 				continue;
-			float hTime = accumulateDuration(h.tick, TICKS_PER_BEAT, score.tempoChanges);
-			if (hTime <= targetTime)
-			{
-				float hAlpha = std::clamp(h.opacity / 100.0f, 0.0f, 1.0f);
-				alpha = h.opacityMultiplication ? (alpha * hAlpha) : hAlpha;
-			}
+			if (h.sublayer_id == 0)
+				parentTrack.push_back(&h);
+			else if (h.sublayer_id == sublayerId)
+				subTrack.push_back(&h);
 		}
-		return alpha;
+
+		auto byTick = [](const Hider* a, const Hider* b) { return a->tick < b->tick; };
+		std::sort(parentTrack.begin(), parentTrack.end(), byTick);
+		std::sort(subTrack.begin(), subTrack.end(), byTick);
+
+		bool parentMult = false;
+		float parentAlpha = evalHiderTrack(parentTrack, score.tempoChanges, targetTime, 1.0f, parentMult);
+
+		if (sublayerId == 0 || subTrack.empty())
+			return parentAlpha;
+
+		float firstSubTime = accumulateDuration(subTrack.front()->tick, TICKS_PER_BEAT, score.tempoChanges);
+		if (targetTime < firstSubTime)
+			return parentAlpha;
+
+		bool subMult = false;
+		float subAlpha = evalHiderTrack(subTrack, score.tempoChanges, targetTime, 0.0f, subMult);
+
+		// Opacity is additive by default, or multiplicative when opacityMultiplication is set
+		float combined = subMult ? (parentAlpha * subAlpha) : (parentAlpha + subAlpha);
+		return std::clamp(combined, 0.0f, 1.0f);
 	}
 
 	void ScorePreviewWindow::update(ScoreContext& context, ScoreEditorTimeline& timeline, std::unique_ptr<Renderer>& renderer)
@@ -178,17 +270,15 @@ namespace MikuMikuWorld
 
 		auto computeProgress = [&](const Note& n) -> float {
 			float noteTime = accumulateDuration(n.tick, TICKS_PER_BEAT, score.tempoChanges);
-			float speed = evaluateLayerSpeed(score, n.layer_id, currentTime);
-			float skip = evaluateTimeSkipOffset(score, n.layer_id, currentTime);
-			float dt = (noteTime + skip) - currentTime;
-			return 1.0f - (dt * speed / approachDuration);
+			float skip = evaluateTimeSkipOffset(score, n.layer_id, n.sublayer_id, currentTime);
+			float dist = integrateNoteDistance(score, n.layer_id, n.sublayer_id, currentTime, noteTime + skip);
+			return 1.0f - (dist / approachDuration);
 		};
 
 		auto getNoteScreenPos = [&](const Note& n, float progress) -> ImVec2 {
 			float centerLane = (n.lane + laneOffset + n.width * 0.5f) / static_cast<float>(totalLanes);
 			centerLane = std::clamp(centerLane, 0.0f, 1.0f);
 			ImVec2 target = getArcPoint(centerLane, origin, avail);
-			// Perspective acceleration from portal to judgment arc
 			float t = std::pow(std::clamp(progress, 0.0f, 1.1f), 1.65f);
 			return lerpVec2(portal, target, t);
 		};
@@ -213,7 +303,7 @@ namespace MikuMikuWorld
 			}
 			chain.push_back(&endIt->second);
 
-			float connAlpha = evaluateHiderAlpha(score, startIt->second.layer_id, currentTime, true);
+			float connAlpha = evaluateHiderAlpha(score, startIt->second.layer_id, startIt->second.sublayer_id, currentTime, true);
 			if (connAlpha <= 0.01f)
 				continue;
 
@@ -246,7 +336,7 @@ namespace MikuMikuWorld
 			if (progress < 0.0f || progress > 1.02f)
 				continue;
 
-			float noteAlpha = evaluateHiderAlpha(score, note.layer_id, currentTime, false);
+			float noteAlpha = evaluateHiderAlpha(score, note.layer_id, note.sublayer_id, currentTime, false);
 			if (noteAlpha <= 0.01f)
 				continue;
 
