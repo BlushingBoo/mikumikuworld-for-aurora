@@ -175,6 +175,17 @@ notes_per_second,Notes per Second
 game_preview,Game Preview
 timeline_noteskin,Timeline Noteskin
 preview_noteskin,Preview Noteskin
+preview,Preview
+preview_note_speed,Note Speed
+preview_note_size,Note Size
+preview_connector_width,Hold Connector Width
+preview_connector_opacity,Hold Connector Opacity
+preview_show_guides,Show Guides
+preview_effect_colors,Effect & Connector Colors
+preview_tap_effect_color,Tap Effect Color
+preview_flick_effect_color,Flick Effect Color
+preview_hold_effect_color,Hold Effect Color
+preview_connector_color,Hold Connector Color
 average_difficulty,Average Difficulty
 hardest_segment,Hardest Segment
 easiest_segment,Easiest Segment
@@ -397,6 +408,17 @@ notes_per_second,Notes per Second
 game_preview,Game Preview
 timeline_noteskin,Timeline Noteskin
 preview_noteskin,Preview Noteskin
+preview,Preview
+preview_note_speed,Note Speed
+preview_note_size,Note Size
+preview_connector_width,Hold Connector Width
+preview_connector_opacity,Hold Connector Opacity
+preview_show_guides,Show Guides
+preview_effect_colors,Effect & Connector Colors
+preview_tap_effect_color,Tap Effect Color
+preview_flick_effect_color,Flick Effect Color
+preview_hold_effect_color,Hold Effect Color
+preview_connector_color,Hold Connector Color
 average_difficulty,Average Difficulty
 hardest_segment,Hardest Segment
 easiest_segment,Easiest Segment
@@ -553,3 +575,14 @@ notes_per_second,Notes per Second
 game_preview,Game Preview
 timeline_noteskin,Timeline Noteskin
 preview_noteskin,Preview Noteskin
+preview,Preview
+preview_note_speed,Note Speed
+preview_note_size,Note Size
+preview_connector_width,Hold Connector Width
+preview_connector_opacity,Hold Connector Opacity
+preview_show_guides,Show Guides
+preview_effect_colors,Effect & Connector Colors
+preview_tap_effect_color,Tap Effect Color
+preview_flick_effect_color,Flick Effect Color
+preview_hold_effect_color,Hold Effect Color
+preview_connector_color,Hold Connector Color

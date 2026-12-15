@@ -410,6 +410,13 @@ namespace MikuMikuWorld
 		config.previewNoteskinIndex = std::clamp(config.previewNoteskinIndex, 0, (int)ResourceManager::noteskinCount - 1);
 		ResourceManager::loadPreviewNoteskin(appDir, ResourceManager::noteskinNames[config.previewNoteskinIndex]);
 
+		std::string previewTexturesDir = appDir + R"(res\textures\preview\)";
+		ResourceManager::loadTexture(previewTexturesDir + "particle_star.png");
+		ResourceManager::loadTexture(previewTexturesDir + "particle_slice.png");
+		ResourceManager::loadTexture(previewTexturesDir + "particle_ring_thin.png");
+		ResourceManager::loadTexture(previewTexturesDir + "particle_glow_orb.png");
+		ResourceManager::loadTexture(previewTexturesDir + "particle_ring_thick.png");
+
 		Localization::loadLanguages(appDir + R"(res\i18n)");
 	}
 

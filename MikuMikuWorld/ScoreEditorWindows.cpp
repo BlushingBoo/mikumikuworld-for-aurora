@@ -2373,21 +2373,13 @@ namespace MikuMikuWorld
 					if (ImGui::CollapsingHeader(getString("noteskin"), ImGuiTreeNodeFlags_DefaultOpen))
 					{
 						UI::beginPropertyColumns("noteskin");
-						if (UI::addSelectProperty(getString("timeline_noteskin"),
+						if (UI::addSelectProperty(getString("noteskin"),
 												  config.noteskinIndex,
 												  ResourceManager::noteskinNamesPtrs.data(),
 												  (int)ResourceManager::noteskinCount))
 						{
 							config.noteskinIndex = std::clamp(config.noteskinIndex, 0, (int)ResourceManager::noteskinCount - 1);
 							ResourceManager::loadNoteskin(Application::getAppDir(), ResourceManager::noteskinNames[config.noteskinIndex]);
-						}
-						if (UI::addSelectProperty(getString("preview_noteskin"),
-												  config.previewNoteskinIndex,
-												  ResourceManager::noteskinNamesPtrs.data(),
-												  (int)ResourceManager::noteskinCount))
-						{
-							config.previewNoteskinIndex = std::clamp(config.previewNoteskinIndex, 0, (int)ResourceManager::noteskinCount - 1);
-							ResourceManager::loadPreviewNoteskin(Application::getAppDir(), ResourceManager::noteskinNames[config.previewNoteskinIndex]);
 						}
 						UI::endPropertyColumns();
 					}
@@ -2901,6 +2893,72 @@ namespace MikuMikuWorld
 											 config.health_npm_threshold, "%.1f", 1.f, 1000.f, 1.f, 10.f);
 						UI::addIntProperty(getString("double_interpolation_density"),
 										   config.doubleInterpolationDensity, 1, 1000);
+						UI::endPropertyColumns();
+					}
+
+					ImGui::EndTabItem();
+				}
+
+				if (ImGui::BeginTabItem(IMGUI_TITLE("", "preview")))
+				{
+					if (ImGui::CollapsingHeader(getString("noteskin"), ImGuiTreeNodeFlags_DefaultOpen))
+					{
+						UI::beginPropertyColumns("preview_noteskin_cols");
+						if (UI::addSelectProperty(getString("preview_noteskin"),
+												  config.previewNoteskinIndex,
+												  ResourceManager::noteskinNamesPtrs.data(),
+												  (int)ResourceManager::noteskinCount))
+						{
+							config.previewNoteskinIndex = std::clamp(config.previewNoteskinIndex, 0, (int)ResourceManager::noteskinCount - 1);
+							ResourceManager::loadPreviewNoteskin(Application::getAppDir(), ResourceManager::noteskinNames[config.previewNoteskinIndex]);
+						}
+						UI::endPropertyColumns();
+					}
+
+					if (ImGui::CollapsingHeader(getString("preview"), ImGuiTreeNodeFlags_DefaultOpen))
+					{
+						UI::beginPropertyColumns("preview_general_cols");
+						UI::addFloatProperty(getString("preview_note_speed"), config.previewNoteSpeed, "%.1f", 1.0f, 20.0f, 0.1f, 0.5f);
+
+						float noteSizePct = config.previewNoteSize * 100.0f;
+						UI::propertyLabel(getString("preview_note_size"));
+						if (ImGui::SliderFloat("##settings_preview_note_size", &noteSizePct, 50.0f, 200.0f, "%.0f%%"))
+						{
+							config.previewNoteSize = std::clamp(noteSizePct / 100.0f, 0.5f, 2.0f);
+						}
+						ImGui::NextColumn();
+
+						float connWidthPct = config.previewConnectorWidth * 100.0f;
+						UI::propertyLabel(getString("preview_connector_width"));
+						if (ImGui::SliderFloat("##settings_preview_conn_width", &connWidthPct, 25.0f, 200.0f, "%.0f%%"))
+						{
+							config.previewConnectorWidth = std::clamp(connWidthPct / 100.0f, 0.25f, 2.0f);
+						}
+						ImGui::NextColumn();
+
+						UI::addPercentSliderProperty(getString("preview_connector_opacity"), config.previewConnectorOpacity);
+						UI::addCheckboxProperty(getString("preview_show_guides"), config.previewShowGuides);
+						UI::endPropertyColumns();
+					}
+
+					if (ImGui::CollapsingHeader(getString("preview_effect_colors"), ImGuiTreeNodeFlags_DefaultOpen))
+					{
+						UI::beginPropertyColumns("preview_colors_cols");
+						auto addColorRow = [](const char* label, const char* id, Color& c) {
+							UI::propertyLabel(label);
+							float col[3] = { c.r, c.g, c.b };
+							if (ImGui::ColorEdit3(id, col))
+							{
+								c.r = col[0];
+								c.g = col[1];
+								c.b = col[2];
+							}
+							ImGui::NextColumn();
+						};
+						addColorRow(getString("preview_tap_effect_color"), "##preview_tap_eff_col", config.previewTapEffectColor);
+						addColorRow(getString("preview_flick_effect_color"), "##preview_flick_eff_col", config.previewFlickEffectColor);
+						addColorRow(getString("preview_hold_effect_color"), "##preview_hold_eff_col", config.previewHoldEffectColor);
+						addColorRow(getString("preview_connector_color"), "##preview_conn_col", config.previewConnectorColor);
 						UI::endPropertyColumns();
 					}
 

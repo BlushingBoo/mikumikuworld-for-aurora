@@ -22,7 +22,10 @@ namespace MikuMikuWorld
 		constexpr float PORTAL_Y_RATIO = 0.115f;
 		constexpr float ARC_RADIUS_RATIO = 0.785f;
 		constexpr float PORTAL_RADIUS_RATIO = 0.068f;
-		constexpr float RECEPTOR_RADIUS_RATIO = 0.060f; // Larger default matching Aurora/ESM
+		constexpr float RECEPTOR_RADIUS_RATIO = 0.060f; // Fixed receptor radius (unaffected by Note Size)
+		constexpr float DEFAULT_NOTE_RADIUS_RATIO = 0.090f; // 1.5x larger default 100% note size
+		constexpr float HOLD_TICK_SIZE_FACTOR = 0.70f; // In-game ticks are ~70% of editor size
+		constexpr float DEFAULT_CONNECTOR_WIDTH_RATIO = 0.56f; // Barely wider than downsized hold ticks
 		constexpr float EPS = 1e-5f;
 
 		struct StageLayout
@@ -36,6 +39,7 @@ namespace MikuMikuWorld
 			float arcRadius;
 			float portalRadius;
 			float receptorRadius;
+			float baseNoteRadius;
 
 			ImVec2 pointAt(float sonolusLane, float radiusFrac) const
 			{
@@ -59,7 +63,6 @@ namespace MikuMikuWorld
 			s.canvasMin = origin;
 			s.canvasMax = ImVec2(origin.x + avail.x, origin.y + avail.y);
 
-			// Lock internal stage geometry to 16:9 so circles and the semicircular arc never squish
 			constexpr float TARGET_ASPECT = 16.0f / 9.0f;
 			float availAspect = avail.x / std::max(1.0f, avail.y);
 			if (availAspect > TARGET_ASPECT)
@@ -84,13 +87,12 @@ namespace MikuMikuWorld
 			s.arcRadius = s.stageH * ARC_RADIUS_RATIO;
 			s.portalRadius = s.stageH * PORTAL_RADIUS_RATIO;
 			s.receptorRadius = s.stageH * RECEPTOR_RADIUS_RATIO;
+			s.baseNoteRadius = s.stageH * DEFAULT_NOTE_RADIUS_RATIO;
 			return s;
 		}
 
 		float editorLaneToSonolusLane(float editorLane)
 		{
-			// Exact inverse of Score.cpp serialization: (lane - NUM_LANES / 2) / 2.0f
-			// NUM_LANES = 17 => NUM_LANES / 2 = 8 (center receptor = 0.0, outer receptors = -4.0..+4.0)
 			return (editorLane - static_cast<float>(NUM_LANES / 2)) * 0.5f;
 		}
 
@@ -119,8 +121,6 @@ namespace MikuMikuWorld
 
 		// ESM engine approach position curve (x = progress - 1.0 in [-1, 0]):
 		// y = 0.6444*x^3 + 1.6294*x^2 + 1.8924*x + 1 (R^2 = 0.9999)
-		// Nearly linear through the first two-thirds, accelerating smoothly in the final third,
-		// landing at exact 1.0 on the judgment receptor when progress == 1.0.
 		float approachDistanceFactor(float progress)
 		{
 			float p = std::clamp(progress, 0.0f, 1.0f);
@@ -131,24 +131,72 @@ namespace MikuMikuWorld
 
 		// ESM engine approach size curve (x = progress - 1.0 in [-1, 0]):
 		// size = exp(1.4125 * x) (R^2 = 0.9984)
-		float approachNoteRadius(float progress, float receptorRadius, float noteSizeScale)
+		float approachNoteRadius(float progress, float baseNoteRadius, float noteSizeScale)
 		{
 			float p = std::clamp(progress, 0.0f, 1.0f);
 			float x = p - 1.0f;
 			float sizeScale = std::exp(1.4125f * x);
-			return receptorRadius * sizeScale * noteSizeScale;
+			return baseNoteRadius * sizeScale * noteSizeScale;
 		}
 
-		void drawSparkleStar(ImDrawList* dl, const ImVec2& center, float radius, float angleRad, ImU32 col)
+		ImU32 colorToImU32(const Color& c, float alpha)
 		{
-			ImVec2 pts[8];
-			for (int i = 0; i < 8; ++i)
+			int r = std::clamp(static_cast<int>(c.r * 255.0f), 0, 255);
+			int g = std::clamp(static_cast<int>(c.g * 255.0f), 0, 255);
+			int b = std::clamp(static_cast<int>(c.b * 255.0f), 0, 255);
+			int a = std::clamp(static_cast<int>(alpha * 255.0f), 0, 255);
+			return IM_COL32(r, g, b, a);
+		}
+
+		void drawRotatedImage(ImDrawList* dl, unsigned int texId, const ImVec2& center, float halfW, float halfH, float angleRad, ImU32 tint)
+		{
+			if (texId == 0)
+				return;
+			float c = std::cos(angleRad);
+			float s = std::sin(angleRad);
+			auto rot = [&](float lx, float ly) {
+				return ImVec2(center.x + lx * c - ly * s, center.y + lx * s + ly * c);
+			};
+			ImVec2 p1 = rot(-halfW, -halfH);
+			ImVec2 p2 = rot( halfW, -halfH);
+			ImVec2 p3 = rot( halfW,  halfH);
+			ImVec2 p4 = rot(-halfW,  halfH);
+			dl->AddImageQuad(static_cast<ImTextureID>(texId), p1, p2, p3, p4,
+			                 ImVec2(0, 0), ImVec2(1, 0), ImVec2(1, 1), ImVec2(0, 1), tint);
+		}
+
+		// Draws a non-overlapping semicircle cap strictly outside the tube end
+		// from edgeA -> outward arc -> edgeB so there is ZERO double-alpha overlap!
+		void drawOuterCapFan(ImDrawList* dl, const ImVec2& center, const ImVec2& edgeA, const ImVec2& edgeB, const ImVec2& outwardDir, float radius, ImU32 col)
+		{
+			if (radius < 0.5f)
+				return;
+
+			float angA = std::atan2(edgeA.y - center.y, edgeA.x - center.x);
+			float angB = std::atan2(edgeB.y - center.y, edgeB.x - center.x);
+			float angOut = std::atan2(outwardDir.y, outwardDir.x);
+
+			// Choose sweep direction (+PI or -PI) that passes through outwardDir
+			float diff = angB - angA;
+			while (diff > PI) diff -= 2.0f * PI;
+			while (diff < -PI) diff += 2.0f * PI;
+
+			float midAng = angA + diff * 0.5f;
+			float dotOut = std::cos(midAng) * std::cos(angOut) + std::sin(midAng) * std::sin(angOut);
+			if (dotOut < 0.0f)
 			{
-				float a = angleRad + i * (PI * 0.25f);
-				float r = (i % 2 == 0) ? radius : (radius * 0.30f);
-				pts[i] = ImVec2(center.x + std::cos(a) * r, center.y + std::sin(a) * r);
+				diff = (diff > 0.0f) ? (diff - 2.0f * PI) : (diff + 2.0f * PI);
 			}
-			dl->AddConvexPolyFilled(pts, 8, col);
+
+			constexpr int CAP_SEGS = 12;
+			ImVec2 prev = edgeA;
+			for (int i = 1; i <= CAP_SEGS; ++i)
+			{
+				float a = angA + diff * (static_cast<float>(i) / static_cast<float>(CAP_SEGS));
+				ImVec2 curr = (i == CAP_SEGS) ? edgeB : ImVec2(center.x + std::cos(a) * radius, center.y + std::sin(a) * radius);
+				dl->AddTriangleFilled(center, prev, curr, col);
+				prev = curr;
+			}
 		}
 
 		// Exact left/right limit evaluator matching Score.cpp's getSpeedLimit
@@ -260,6 +308,16 @@ namespace MikuMikuWorld
 			return timelineTex;
 		}
 
+		unsigned int getParticleTexID(const std::string& name)
+		{
+			int idx = ResourceManager::getTexture(name);
+			if (idx >= 0 && idx < static_cast<int>(ResourceManager::app_textures.size()))
+			{
+				return ResourceManager::app_textures[idx].getID();
+			}
+			return 0;
+		}
+
 		void formatTimeMinSec(float sec, char* buf, size_t bufSize)
 		{
 			int mins = static_cast<int>(sec) / 60;
@@ -298,7 +356,6 @@ namespace MikuMikuWorld
 		std::sort(subMultHiders.begin(), subMultHiders.end(), byTickLane);
 		std::sort(subAddHiders.begin(), subAddHiders.end(), byTickLane);
 
-		// Prepend tick 0 entries matching Score.cpp:2495-2539
 		if (parentHiders.empty())
 		{
 			Hider h0{};
@@ -372,7 +429,6 @@ namespace MikuMikuWorld
 
 			bool nextInterp = pInterp || smInterp || saInterp;
 
-			// Emit left-limit keyframe before discontinuity if previous keyframe interpolated
 			if (!keyframes.empty() && keyframes.back().interpolate && std::abs(leftOp - rightOp) > 1e-4f)
 			{
 				keyframes.push_back({ bTime, std::clamp(leftOp, 0.0f, 1.0f), false });
@@ -425,7 +481,6 @@ namespace MikuMikuWorld
 			}
 		}
 
-		// Apply TimeSkip jumps
 		float skipSum = 0.0f;
 		for (const auto& ts : timeSkips)
 		{
@@ -632,10 +687,11 @@ namespace MikuMikuWorld
 	{
 		const Score& score = context.score;
 		float currentTime = getCurrentTime(context, timeline);
-		float noteSpeed = std::clamp(config.previewNoteSpeed, 1.0f, 15.0f);
-		float noteSizeScale = std::clamp(config.previewNoteSize, 0.5f, 1.5f);
+		float noteSpeed = std::clamp(config.previewNoteSpeed, 1.0f, 20.0f);
+		float noteSizeScale = std::clamp(config.previewNoteSize, 0.5f, 2.0f);
+		float connWidthScale = std::clamp(config.previewConnectorWidth, 0.25f, 2.0f);
+		float connBaseOpacity = std::clamp(config.previewConnectorOpacity, 0.0f, 1.0f);
 
-		// Compute total chart duration for scrub bar
 		int maxTick = TICKS_PER_BEAT * 16;
 		for (const auto& [_, n] : score.notes)
 			maxTick = std::max(maxTick, n.tick);
@@ -643,7 +699,6 @@ namespace MikuMikuWorld
 			maxTick = std::max(maxTick, wp.tick);
 		float totalDuration = std::max(1.0f, accumulateDuration(maxTick, TICKS_PER_BEAT, score.tempoChanges) + 2.0f);
 
-		// Reserve space for the two-row bottom controls bar (scrub bar + settings row)
 		float controlsH = ImGui::GetFrameHeightWithSpacing() * 2.0f + 12.0f;
 		ImVec2 availTotal = ImGui::GetContentRegionAvail();
 		ImVec2 stageAvail(availTotal.x, std::max(64.0f, availTotal.y - controlsH));
@@ -687,8 +742,7 @@ namespace MikuMikuWorld
 		dl->AddPolyline(arcPoints.data(), static_cast<int>(arcPoints.size()), IM_COL32(140, 225, 255, 55), 0, 10.0f * pxScale);
 		dl->AddPolyline(arcPoints.data(), static_cast<int>(arcPoints.size()), IM_COL32(235, 245, 255, 220), 0, 3.5f * pxScale);
 
-		// 3. Draw 9 glowing receptors (-4, -3, -2, -1, 0, +1, +2, +3, +4)
-		float scaledReceptorR = stage.receptorRadius * noteSizeScale;
+		// 3. Draw 9 glowing receptors at FIXED size (unaffected by Note Size!)
 		for (int rIdx = -4; rIdx <= 4; ++rIdx)
 		{
 			ImVec2 pt = stage.receptorPos(static_cast<float>(rIdx));
@@ -696,10 +750,10 @@ namespace MikuMikuWorld
 			{
 				dl->AddLine(stage.portal, pt, IM_COL32(150, 200, 255, 36), 1.5f * pxScale);
 			}
-			dl->AddCircleFilled(pt, scaledReceptorR * 1.25f, IM_COL32(220, 240, 255, 26), 32);
-			dl->AddCircle(pt, scaledReceptorR, IM_COL32(245, 250, 255, 195), 32, 2.8f * pxScale);
-			dl->AddCircleFilled(pt, scaledReceptorR * 0.48f, IM_COL32(255, 255, 240, 235), 24);
-			dl->AddCircleFilled(pt, scaledReceptorR * 0.68f, IM_COL32(255, 255, 230, 72), 24);
+			dl->AddCircleFilled(pt, stage.receptorRadius * 1.25f, IM_COL32(220, 240, 255, 26), 32);
+			dl->AddCircle(pt, stage.receptorRadius, IM_COL32(245, 250, 255, 195), 32, 2.8f * pxScale);
+			dl->AddCircleFilled(pt, stage.receptorRadius * 0.48f, IM_COL32(255, 255, 240, 235), 24);
+			dl->AddCircleFilled(pt, stage.receptorRadius * 0.68f, IM_COL32(255, 255, 230, 72), 24);
 		}
 
 		// 4. Compile GroupTimelines for all active (layer_id, sublayer_id) pairs
@@ -714,7 +768,7 @@ namespace MikuMikuWorld
 			return it->second;
 		};
 
-		float approachTime = std::max(0.18f, 7.5f / std::max(0.5f, noteSpeed));
+		float approachTime = std::max(0.15f, 7.5f / std::max(0.5f, noteSpeed));
 
 		struct ComputedNote
 		{
@@ -731,7 +785,6 @@ namespace MikuMikuWorld
 		std::unordered_map<int, ComputedNote> computedNotes;
 		computedNotes.reserve(score.notes.size());
 
-		int totalComboNotes = 0;
 		int currentCombo = 0;
 
 		struct HitEffect
@@ -740,6 +793,7 @@ namespace MikuMikuWorld
 			float age;
 			int noteId;
 			bool isFlick;
+			FlickType flickDir;
 			bool isHold;
 		};
 		std::vector<HitEffect> hitEffects;
@@ -751,12 +805,11 @@ namespace MikuMikuWorld
 
 			if (!isHidden)
 			{
-				++totalComboNotes;
 				if (noteTime <= currentTime + EPS)
 				{
 					++currentCombo;
 					float age = currentTime - noteTime;
-					if (age >= 0.0f && age <= 0.30f)
+					if (age >= 0.0f && age <= 0.34f)
 					{
 						float effLane = editorLaneToSonolusLane(getEffectiveNoteLane(note, score));
 						hitEffects.push_back({
@@ -764,6 +817,7 @@ namespace MikuMikuWorld
 							age,
 							id,
 							note.isFlick(),
+							note.flick,
 							note.isHold(score.holdNotes)
 						});
 					}
@@ -780,47 +834,100 @@ namespace MikuMikuWorld
 			float distFrac = approachDistanceFactor(progress);
 			float alpha = group.evaluateOpacity(currentTime, false);
 			ImVec2 pos = stage.pointAt(effLane, distFrac);
-			float radius = approachNoteRadius(progress, stage.receptorRadius, noteSizeScale);
+			float radius = approachNoteRadius(progress, stage.baseNoteRadius, noteSizeScale);
 
 			computedNotes.emplace(id, ComputedNote{ &note, noteTime, effLane, progress, distFrac, alpha, pos, radius });
 		}
 
-		// 5. Draw upgraded hit burst + sparkle particle effects on receptors
+		// 5. Draw 5-sprite In-Game Hit Particle Effects (tinted by configurable effect colors)
+		const unsigned int texStar      = getParticleTexID("particle_star");
+		const unsigned int texSlice     = getParticleTexID("particle_slice");
+		const unsigned int texRingThin  = getParticleTexID("particle_ring_thin");
+		const unsigned int texGlowOrb   = getParticleTexID("particle_glow_orb");
+		const unsigned int texRingThick = getParticleTexID("particle_ring_thick");
+
 		for (const auto& fx : hitEffects)
 		{
-			float norm = std::clamp(fx.age / 0.30f, 0.0f, 1.0f);
+			float norm = std::clamp(fx.age / 0.34f, 0.0f, 1.0f);
 			float easeOut = 1.0f - (1.0f - norm) * (1.0f - norm);
 			float fade = 1.0f - norm;
 
-			int rCol = fx.isFlick ? 255 : (fx.isHold ? 85 : 85);
-			int gCol = fx.isFlick ? 95  : (fx.isHold ? 245 : 190);
-			int bCol = fx.isFlick ? 165 : (fx.isHold ? 185 : 255);
+			const Color& effColor = fx.isFlick ? config.previewFlickEffectColor
+			                      : fx.isHold  ? config.previewHoldEffectColor
+			                                   : config.previewTapEffectColor;
 
-			// Soft expanding glow & concentric ripple rings
-			float outerR = scaledReceptorR * (1.0f + 1.05f * easeOut);
-			float innerR = scaledReceptorR * (0.92f + 0.55f * easeOut);
-			dl->AddCircleFilled(fx.pos, scaledReceptorR * (1.15f * fade), IM_COL32(rCol, gCol, bCol, static_cast<int>(85 * fade)), 28);
-			dl->AddCircle(fx.pos, outerR, IM_COL32(rCol, gCol, bCol, static_cast<int>(210 * fade)), 32, (4.0f * fade + 1.0f) * pxScale);
-			dl->AddCircle(fx.pos, innerR, IM_COL32(255, 255, 255, static_cast<int>(190 * fade)), 28, (2.2f * fade + 0.8f) * pxScale);
+			float baseEffR = stage.receptorRadius * 1.15f;
 
-			// Burst of small sparkling 4-point stars radiating outward
-			constexpr int NUM_SPARKLES = 6;
-			float baseSeed = static_cast<float>((fx.noteId * 73) % 360) * (PI / 180.0f);
-			for (int k = 0; k < NUM_SPARKLES; ++k)
+			// 5a. Central glow orb (pops & fades quickly)
+			if (texGlowOrb != 0)
 			{
-				float ang = baseSeed + (static_cast<float>(k) / NUM_SPARKLES) * 2.0f * PI + norm * 0.45f;
-				float speedMul = 0.85f + 0.35f * static_cast<float>((fx.noteId + k * 3) % 3);
-				float dist = scaledReceptorR * (0.65f + 1.45f * easeOut * speedMul);
-				ImVec2 spPos(fx.pos.x + std::cos(ang) * dist, fx.pos.y + std::sin(ang) * dist);
-				float starR = (5.0f + 4.0f * fade) * pxScale * noteSizeScale;
-				ImU32 starCol = (k % 2 == 0)
-					? IM_COL32(rCol, gCol, bCol, static_cast<int>(235 * fade))
-					: IM_COL32(255, 255, 255, static_cast<int>(235 * fade));
-				drawSparkleStar(dl, spPos, starR, ang, starCol);
+				float orbFade = std::clamp(1.0f - norm * 1.35f, 0.0f, 1.0f);
+				float orbR = baseEffR * (0.85f + 0.70f * easeOut);
+				dl->AddImage(static_cast<ImTextureID>(texGlowOrb),
+				             ImVec2(fx.pos.x - orbR, fx.pos.y - orbR),
+				             ImVec2(fx.pos.x + orbR, fx.pos.y + orbR),
+				             ImVec2(0, 0), ImVec2(1, 1),
+				             colorToImU32(effColor, orbFade * 0.85f));
+			}
+
+			// 5b. Thick soft halo ring
+			if (texRingThick != 0)
+			{
+				float thickR = baseEffR * (0.80f + 1.05f * easeOut);
+				dl->AddImage(static_cast<ImTextureID>(texRingThick),
+				             ImVec2(fx.pos.x - thickR, fx.pos.y - thickR),
+				             ImVec2(fx.pos.x + thickR, fx.pos.y + thickR),
+				             ImVec2(0, 0), ImVec2(1, 1),
+				             colorToImU32(effColor, fade * 0.90f));
+			}
+
+			// 5c. Thin crisp expanding ring
+			if (texRingThin != 0)
+			{
+				float thinR = baseEffR * (0.95f + 1.45f * easeOut);
+				dl->AddImage(static_cast<ImTextureID>(texRingThin),
+				             ImVec2(fx.pos.x - thinR, fx.pos.y - thinR),
+				             ImVec2(fx.pos.x + thinR, fx.pos.y + thinR),
+				             ImVec2(0, 0), ImVec2(1, 1),
+				             colorToImU32(effColor, fade * 0.95f));
+			}
+
+			// 5d. Radiating 4-point star sparkles
+			if (texStar != 0)
+			{
+				constexpr int NUM_STARS = 6;
+				float baseSeed = static_cast<float>((fx.noteId * 73) % 360) * (PI / 180.0f);
+				for (int k = 0; k < NUM_STARS; ++k)
+				{
+					float ang = baseSeed + (static_cast<float>(k) / NUM_STARS) * 2.0f * PI + norm * 0.35f;
+					float speedMul = 0.80f + 0.40f * static_cast<float>((fx.noteId + k * 5) % 3);
+					float dist = baseEffR * (0.55f + 1.65f * easeOut * speedMul);
+					ImVec2 spPos(fx.pos.x + std::cos(ang) * dist, fx.pos.y + std::sin(ang) * dist);
+					float starHalf = baseEffR * (0.28f + 0.14f * fade);
+					Color starColor = (k % 2 == 0) ? effColor : Color{ 1.0f, 1.0f, 1.0f, 1.0f };
+					drawRotatedImage(dl, texStar, spPos, starHalf, starHalf, ang, colorToImU32(starColor, fade));
+				}
+			}
+
+			// 5e. Flick slice (only for flicks, rotated & sliding in flick direction!)
+			if (fx.isFlick && texSlice != 0)
+			{
+				float sliceAng = 0.0f; // Horizontal by default (Left/Right)
+				ImVec2 dirVec(0.0f, -1.0f);
+				if (fx.flickDir == FlickType::Up)         { sliceAng = PI * 0.5f;  dirVec = ImVec2(0.0f, -1.0f); }
+				else if (fx.flickDir == FlickType::Down)  { sliceAng = PI * 0.5f;  dirVec = ImVec2(0.0f,  1.0f); }
+				else if (fx.flickDir == FlickType::Left)  { sliceAng = 0.0f;       dirVec = ImVec2(-1.0f, 0.0f); }
+				else if (fx.flickDir == FlickType::Right) { sliceAng = 0.0f;       dirVec = ImVec2( 1.0f, 0.0f); }
+
+				float slideDist = baseEffR * 1.15f * easeOut;
+				ImVec2 sliceCenter(fx.pos.x + dirVec.x * slideDist, fx.pos.y + dirVec.y * slideDist);
+				float sliceHalfW = baseEffR * (1.25f + 0.85f * easeOut);
+				float sliceHalfH = baseEffR * (0.26f * fade + 0.05f);
+				drawRotatedImage(dl, texSlice, sliceCenter, sliceHalfW, sliceHalfH, sliceAng, colorToImU32(effColor, fade));
 			}
 		}
 
-		// 6. Draw Smooth, Seamless Hold Connectors (shared-vertex mitered ribbon strips)
+		// 6. Draw Clean Single-Color Rounded-Cap Hold Connectors (zero double-alpha overlap!)
 		for (const auto& [holdId, hold] : score.holdNotes)
 		{
 			auto startIt = computedNotes.find(hold.hold_start.ID);
@@ -841,13 +948,18 @@ namespace MikuMikuWorld
 			chain.push_back(&endIt->second);
 
 			const auto& group = getGroup(startIt->second.note->layer_id, startIt->second.note->sublayer_id);
-			float connAlpha = group.evaluateOpacity(currentTime, true);
+			float connAlpha = group.evaluateOpacity(currentTime, true) * connBaseOpacity;
 			if (connAlpha <= 0.01f)
 				continue;
 
-			ImU32 outerRibbonCol = IM_COL32(215, 234, 255, static_cast<int>(105 * connAlpha));
-			ImU32 innerCoreCol   = IM_COL32(242, 250, 255, static_cast<int>(65 * connAlpha));
-			ImU32 borderCol      = IM_COL32(255, 255, 255, static_cast<int>(175 * connAlpha));
+			ImU32 connectorCol = colorToImU32(config.previewConnectorColor, connAlpha);
+
+			// Build one continuous visible spine across all visible segments of this hold
+			// so interior hold ticks also join seamlessly with zero overlap seams!
+			std::vector<ImVec2> spine;
+			std::vector<float> halfWidths;
+			bool hasActiveHeldHead = false;
+			float activeHeldLane = 0.0f;
 
 			for (size_t i = 0; i + 1 < chain.size(); ++i)
 			{
@@ -865,14 +977,14 @@ namespace MikuMikuWorld
 				float lA = c1->sonolusLane;
 				float pB = c2->progress;
 				float lB = c2->sonolusLane;
-				bool isActiveHeld = false;
 
 				if (c1->noteTime <= currentTime && c2->noteTime > currentTime)
 				{
 					float timeFrac = (currentTime - c1->noteTime) / std::max(EPS, c2->noteTime - c1->noteTime);
 					pA = 1.0f;
 					lA = std::lerp(c1->sonolusLane, c2->sonolusLane, std::clamp(timeFrac, 0.0f, 1.0f));
-					isActiveHeld = true;
+					hasActiveHeldHead = true;
+					activeHeldLane = lA;
 				}
 
 				if (pA < 0.0f && pB > 0.0f)
@@ -894,27 +1006,37 @@ namespace MikuMikuWorld
 					continue;
 
 				bool isStraight = std::abs(lA - lB) < 1e-3f;
-				int subdivs = isStraight ? 8 : 24;
+				int subdivs = isStraight ? 8 : 20;
+				int startStep = spine.empty() ? 0 : 1; // Avoid duplicating shared join vertex
 
-				std::vector<ImVec2> spine(subdivs + 1);
-				std::vector<float> halfWidths(subdivs + 1);
-				for (int s = 0; s <= subdivs; ++s)
+				for (int s = startStep; s <= subdivs; ++s)
 				{
 					float u = static_cast<float>(s) / static_cast<float>(subdivs);
 					float ps = std::lerp(pA, pB, u);
 					float ls = std::lerp(lA, lB, u);
 					float ds = approachDistanceFactor(ps);
-					spine[s] = stage.pointAt(ls, ds);
-					halfWidths[s] = approachNoteRadius(ps, stage.receptorRadius, noteSizeScale) * 0.80f;
+					ImVec2 pt = stage.pointAt(ls, ds);
+					float hw = approachNoteRadius(ps, stage.baseNoteRadius, noteSizeScale) * DEFAULT_CONNECTOR_WIDTH_RATIO * connWidthScale;
+
+					if (!spine.empty())
+					{
+						float dx = pt.x - spine.back().x;
+						float dy = pt.y - spine.back().y;
+						if (dx * dx + dy * dy < 0.25f)
+							continue;
+					}
+					spine.push_back(pt);
+					halfWidths.push_back(hw);
 				}
+			}
 
-				// Compute smooth averaged normals at each spine vertex so consecutive quads share exact vertices
-				std::vector<ImVec2> leftOuter(subdivs + 1);
-				std::vector<ImVec2> rightOuter(subdivs + 1);
-				std::vector<ImVec2> leftInner(subdivs + 1);
-				std::vector<ImVec2> rightInner(subdivs + 1);
+			if (spine.size() >= 2)
+			{
+				const size_t N = spine.size();
+				std::vector<ImVec2> leftEdge(N);
+				std::vector<ImVec2> rightEdge(N);
 
-				for (int s = 0; s <= subdivs; ++s)
+				for (size_t s = 0; s < N; ++s)
 				{
 					ImVec2 dir(0.0f, 0.0f);
 					if (s > 0)
@@ -924,7 +1046,7 @@ namespace MikuMikuWorld
 						float l = std::sqrt(dx * dx + dy * dy);
 						if (l > 1e-4f) { dir.x += dx / l; dir.y += dy / l; }
 					}
-					if (s < subdivs)
+					if (s + 1 < N)
 					{
 						float dx = spine[s + 1].x - spine[s].x;
 						float dy = spine[s + 1].y - spine[s].y;
@@ -936,29 +1058,40 @@ namespace MikuMikuWorld
 					float ny = (dLen > 1e-4f) ? (dir.x / dLen) : 0.0f;
 
 					float w = halfWidths[s];
-					float wi = w * 0.52f;
-					leftOuter[s]  = ImVec2(spine[s].x + nx * w,  spine[s].y + ny * w);
-					rightOuter[s] = ImVec2(spine[s].x - nx * w,  spine[s].y - ny * w);
-					leftInner[s]  = ImVec2(spine[s].x + nx * wi, spine[s].y + ny * wi);
-					rightInner[s] = ImVec2(spine[s].x - nx * wi, spine[s].y - ny * wi);
+					leftEdge[s]  = ImVec2(spine[s].x + nx * w, spine[s].y + ny * w);
+					rightEdge[s] = ImVec2(spine[s].x - nx * w, spine[s].y - ny * w);
 				}
 
-				for (int s = 0; s < subdivs; ++s)
+				// Tube body (exact shared vertices -> zero seams, single uniform color & alpha)
+				for (size_t s = 0; s + 1 < N; ++s)
 				{
-					dl->AddQuadFilled(leftOuter[s], rightOuter[s], rightOuter[s + 1], leftOuter[s + 1], outerRibbonCol);
-					dl->AddQuadFilled(leftInner[s], rightInner[s], rightInner[s + 1], leftInner[s + 1], innerCoreCol);
+					dl->AddQuadFilled(leftEdge[s], rightEdge[s], rightEdge[s + 1], leftEdge[s + 1], connectorCol);
 				}
 
-				// Continuous anti-aliased edge borders (zero per-segment seams!)
-				dl->AddPolyline(leftOuter.data(), static_cast<int>(leftOuter.size()), borderCol, 0, 1.8f * pxScale);
-				dl->AddPolyline(rightOuter.data(), static_cast<int>(rightOuter.size()), borderCol, 0, 1.8f * pxScale);
+				// Non-overlapping rounded ball caps strictly on the outside of both ends!
+				ImVec2 startOut(spine[0].x - spine[1].x, spine[0].y - spine[1].y);
+				drawOuterCapFan(dl, spine[0], rightEdge[0], leftEdge[0], startOut, halfWidths[0], connectorCol);
 
-				// Subtle active hold glow on the judgment arc while holding
-				if (isActiveHeld)
+				ImVec2 endOut(spine[N - 1].x - spine[N - 2].x, spine[N - 1].y - spine[N - 2].y);
+				drawOuterCapFan(dl, spine[N - 1], leftEdge[N - 1], rightEdge[N - 1], endOut, halfWidths[N - 1], connectorCol);
+			}
+
+			// Subtle active hold glow on the judgment arc while holding
+			if (hasActiveHeldHead)
+			{
+				ImVec2 headPos = stage.receptorPos(activeHeldLane);
+				float glowR = stage.receptorRadius * 1.15f;
+				if (texGlowOrb != 0)
 				{
-					ImVec2 headPos = stage.receptorPos(lA);
-					dl->AddCircleFilled(headPos, scaledReceptorR * 0.90f, IM_COL32(85, 240, 195, static_cast<int>(90 * connAlpha)), 24);
-					dl->AddCircle(headPos, scaledReceptorR * 1.08f, IM_COL32(180, 255, 235, static_cast<int>(200 * connAlpha)), 28, 2.5f * pxScale);
+					dl->AddImage(static_cast<ImTextureID>(texGlowOrb),
+					             ImVec2(headPos.x - glowR, headPos.y - glowR),
+					             ImVec2(headPos.x + glowR, headPos.y + glowR),
+					             ImVec2(0, 0), ImVec2(1, 1),
+					             colorToImU32(config.previewHoldEffectColor, 0.75f * group.evaluateOpacity(currentTime, true)));
+				}
+				else
+				{
+					dl->AddCircleFilled(headPos, stage.receptorRadius * 0.90f, colorToImU32(config.previewHoldEffectColor, 0.45f), 24);
 				}
 			}
 		}
@@ -1020,7 +1153,7 @@ namespace MikuMikuWorld
 			}
 		}
 
-		// 8. Draw Notes using Preview Noteskin (back-to-front by progress)
+		// 8. Draw Notes using Preview Noteskin (back-to-front by progress; HoldMid ticks downsized by 0.70x)
 		std::sort(visibleNotes.begin(), visibleNotes.end(), [](const ComputedNote* a, const ComputedNote* b) {
 			return a->progress < b->progress;
 		});
@@ -1030,21 +1163,19 @@ namespace MikuMikuWorld
 			const Note& note = *cn->note;
 			int alphaByte = static_cast<int>(std::clamp(cn->alpha, 0.0f, 1.0f) * 255.0f);
 			ImU32 tint = IM_COL32(255, 255, 255, alphaByte);
+			bool isHoldTick = (note.getType() == NoteType::HoldMid && !note.isFlick());
 
 			const Texture& tex = resolvePreviewNoteTexture(note);
 			if (tex.getID() != 0)
 			{
-				float halfSz = cn->radius * 1.18f;
-				if (note.getType() == NoteType::HoldMid && !note.isFlick())
-					halfSz *= 0.85f;
-
+				float halfSz = cn->radius * (isHoldTick ? HOLD_TICK_SIZE_FACTOR : 1.0f);
 				ImVec2 pMin(cn->pos.x - halfSz, cn->pos.y - halfSz);
 				ImVec2 pMax(cn->pos.x + halfSz, cn->pos.y + halfSz);
 				dl->AddImage(static_cast<ImTextureID>(tex.getID()), pMin, pMax, ImVec2(0, 0), ImVec2(1, 1), tint);
 			}
 			else
 			{
-				float r = cn->radius;
+				float r = cn->radius * (isHoldTick ? HOLD_TICK_SIZE_FACTOR : 0.85f);
 				if (note.isFlick())
 				{
 					float dirAngle = 0.0f;
@@ -1064,9 +1195,8 @@ namespace MikuMikuWorld
 				}
 				else if (note.isHold(score.holdNotes))
 				{
-					float hr = (note.getType() == NoteType::HoldMid) ? r * 0.72f : r;
-					dl->AddCircleFilled(cn->pos, hr, IM_COL32(40, 210, 155, alphaByte), 28);
-					dl->AddCircle(cn->pos, hr, IM_COL32(235, 255, 245, alphaByte), 28, 2.8f * pxScale);
+					dl->AddCircleFilled(cn->pos, r, IM_COL32(40, 210, 155, alphaByte), 28);
+					dl->AddCircle(cn->pos, r, IM_COL32(235, 255, 245, alphaByte), 28, 2.8f * pxScale);
 				}
 				else
 				{
@@ -1076,14 +1206,14 @@ namespace MikuMikuWorld
 			}
 		}
 
-		// 9. Top-center spawn portal (drawn over newly spawning notes so they emerge cleanly from inside)
+		// 9. Top-center spawn portal
 		dl->AddCircleFilled(stage.portal, stage.portalRadius * 1.42f, IM_COL32(200, 225, 255, 32), 40);
 		dl->AddCircle(stage.portal, stage.portalRadius * 1.24f, IM_COL32(215, 230, 250, 140), 40, 2.0f * pxScale);
 		dl->AddCircleFilled(stage.portal, stage.portalRadius, IM_COL32(5, 8, 16, 255), 40);
 		dl->AddCircle(stage.portal, stage.portalRadius, IM_COL32(245, 250, 255, 235), 40, 3.5f * pxScale);
 		dl->AddCircle(stage.portal, stage.portalRadius * 0.82f, IM_COL32(190, 220, 255, 120), 36, 1.8f * pxScale);
 
-		// 10. Clean HUD Overlay (Large Combo on upper-right; NO HP bar, NO PERFECT popup)
+		// 10. Large Combo Display on upper-right (no HP, no PERFECT)
 		if (currentCombo > 0)
 		{
 			ImFont* font = ImGui::GetFont();
@@ -1103,7 +1233,6 @@ namespace MikuMikuWorld
 			ImVec2 numPos(comboCenterX - numSz.x * 0.5f, comboTopY);
 			ImVec2 lblPos(comboCenterX - lblSz.x * 0.5f, comboTopY + numSz.y * 0.92f);
 
-			// Soft drop shadow + crisp white large combo count
 			dl->AddText(font, comboNumSize, ImVec2(numPos.x + 2.5f * pxScale, numPos.y + 2.5f * pxScale), IM_COL32(0, 0, 0, 175), comboNumBuf);
 			dl->AddText(font, comboNumSize, numPos, IM_COL32(248, 252, 255, 245), comboNumBuf);
 
@@ -1114,7 +1243,7 @@ namespace MikuMikuWorld
 		dl->PopClipRect();
 		ImGui::Dummy(stageAvail);
 
-		// 11. Bottom Playback Bar (Row 1: Play/Pause, Stop, Time, Scrub Slider with Waypoint Markers)
+		// 11. Bottom Playback Bar (Row 1: Play/Pause, Stop, Time, Silent Scrub Slider with Waypoint Markers)
 		ImGui::Separator();
 		bool isPlaying = timeline.isPlaying();
 		ImGui::PushID("prev_play");
@@ -1127,6 +1256,8 @@ namespace MikuMikuWorld
 		ImGui::PushID("prev_stop");
 		if (ImGui::Button(ICON_FA_STOP))
 		{
+			isScrubbing = false;
+			wasPlayingBeforeScrub = false;
 			timeline.stopPlaying(context);
 		}
 		ImGui::PopID();
@@ -1138,13 +1269,27 @@ namespace MikuMikuWorld
 		ImGui::Text("%s / %s", curBuf, totBuf);
 		ImGui::SameLine();
 
-		// Scrub slider filling remaining width of row 1
 		float scrubW = std::max(100.0f, ImGui::GetContentRegionAvail().x);
 		ImGui::SetNextItemWidth(scrubW);
 		float scrubTime = currentTime;
 		bool scrubbed = ImGui::SliderFloat("##prev_scrub", &scrubTime, 0.0f, totalDuration, "");
+		const bool sliderActivated = ImGui::IsItemActivated();
+		const bool sliderDeactivated = ImGui::IsItemDeactivated();
 
-		// Overlay Waypoint Markers onto the progress slider with hover tooltips & click-to-jump
+		// Fix audio stutter: pause cleanly while dragging/holding the scrub slider, resume on release!
+		if (sliderActivated)
+		{
+			isScrubbing = true;
+			wasPlayingBeforeScrub = timeline.isPlaying();
+			if (wasPlayingBeforeScrub)
+			{
+				bool savedReturn = config.returnToLastSelectedTickOnPause;
+				config.returnToLastSelectedTickOnPause = false;
+				timeline.setPlaying(context, false);
+				config.returnToLastSelectedTickOnPause = savedReturn;
+			}
+		}
+
 		ImVec2 sliderMin = ImGui::GetItemRectMin();
 		ImVec2 sliderMax = ImGui::GetItemRectMax();
 		float sliderTrackW = std::max(1.0f, sliderMax.x - sliderMin.x);
@@ -1183,7 +1328,6 @@ namespace MikuMikuWorld
 			ImU32 tickCol = isHov ? IM_COL32(255, 245, 160, 255) : IM_COL32(255, 200, 65, 225);
 			float dSz = isHov ? 5.5f : 4.0f;
 
-			// Vertical tick line + small diamond cap on the slider track
 			dl->AddLine(ImVec2(mx, sliderMin.y + 1.0f), ImVec2(mx, sliderMax.y - 1.0f), tickCol, isHov ? 2.2f : 1.5f);
 			ImVec2 diamond[4] = {
 				ImVec2(mx, sliderMidY - dSz),
@@ -1200,9 +1344,12 @@ namespace MikuMikuWorld
 			const auto& wp = score.waypoints[hoveredWpIdx];
 			char wpTimeBuf[24];
 			formatTimeMinSec(hoveredWpTime, wpTimeBuf, sizeof(wpTimeBuf));
-			ImGui::BeginTooltip();
-			ImGui::Text("%s (%s)", wp.waypoint_name.c_str(), wpTimeBuf);
-			ImGui::EndTooltip();
+			if (!isScrubbing)
+			{
+				ImGui::BeginTooltip();
+				ImGui::Text("%s (%s)", wp.waypoint_name.c_str(), wpTimeBuf);
+				ImGui::EndTooltip();
+			}
 
 			if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
 			{
@@ -1216,27 +1363,26 @@ namespace MikuMikuWorld
 			timeline.seekToTime(context, scrubTime);
 		}
 
-		// Row 2: Persistent Preview Settings (Speed, Note Size, Preview Noteskin, Guides)
-		ImGui::SetNextItemWidth(135.0f);
-		ImGui::SliderFloat("##preview_speed", &config.previewNoteSpeed, 1.0f, 15.0f, "Speed: %.1f");
+		if (sliderDeactivated && isScrubbing)
+		{
+			isScrubbing = false;
+			if (wasPlayingBeforeScrub)
+			{
+				timeline.setPlaying(context, true);
+				wasPlayingBeforeScrub = false;
+			}
+		}
+
+		// Row 2: Quick Persistent Controls (Speed 1-20, Note Size 50%-200%, Guides)
+		ImGui::SetNextItemWidth(140.0f);
+		ImGui::SliderFloat("##preview_speed", &config.previewNoteSpeed, 1.0f, 20.0f, "Speed: %.1f");
 		ImGui::SameLine();
 
 		float sizePct = config.previewNoteSize * 100.0f;
-		ImGui::SetNextItemWidth(145.0f);
-		if (ImGui::SliderFloat("##preview_note_size", &sizePct, 50.0f, 150.0f, "Note Size: %.0f%%"))
+		ImGui::SetNextItemWidth(150.0f);
+		if (ImGui::SliderFloat("##preview_note_size", &sizePct, 50.0f, 200.0f, "Note Size: %.0f%%"))
 		{
-			config.previewNoteSize = std::clamp(sizePct / 100.0f, 0.5f, 1.5f);
-		}
-		ImGui::SameLine();
-
-		ImGui::SetNextItemWidth(160.0f);
-		if (ImGui::Combo("##preview_noteskin",
-		                 &config.previewNoteskinIndex,
-		                 ResourceManager::noteskinNamesPtrs.data(),
-		                 static_cast<int>(ResourceManager::noteskinCount)))
-		{
-			config.previewNoteskinIndex = std::clamp(config.previewNoteskinIndex, 0, static_cast<int>(ResourceManager::noteskinCount) - 1);
-			ResourceManager::loadPreviewNoteskin(Application::getAppDir(), ResourceManager::noteskinNames[config.previewNoteskinIndex]);
+			config.previewNoteSize = std::clamp(sizePct / 100.0f, 0.5f, 2.0f);
 		}
 		ImGui::SameLine();
 

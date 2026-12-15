@@ -125,9 +125,15 @@ namespace MikuMikuWorld
 		if (config.contains("preview"))
 		{
 			previewNoteskinIndex = jsonIO::tryGetValue<int>(config["preview"], "noteskin", 0);
-			previewNoteSpeed = std::clamp(jsonIO::tryGetValue<float>(config["preview"], "note_speed", 10.0f), 1.0f, 15.0f);
-			previewNoteSize = std::clamp(jsonIO::tryGetValue<float>(config["preview"], "note_size", 1.0f), 0.5f, 1.5f);
+			previewNoteSpeed = std::clamp(jsonIO::tryGetValue<float>(config["preview"], "note_speed", 10.0f), 1.0f, 20.0f);
+			previewNoteSize = std::clamp(jsonIO::tryGetValue<float>(config["preview"], "note_size", 1.0f), 0.5f, 2.0f);
+			previewConnectorWidth = std::clamp(jsonIO::tryGetValue<float>(config["preview"], "connector_width", 1.0f), 0.25f, 2.0f);
+			previewConnectorOpacity = std::clamp(jsonIO::tryGetValue<float>(config["preview"], "connector_opacity", 0.60f), 0.0f, 1.0f);
 			previewShowGuides = jsonIO::tryGetValue<bool>(config["preview"], "show_guides", false);
+			previewTapEffectColor = jsonIO::tryGetValue(config["preview"], "tap_effect_color", Color{ 0.30f, 0.72f, 1.0f, 1.0f });
+			previewFlickEffectColor = jsonIO::tryGetValue(config["preview"], "flick_effect_color", Color{ 1.0f, 0.35f, 0.65f, 1.0f });
+			previewHoldEffectColor = jsonIO::tryGetValue(config["preview"], "hold_effect_color", Color{ 0.25f, 0.90f, 0.60f, 1.0f });
+			previewConnectorColor = jsonIO::tryGetValue(config["preview"], "connector_color", Color{ 0.85f, 0.90f, 0.98f, 1.0f });
 		}
 
 		if (config.contains("theme"))
@@ -356,7 +362,17 @@ namespace MikuMikuWorld
 			{ "noteskin", previewNoteskinIndex },
 			{ "note_speed", previewNoteSpeed },
 			{ "note_size", previewNoteSize },
+			{ "connector_width", previewConnectorWidth },
+			{ "connector_opacity", previewConnectorOpacity },
 			{ "show_guides", previewShowGuides },
+			{ "tap_effect_color",
+				{ { "r", previewTapEffectColor.r }, { "g", previewTapEffectColor.g }, { "b", previewTapEffectColor.b }, { "a", previewTapEffectColor.a } } },
+			{ "flick_effect_color",
+				{ { "r", previewFlickEffectColor.r }, { "g", previewFlickEffectColor.g }, { "b", previewFlickEffectColor.b }, { "a", previewFlickEffectColor.a } } },
+			{ "hold_effect_color",
+				{ { "r", previewHoldEffectColor.r }, { "g", previewHoldEffectColor.g }, { "b", previewHoldEffectColor.b }, { "a", previewHoldEffectColor.a } } },
+			{ "connector_color",
+				{ { "r", previewConnectorColor.r }, { "g", previewConnectorColor.g }, { "b", previewConnectorColor.b }, { "a", previewConnectorColor.a } } },
 		};
 
 		config["theme"] =
@@ -433,7 +449,13 @@ namespace MikuMikuWorld
 		previewNoteskinIndex = 0;
 		previewNoteSpeed = 10.0f;
 		previewNoteSize = 1.0f;
+		previewConnectorWidth = 1.0f;
+		previewConnectorOpacity = 0.60f;
 		previewShowGuides = false;
+		previewTapEffectColor = Color{ 0.30f, 0.72f, 1.0f, 1.0f };
+		previewFlickEffectColor = Color{ 1.0f, 0.35f, 0.65f, 1.0f };
+		previewHoldEffectColor = Color{ 0.25f, 0.90f, 0.60f, 1.0f };
+		previewConnectorColor = Color{ 0.85f, 0.90f, 0.98f, 1.0f };
 		matchNoteHeightToLaneWidth = true;
 		division = 8;
 		zoom = 2.f;

@@ -132,7 +132,13 @@ namespace MikuMikuWorld
 		int previewNoteskinIndex{ 0 };
 		float previewNoteSpeed{ 10.0f };
 		float previewNoteSize{ 1.0f };
+		float previewConnectorWidth{ 1.0f };
+		float previewConnectorOpacity{ 0.60f };
 		bool previewShowGuides{ false };
+		Color previewTapEffectColor{ 0.30f, 0.72f, 1.0f, 1.0f };
+		Color previewFlickEffectColor{ 1.0f, 0.35f, 0.65f, 1.0f };
+		Color previewHoldEffectColor{ 0.25f, 0.90f, 0.60f, 1.0f };
+		Color previewConnectorColor{ 0.85f, 0.90f, 0.98f, 1.0f };
 		bool matchNoteHeightToLaneWidth;
 		float laneOpacity;
 		float waveformOpacity;
