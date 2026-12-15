@@ -144,10 +144,31 @@ namespace MikuMikuWorld
 		float easeOutCubic(float t) { float u = 1.0f - t; return 1.0f - u * u * u; }
 		float easeInCubic(float t)  { return t * t * t; }
 		float easeOutQuad(float t)  { float u = 1.0f - t; return 1.0f - u * u; }
+		float easeInQuad(float t)   { return t * t; }
 		float easeOutQuart(float t) { float u = 1.0f - t; return 1.0f - u * u * u * u; }
 		float easeInQuart(float t)  { return t * t * t * t; }
 		float easeOutExpo(float t)  { return (t >= 1.0f) ? 1.0f : (1.0f - std::pow(2.0f, -10.0f * t)); }
 		float easeInOutSine(float t){ return -0.5f * (std::cos(PI * t) - 1.0f); }
+
+		float getLayerApproachTime(const Score& score, int layerId, float globalNoteSpeed)
+		{
+			float spd = globalNoteSpeed;
+			if (layerId >= 0 && layerId < static_cast<int>(score.layers.size()))
+			{
+				const std::string& ns = score.layers[layerId].note_speed;
+				if (!ns.empty())
+				{
+					try
+					{
+						float parsed = std::stof(ns);
+						if (std::isfinite(parsed) && parsed > 0.0f)
+							spd = std::clamp(parsed, 1.0f, 20.0f);
+					}
+					catch (...) {}
+				}
+			}
+			return std::max(0.15f, 7.5f / std::max(0.5f, spd));
+		}
 
 		float hash01(uint32_t x)
 		{
@@ -291,45 +312,6 @@ namespace MikuMikuWorld
 			return prev->speed;
 		}
 
-		float evalHiderLimit(const std::vector<Hider>& list, int tick, bool isLeft, float defaultVal)
-		{
-			if (list.empty())
-				return defaultVal;
-
-			if (isLeft)
-			{
-				auto it = std::lower_bound(list.begin(), list.end(), tick,
-					[](const Hider& h, int t) { return h.tick < t; });
-				if (it == list.begin())
-					return list.front().opacity / 100.0f;
-
-				auto prev = std::prev(it);
-				if (prev->interpolation && it != list.end() && it->tick > prev->tick)
-				{
-					float ratio = static_cast<float>(tick - prev->tick) / static_cast<float>(it->tick - prev->tick);
-					return std::lerp(prev->opacity / 100.0f, it->opacity / 100.0f, ratio);
-				}
-				return prev->opacity / 100.0f;
-			}
-			else
-			{
-				auto it = std::upper_bound(list.begin(), list.end(), tick,
-					[](int t, const Hider& h) { return t < h.tick; });
-				if (it == list.begin())
-					return list.front().opacity / 100.0f;
-
-				auto prev = std::prev(it);
-				if (prev->tick == tick)
-					return prev->opacity / 100.0f;
-				if (prev->interpolation && it != list.end() && it->tick > prev->tick)
-				{
-					float ratio = static_cast<float>(tick - prev->tick) / static_cast<float>(it->tick - prev->tick);
-					return std::lerp(prev->opacity / 100.0f, it->opacity / 100.0f, ratio);
-				}
-				return prev->opacity / 100.0f;
-			}
-		}
-
 		const Texture& resolvePreviewNoteTexture(const Note& note)
 		{
 			const Texture& timelineTex = note.getNoteTexture();
@@ -378,7 +360,7 @@ namespace MikuMikuWorld
 		}
 	}
 
-	std::vector<ScorePreviewWindow::OpacityKeyframe> ScorePreviewWindow::compileHiderTrack(
+	ScorePreviewWindow::CompiledHiderChannel ScorePreviewWindow::compileHiderChannel(
 		const Score& score, int layerId, int sublayerId, bool isConnector)
 	{
 		std::vector<Hider> parentHiders;
@@ -387,12 +369,16 @@ namespace MikuMikuWorld
 
 		for (const auto& [_, h] : score.hiders)
 		{
-			if (h.layer_id != layerId || h.isConnector != isConnector)
+			if (h.isConnector != isConnector)
 				continue;
 			if (h.sublayer_id == 0)
-				parentHiders.push_back(h);
+			{
+				if (h.layer_id == layerId)
+					parentHiders.push_back(h);
+			}
 			else if (sublayerId > 0 && h.sublayer_id == sublayerId)
 			{
+				// Match Score.cpp:2426: sublayer hiders belong to sublayerId regardless of layer_id
 				if (h.opacityMultiplication)
 					subMultHiders.push_back(h);
 				else
@@ -408,6 +394,7 @@ namespace MikuMikuWorld
 		std::sort(subMultHiders.begin(), subMultHiders.end(), byTickLane);
 		std::sort(subAddHiders.begin(), subAddHiders.end(), byTickLane);
 
+		// Match Score.cpp:2374 & 2490-2539 tick-0 defaults
 		if (parentHiders.empty())
 		{
 			Hider h0{};
@@ -444,51 +431,59 @@ namespace MikuMikuWorld
 			subAddHiders.insert(subAddHiders.begin(), h0);
 		}
 
-		std::vector<int> breakpoints;
-		for (const auto& h : parentHiders) breakpoints.push_back(h.tick);
-		for (const auto& h : subMultHiders) breakpoints.push_back(h.tick);
-		for (const auto& h : subAddHiders) breakpoints.push_back(h.tick);
-		std::sort(breakpoints.begin(), breakpoints.end());
-		breakpoints.erase(std::unique(breakpoints.begin(), breakpoints.end()), breakpoints.end());
-
-		std::vector<ScorePreviewWindow::OpacityKeyframe> keyframes;
-		for (size_t i = 0; i < breakpoints.size(); ++i)
-		{
-			int b = breakpoints[i];
-			float bTime = accumulateDuration(b, TICKS_PER_BEAT, score.tempoChanges);
-
-			float pLeft = evalHiderLimit(parentHiders, b, true, 1.0f);
-			float pRight = evalHiderLimit(parentHiders, b, false, 1.0f);
-			float smLeft = evalHiderLimit(subMultHiders, b, true, 1.0f);
-			float smRight = evalHiderLimit(subMultHiders, b, false, 1.0f);
-			float saLeft = evalHiderLimit(subAddHiders, b, true, 0.0f);
-			float saRight = evalHiderLimit(subAddHiders, b, false, 0.0f);
-
-			float leftOp = pLeft * smLeft + saLeft;
-			float rightOp = pRight * smRight + saRight;
-
-			auto pIt = std::upper_bound(parentHiders.begin(), parentHiders.end(), b,
-				[](int t, const Hider& h) { return t < h.tick; });
-			bool pInterp = (pIt != parentHiders.begin()) && std::prev(pIt)->interpolation && (pIt != parentHiders.end());
-
-			auto smIt = std::upper_bound(subMultHiders.begin(), subMultHiders.end(), b,
-				[](int t, const Hider& h) { return t < h.tick; });
-			bool smInterp = (smIt != subMultHiders.begin()) && std::prev(smIt)->interpolation && (smIt != subMultHiders.end());
-
-			auto saIt = std::upper_bound(subAddHiders.begin(), subAddHiders.end(), b,
-				[](int t, const Hider& h) { return t < h.tick; });
-			bool saInterp = (saIt != subAddHiders.begin()) && std::prev(saIt)->interpolation && (saIt != subAddHiders.end());
-
-			bool nextInterp = pInterp || smInterp || saInterp;
-
-			if (!keyframes.empty() && keyframes.back().interpolate && std::abs(leftOp - rightOp) > 1e-4f)
+		auto toKeyframes = [&](const std::vector<Hider>& list) {
+			std::vector<OpacityKeyframe> out;
+			out.reserve(list.size());
+			for (const auto& h : list)
 			{
-				keyframes.push_back({ bTime, std::clamp(leftOp, 0.0f, 1.0f), false });
+				float tSec = accumulateDuration(h.tick, TICKS_PER_BEAT, score.tempoChanges);
+				out.push_back({ tSec, static_cast<float>(h.opacity) / 100.0f, h.interpolation });
+			}
+			return out;
+		};
+
+		CompiledHiderChannel channel{};
+		channel.parent = toKeyframes(parentHiders);
+		channel.subMult = toKeyframes(subMultHiders);
+		channel.subAdd = toKeyframes(subAddHiders);
+		return channel;
+	}
+
+	float ScorePreviewWindow::CompiledHiderChannel::evaluate(float t) const
+	{
+		auto evalTrack = [&](const std::vector<OpacityKeyframe>& track, float defaultVal) -> float {
+			if (track.empty())
+				return defaultVal;
+			if (t <= track.front().time)
+				return track.front().opacity;
+
+			size_t idx = 0;
+			for (size_t i = 0; i < track.size(); ++i)
+			{
+				if (track[i].time <= t + EPS)
+					idx = i;
+				else
+					break;
 			}
 
-			keyframes.push_back({ bTime, std::clamp(rightOp, 0.0f, 1.0f), (i + 1 < breakpoints.size()) && nextInterp });
-		}
-		return keyframes;
+			const auto& curr = track[idx];
+			if (curr.interpolate && idx + 1 < track.size())
+			{
+				const auto& next = track[idx + 1];
+				float dt = next.time - curr.time;
+				if (dt > EPS)
+				{
+					float ratio = std::clamp((t - curr.time) / dt, 0.0f, 1.0f);
+					return std::lerp(curr.opacity, next.opacity, ratio);
+				}
+			}
+			return curr.opacity;
+		};
+
+		float p  = evalTrack(parent, 1.0f);
+		float sm = evalTrack(subMult, 1.0f);
+		float sa = evalTrack(subAdd, 0.0f);
+		return std::clamp(p * sm + sa, 0.0f, 1.0f);
 	}
 
 	float ScorePreviewWindow::GroupTimeline::evaluateScaledTime(float t, bool isNoteQuery) const
@@ -548,34 +543,7 @@ namespace MikuMikuWorld
 
 	float ScorePreviewWindow::GroupTimeline::evaluateOpacity(float t, bool isConnector) const
 	{
-		const auto& track = isConnector ? connectorOpacity : noteOpacity;
-		if (track.empty())
-			return 1.0f;
-
-		if (t <= track.front().time)
-			return track.front().opacity;
-
-		size_t idx = 0;
-		for (size_t i = 0; i < track.size(); ++i)
-		{
-			if (track[i].time <= t + EPS)
-				idx = i;
-			else
-				break;
-		}
-
-		const auto& curr = track[idx];
-		if (curr.interpolate && idx + 1 < track.size())
-		{
-			const auto& next = track[idx + 1];
-			float dt = next.time - curr.time;
-			if (dt > EPS)
-			{
-				float ratio = std::clamp((t - curr.time) / dt, 0.0f, 1.0f);
-				return std::lerp(curr.opacity, next.opacity, ratio);
-			}
-		}
-		return curr.opacity;
+		return isConnector ? connectorOpacity.evaluate(t) : noteOpacity.evaluate(t);
 	}
 
 	uint64_t ScorePreviewWindow::makeGroupKey(int layerId, int sublayerId)
@@ -594,10 +562,11 @@ namespace MikuMikuWorld
 
 		for (const auto& [_, sc] : score.speedChanges)
 		{
-			if (sc.layer_id != layerId)
-				continue;
 			if (sc.sublayer_id == 0)
-				parentScs.push_back(sc);
+			{
+				if (sc.layer_id == layerId)
+					parentScs.push_back(sc);
+			}
 			else if (sublayerId > 0 && sc.sublayer_id == sublayerId)
 			{
 				if (sc.speedAddition)
@@ -700,10 +669,15 @@ namespace MikuMikuWorld
 
 		for (const auto& [_, ts] : score.timeSkips)
 		{
-			if (ts.layer_id != layerId)
+			if (ts.sublayer_id == 0)
+			{
+				if (ts.layer_id != layerId)
+					continue;
+			}
+			else if (sublayerId == 0 || ts.sublayer_id != sublayerId)
+			{
 				continue;
-			if (ts.sublayer_id != 0 && ts.sublayer_id != sublayerId)
-				continue;
+			}
 
 			float tsTime = accumulateDuration(ts.tick, TICKS_PER_BEAT, score.tempoChanges);
 			float effectiveSkipBeats = ts.skip;
@@ -720,8 +694,8 @@ namespace MikuMikuWorld
 			gt.timeSkips.push_back({ tsTime, skipSec, ts.late });
 		}
 
-		gt.noteOpacity = compileHiderTrack(score, layerId, sublayerId, false);
-		gt.connectorOpacity = compileHiderTrack(score, layerId, sublayerId, true);
+		gt.noteOpacity = compileHiderChannel(score, layerId, sublayerId, false);
+		gt.connectorOpacity = compileHiderChannel(score, layerId, sublayerId, true);
 
 		return gt;
 	}
@@ -851,12 +825,11 @@ namespace MikuMikuWorld
 			return it->second;
 		};
 
-		float approachTime = std::max(0.15f, 7.5f / std::max(0.5f, noteSpeed));
-
 		struct ComputedNote
 		{
 			const Note* note;
 			float noteTime;
+			float noteScaled;
 			float sonolusLane;
 			float progress;
 			float distFrac;
@@ -878,11 +851,14 @@ namespace MikuMikuWorld
 			bool isFlick;
 			FlickType flickDir;
 			bool isHold;
+			bool isHoldTick;
 		};
 		std::vector<HitEffect> hitEffects;
 
-		constexpr float BASE_EFFECT_DURATION = 0.45f;
-		constexpr float MAX_EFFECT_AGE = BASE_EFFECT_DURATION * 1.52f;
+		constexpr float BASE_EFFECT_DURATION = 0.38f;
+		constexpr float TICK_EFFECT_DURATION = 0.30f;
+		constexpr float SLICE_EFFECT_DURATION = 0.30f;
+		constexpr float MAX_EFFECT_AGE = BASE_EFFECT_DURATION;
 
 		for (const auto& [id, note] : score.notes)
 		{
@@ -898,23 +874,26 @@ namespace MikuMikuWorld
 					if (age >= 0.0f && age <= MAX_EFFECT_AGE)
 					{
 						float effLane = editorLaneToSonolusLane(getEffectiveNoteLane(note, score));
+						bool isHoldTick = ((note.getType() == NoteType::HoldMid || note.getType() == NoteType::HoldEnd) && !note.isFlick());
 						hitEffects.push_back({
 							stage.receptorPos(effLane),
 							age,
 							id,
 							note.isFlick(),
 							note.flick,
-							note.isHold(score.holdNotes)
+							note.isHold(score.holdNotes),
+							isHoldTick
 						});
 					}
 				}
 			}
 
 			const auto& group = getGroup(note.layer_id, note.sublayer_id);
+			float noteApproachTime = getLayerApproachTime(score, note.layer_id, noteSpeed);
 			float noteScaled = group.evaluateScaledTime(noteTime, true);
 			float currScaled = group.evaluateScaledTime(currentTime, false);
 			float scaledRemaining = noteScaled - currScaled;
-			float progress = 1.0f - (scaledRemaining / approachTime);
+			float progress = 1.0f - (scaledRemaining / noteApproachTime);
 
 			float effLane = editorLaneToSonolusLane(getEffectiveNoteLane(note, score));
 			float distFrac = approachDistanceFactor(progress);
@@ -922,7 +901,7 @@ namespace MikuMikuWorld
 			ImVec2 pos = stage.pointAt(effLane, distFrac);
 			float radius = approachNoteRadius(progress, stage.baseNoteRadius, noteSizeScale);
 
-			computedNotes.emplace(id, ComputedNote{ &note, noteTime, effLane, progress, distFrac, alpha, pos, radius });
+			computedNotes.emplace(id, ComputedNote{ &note, noteTime, noteScaled, effLane, progress, distFrac, alpha, pos, radius });
 		}
 
 		// 5. Draw exact Sonolus Particles.scp 5-sprite Hit Effects
@@ -942,8 +921,10 @@ namespace MikuMikuWorld
 				                                              : config.previewFlickDownParticles)
 				: (fx.isHold ? config.previewHoldParticles : config.previewTapParticles);
 
-			const float unitR = stage.receptorRadius;
-			const float t = fx.age / BASE_EFFECT_DURATION;
+			const float tickScale = fx.isHoldTick ? 0.55f : 1.0f;
+			const float unitR = stage.receptorRadius * tickScale;
+			const float effectDur = fx.isHoldTick ? TICK_EFFECT_DURATION : BASE_EFFECT_DURATION;
+			const float t = fx.age / effectDur;
 
 			if (t >= 0.0f && t <= 1.0f)
 			{
@@ -986,11 +967,12 @@ namespace MikuMikuWorld
 				{
 					const float distEase = easeOutQuad(t);
 					const float starAlpha = 1.0f - easeInCubic(t);
+					const int copyCount = fx.isHoldTick ? 1 : 2;
 
 					for (int grp = 0; grp < 2; ++grp)
 					{
 						const Color& starCol = (grp == 0) ? ps.star2 : ps.star1;
-						for (int copy = 0; copy < 2; ++copy)
+						for (int copy = 0; copy < copyCount; ++copy)
 						{
 							for (int p = 0; p < 4; ++p)
 							{
@@ -1016,13 +998,13 @@ namespace MikuMikuWorld
 
 			if (fx.isFlick && texSlice != 0)
 			{
-				const float ts = fx.age / (1.5f * BASE_EFFECT_DURATION);
+				const float ts = fx.age / SLICE_EFFECT_DURATION;
 				if (ts >= 0.0f && ts <= 1.0f)
 				{
 					float sliceEase = easeOutQuart(ts);
-					float halfW = std::lerp(2.0f, 6.0f, sliceEase) * unitR;
-					float halfH = std::lerp(0.10f, 0.30f, sliceEase) * unitR;
-					float alpha = 1.0f - easeInQuart(ts);
+					float halfW = std::lerp(2.0f, 6.0f, sliceEase) * stage.receptorRadius;
+					float halfH = std::lerp(0.10f, 0.30f, sliceEase) * stage.receptorRadius;
+					float alpha = 1.0f - easeInQuad(ts);
 					float rot = (fx.flickDir == FlickType::Up || fx.flickDir == FlickType::Down) ? (PI * 0.5f) : 0.0f;
 					drawRotatedImage(dl, texSlice, fx.pos, halfW, halfH, rot, colorToImU32(WHITE_COL, alpha));
 				}
@@ -1070,18 +1052,6 @@ namespace MikuMikuWorld
 			}
 			chain.push_back(&endIt->second);
 
-			const int lId = startIt->second.note->layer_id;
-			const int sId = startIt->second.note->sublayer_id;
-			const auto& group = getGroup(lId, sId);
-			float rawVis = group.evaluateOpacity(currentTime, true);
-			float connAlpha = rawVis * connBaseOpacity;
-			if (connAlpha <= 0.01f)
-				continue;
-
-			uint64_t gKey = makeGroupKey(lId, sId);
-			auto& batch = connectorBatches[gKey];
-			batch.alpha = connAlpha;
-
 			for (size_t i = 0; i + 1 < chain.size(); ++i)
 			{
 				const ComputedNote* c1 = chain[i];
@@ -1089,9 +1059,22 @@ namespace MikuMikuWorld
 
 				if (c1->noteTime < currentTime && c2->noteTime < currentTime)
 					continue;
-				if (c1->progress <= 0.0f && c2->progress <= 0.0f)
-					continue;
-				if (c1->progress >= 1.0f && c2->progress >= 1.0f && c1->noteTime <= currentTime && c2->noteTime <= currentTime)
+
+				const int l1 = c1->note->layer_id;
+				const int s1 = c1->note->sublayer_id;
+				const int l2 = c2->note->layer_id;
+				const int s2 = c2->note->sublayer_id;
+				const auto& group1 = getGroup(l1, s1);
+				float rawVis = group1.evaluateOpacity(currentTime, true);
+				const bool sameGroup = (l1 == l2 && s1 == s2);
+				if (!sameGroup)
+				{
+					const auto& group2 = getGroup(l2, s2);
+					rawVis *= group2.evaluateOpacity(currentTime, true);
+				}
+
+				float connAlpha = rawVis * connBaseOpacity;
+				if (connAlpha <= 0.01f)
 					continue;
 
 				float pA = c1->progress;
@@ -1099,24 +1082,70 @@ namespace MikuMikuWorld
 				float pB = c2->progress;
 				float lB = c2->sonolusLane;
 
-				if (c1->noteTime <= currentTime && c2->noteTime > currentTime)
+				const bool isActive = (c1->noteTime <= currentTime && c2->noteTime > currentTime);
+				if (isActive)
 				{
-					float timeFrac = (currentTime - c1->noteTime) / std::max(EPS, c2->noteTime - c1->noteTime);
+					// Anchor active hold connector on the judgment arc using SCALED TIME
+					// so TimeSkips / speed changes match Sonolus Aurora HoldConnector exactly!
+					if (sameGroup)
+					{
+						float currScaled1 = group1.evaluateScaledTime(currentTime, false);
+						float dScaled = c2->noteScaled - c1->noteScaled;
+						if (dScaled > EPS)
+						{
+							float scaledFrac = std::clamp((currScaled1 - c1->noteScaled) / dScaled, 0.0f, 1.0f);
+							lA = std::lerp(c1->sonolusLane, c2->sonolusLane, scaledFrac);
+						}
+						else
+						{
+							lA = c1->sonolusLane;
+						}
+					}
+					else if (pA > pB + EPS)
+					{
+						float progFrac = std::clamp((1.0f - pA) / (pB - pA), 0.0f, 1.0f);
+						lA = std::lerp(c1->sonolusLane, c2->sonolusLane, progFrac);
+					}
+					else
+					{
+						float timeFrac = std::clamp((currentTime - c1->noteTime) / std::max(EPS, c2->noteTime - c1->noteTime), 0.0f, 1.0f);
+						lA = std::lerp(c1->sonolusLane, c2->sonolusLane, timeFrac);
+					}
 					pA = 1.0f;
-					lA = std::lerp(c1->sonolusLane, c2->sonolusLane, std::clamp(timeFrac, 0.0f, 1.0f));
 					activeHoldGlows.push_back({ stage.receptorPos(lA), rawVis });
 				}
 
+				// Skip segments completely behind portal or completely past judgment arc
+				if (pA <= 0.0f && pB <= 0.0f)
+					continue;
+				if (pA >= 1.0f && pB >= 1.0f)
+					continue;
+
+				// Clip against portal (p = 0.0)
 				if (pA < 0.0f && pB > 0.0f)
 				{
 					float frac = (0.0f - pA) / (pB - pA);
 					pA = 0.0f;
 					lA = std::lerp(lA, lB, frac);
 				}
-				if (pB < 0.0f && pA > 0.0f)
+				else if (pB < 0.0f && pA > 0.0f)
 				{
 					float frac = (0.0f - pB) / (pA - pB);
 					pB = 0.0f;
+					lB = std::lerp(lB, lA, frac);
+				}
+
+				// Clip against judgment arc (p = 1.0)
+				if (pA > 1.0f && pB < 1.0f)
+				{
+					float frac = (1.0f - pA) / (pB - pA);
+					pA = 1.0f;
+					lA = std::lerp(lA, lB, frac);
+				}
+				else if (pB > 1.0f && pA < 1.0f)
+				{
+					float frac = (1.0f - pB) / (pA - pB);
+					pB = 1.0f;
 					lB = std::lerp(lB, lA, frac);
 				}
 
@@ -1124,6 +1153,12 @@ namespace MikuMikuWorld
 				pB = std::clamp(pB, 0.0f, 1.0f);
 				if (std::abs(pA - pB) < 1e-4f && std::abs(lA - lB) < 1e-4f)
 					continue;
+
+				uint64_t gKey = sameGroup
+					? makeGroupKey(l1, s1)
+					: (makeGroupKey(l1, s1) ^ (makeGroupKey(l2, s2) * 0x9E3779B97F4A7C15ULL + 0xBF58476D1CE4E5B9ULL));
+				auto& batch = connectorBatches[gKey];
+				batch.alpha = connAlpha;
 
 				bool isStraight = std::abs(lA - lB) < 1e-3f;
 				int subdivs = isStraight ? 4 : 18;
@@ -1161,6 +1196,9 @@ namespace MikuMikuWorld
 			GLint prevVp[4] = { 0, 0, 0, 0 };
 			GLboolean prevBlend = glIsEnabled(GL_BLEND);
 			GLboolean prevSrgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
+			GLboolean prevDepth = glIsEnabled(GL_DEPTH_TEST);
+			GLboolean prevScissor = glIsEnabled(GL_SCISSOR_TEST);
+			GLboolean prevCull = glIsEnabled(GL_CULL_FACE);
 			glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prevFbo);
 			glGetIntegerv(GL_VIEWPORT, prevVp);
 
@@ -1190,6 +1228,9 @@ namespace MikuMikuWorld
 				fbo.bind();
 				glDisable(GL_FRAMEBUFFER_SRGB);
 				glDisable(GL_BLEND);
+				glDisable(GL_DEPTH_TEST);
+				glDisable(GL_SCISSOR_TEST);
+				glDisable(GL_CULL_FACE);
 				glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
 				glClear(GL_COLOR_BUFFER_BIT);
 
@@ -1201,16 +1242,21 @@ namespace MikuMikuWorld
 				renderer->endBatch();
 
 				// Composite fused silhouette ONCE with exact uniform color & opacity!
+				// OpenGL FBO stores NDC y=+1 (up=stageMin.y) at v=1 and NDC y=-1 (down=stageMax.y) at v=0,
+				// so uv0=(0,1) -> uv1=(1,0) aligns screen Y upright!
 				dl->AddImage(
 					static_cast<ImTextureID>(fbo.getTexture()),
 					stage.stageMin,
 					ImVec2(stage.stageMin.x + stage.stageW, stage.stageMin.y + stage.stageH),
-					ImVec2(0, 0), ImVec2(1, 1),
+					ImVec2(0, 1), ImVec2(1, 0),
 					colorToImU32(config.previewConnectorColor, batch.alpha));
 			}
 
 			if (prevBlend) glEnable(GL_BLEND); else glDisable(GL_BLEND);
 			if (prevSrgb) glEnable(GL_FRAMEBUFFER_SRGB); else glDisable(GL_FRAMEBUFFER_SRGB);
+			if (prevDepth) glEnable(GL_DEPTH_TEST); else glDisable(GL_DEPTH_TEST);
+			if (prevScissor) glEnable(GL_SCISSOR_TEST); else glDisable(GL_SCISSOR_TEST);
+			if (prevCull) glEnable(GL_CULL_FACE); else glDisable(GL_CULL_FACE);
 			glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(prevFbo));
 			glViewport(prevVp[0], prevVp[1], prevVp[2], prevVp[3]);
 		}

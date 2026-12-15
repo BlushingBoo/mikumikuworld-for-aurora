@@ -41,6 +41,15 @@ namespace MikuMikuWorld
 			bool interpolate{ false };
 		};
 
+		struct CompiledHiderChannel
+		{
+			std::vector<OpacityKeyframe> parent;
+			std::vector<OpacityKeyframe> subMult;
+			std::vector<OpacityKeyframe> subAdd;
+
+			float evaluate(float t) const;
+		};
+
 		struct GroupTimeline
 		{
 			std::vector<SpeedSegment> speedSegments;
@@ -51,8 +60,8 @@ namespace MikuMikuWorld
 
 			std::vector<CompiledTimeSkip> timeSkips;
 
-			std::vector<OpacityKeyframe> noteOpacity;
-			std::vector<OpacityKeyframe> connectorOpacity;
+			CompiledHiderChannel noteOpacity;
+			CompiledHiderChannel connectorOpacity;
 
 			float evaluateScaledTime(float t, bool isNoteQuery) const;
 			float evaluateOpacity(float t, bool isConnector) const;
@@ -69,7 +78,7 @@ namespace MikuMikuWorld
 
 		void updateBackgroundTexture();
 		static uint64_t makeGroupKey(int layerId, int sublayerId);
-		static std::vector<OpacityKeyframe> compileHiderTrack(const Score& score, int layerId, int sublayerId, bool isConnector);
+		static CompiledHiderChannel compileHiderChannel(const Score& score, int layerId, int sublayerId, bool isConnector);
 		GroupTimeline buildGroupTimeline(const Score& score, int layerId, int sublayerId) const;
 		float getCurrentTime(const ScoreContext& context, const ScoreEditorTimeline& timeline) const;
 
