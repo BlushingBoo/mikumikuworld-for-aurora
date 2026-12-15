@@ -139,6 +139,24 @@ namespace MikuMikuWorld
 			return baseNoteRadius * sizeScale * noteSizeScale;
 		}
 
+		float easeOutCubic(float t) { float u = 1.0f - t; return 1.0f - u * u * u; }
+		float easeInCubic(float t)  { return t * t * t; }
+		float easeOutQuad(float t)  { float u = 1.0f - t; return 1.0f - u * u; }
+		float easeOutQuart(float t) { float u = 1.0f - t; return 1.0f - u * u * u * u; }
+		float easeInQuart(float t)  { return t * t * t * t; }
+		float easeOutExpo(float t)  { return (t >= 1.0f) ? 1.0f : (1.0f - std::pow(2.0f, -10.0f * t)); }
+		float easeInOutSine(float t){ return -0.5f * (std::cos(PI * t) - 1.0f); }
+
+		float hash01(uint32_t x)
+		{
+			x ^= x >> 16;
+			x *= 0x7feb352du;
+			x ^= x >> 15;
+			x *= 0x846ca68bu;
+			x ^= x >> 16;
+			return static_cast<float>(x & 0x00FFFFFFu) / static_cast<float>(0x01000000u);
+		}
+
 		ImU32 colorToImU32(const Color& c, float alpha)
 		{
 			int r = std::clamp(static_cast<int>(c.r * 255.0f), 0, 255);
@@ -809,7 +827,7 @@ namespace MikuMikuWorld
 				{
 					++currentCombo;
 					float age = currentTime - noteTime;
-					if (age >= 0.0f && age <= 0.34f)
+					if (age >= 0.0f && age <= 0.62f)
 					{
 						float effLane = editorLaneToSonolusLane(getEffectiveNoteLane(note, score));
 						hitEffects.push_back({
@@ -839,91 +857,115 @@ namespace MikuMikuWorld
 			computedNotes.emplace(id, ComputedNote{ &note, noteTime, effLane, progress, distFrac, alpha, pos, radius });
 		}
 
-		// 5. Draw 5-sprite In-Game Hit Particle Effects (tinted by configurable effect colors)
+		// 5. Draw exact Sonolus Particles.scp 5-sprite Hit Effects
 		const unsigned int texStar      = getParticleTexID("particle_star");
 		const unsigned int texSlice     = getParticleTexID("particle_slice");
 		const unsigned int texRingThin  = getParticleTexID("particle_ring_thin");
 		const unsigned int texGlowOrb   = getParticleTexID("particle_glow_orb");
 		const unsigned int texRingThick = getParticleTexID("particle_ring_thick");
 
+		constexpr float BASE_EFFECT_DURATION = 0.40f;
+		const Color WHITE_COL{ 1.0f, 1.0f, 1.0f, 1.0f };
+
 		for (const auto& fx : hitEffects)
 		{
-			float norm = std::clamp(fx.age / 0.34f, 0.0f, 1.0f);
-			float easeOut = 1.0f - (1.0f - norm) * (1.0f - norm);
-			float fade = 1.0f - norm;
+			const ParticleColorSet& ps =
+				fx.isFlick ? (fx.flickDir == FlickType::Left  ? config.previewFlickLeftParticles
+				            : fx.flickDir == FlickType::Right ? config.previewFlickRightParticles
+				            : fx.flickDir == FlickType::Up    ? config.previewFlickUpParticles
+				                                              : config.previewFlickDownParticles)
+				: (fx.isHold ? config.previewHoldParticles : config.previewTapParticles);
 
-			const Color& effColor = fx.isFlick ? config.previewFlickEffectColor
-			                      : fx.isHold  ? config.previewHoldEffectColor
-			                                   : config.previewTapEffectColor;
+			const float unitR = stage.receptorRadius;
+			const float t = fx.age / BASE_EFFECT_DURATION;
 
-			float baseEffR = stage.receptorRadius * 1.15f;
-
-			// 5a. Central glow orb (pops & fades quickly)
-			if (texGlowOrb != 0)
+			// Group #0: White Glow Orb + Colored Thick Ring + White Thin Ring (aligned!)
+			if (t >= 0.0f && t <= 1.0f)
 			{
-				float orbFade = std::clamp(1.0f - norm * 1.35f, 0.0f, 1.0f);
-				float orbR = baseEffR * (0.85f + 0.70f * easeOut);
-				dl->AddImage(static_cast<ImTextureID>(texGlowOrb),
-				             ImVec2(fx.pos.x - orbR, fx.pos.y - orbR),
-				             ImVec2(fx.pos.x + orbR, fx.pos.y + orbR),
-				             ImVec2(0, 0), ImVec2(1, 1),
-				             colorToImU32(effColor, orbFade * 0.85f));
-			}
+				const float sizeEase = fx.isFlick ? easeOutExpo(t) : easeOutCubic(t);
 
-			// 5b. Thick soft halo ring
-			if (texRingThick != 0)
-			{
-				float thickR = baseEffR * (0.80f + 1.05f * easeOut);
-				dl->AddImage(static_cast<ImTextureID>(texRingThick),
-				             ImVec2(fx.pos.x - thickR, fx.pos.y - thickR),
-				             ImVec2(fx.pos.x + thickR, fx.pos.y + thickR),
-				             ImVec2(0, 0), ImVec2(1, 1),
-				             colorToImU32(effColor, fade * 0.90f));
-			}
-
-			// 5c. Thin crisp expanding ring
-			if (texRingThin != 0)
-			{
-				float thinR = baseEffR * (0.95f + 1.45f * easeOut);
-				dl->AddImage(static_cast<ImTextureID>(texRingThin),
-				             ImVec2(fx.pos.x - thinR, fx.pos.y - thinR),
-				             ImVec2(fx.pos.x + thinR, fx.pos.y + thinR),
-				             ImVec2(0, 0), ImVec2(1, 1),
-				             colorToImU32(effColor, fade * 0.95f));
-			}
-
-			// 5d. Radiating 4-point star sparkles
-			if (texStar != 0)
-			{
-				constexpr int NUM_STARS = 6;
-				float baseSeed = static_cast<float>((fx.noteId * 73) % 360) * (PI / 180.0f);
-				for (int k = 0; k < NUM_STARS; ++k)
+				// P#0: Glow Orb (ALWAYS WHITE, linear alpha fade, w/h: 0.432 -> 1.62)
+				if (texGlowOrb != 0)
 				{
-					float ang = baseSeed + (static_cast<float>(k) / NUM_STARS) * 2.0f * PI + norm * 0.35f;
-					float speedMul = 0.80f + 0.40f * static_cast<float>((fx.noteId + k * 5) % 3);
-					float dist = baseEffR * (0.55f + 1.65f * easeOut * speedMul);
-					ImVec2 spPos(fx.pos.x + std::cos(ang) * dist, fx.pos.y + std::sin(ang) * dist);
-					float starHalf = baseEffR * (0.28f + 0.14f * fade);
-					Color starColor = (k % 2 == 0) ? effColor : Color{ 1.0f, 1.0f, 1.0f, 1.0f };
-					drawRotatedImage(dl, texStar, spPos, starHalf, starHalf, ang, colorToImU32(starColor, fade));
+					float halfSz = std::lerp(0.432f, 1.62f, sizeEase) * unitR;
+					float alpha = 1.0f - t;
+					dl->AddImage(static_cast<ImTextureID>(texGlowOrb),
+					             ImVec2(fx.pos.x - halfSz, fx.pos.y - halfSz),
+					             ImVec2(fx.pos.x + halfSz, fx.pos.y + halfSz),
+					             ImVec2(0, 0), ImVec2(1, 1),
+					             colorToImU32(WHITE_COL, alpha));
+				}
+
+				// P#1: Thick Ring (Color 1 = ps.ring, inOutSine alpha fade, w/h: 0.7812 -> 2.9295)
+				if (texRingThick != 0)
+				{
+					float halfSz = std::lerp(0.7812f, 2.9295f, sizeEase) * unitR;
+					float alpha = 1.0f - easeInOutSine(t);
+					dl->AddImage(static_cast<ImTextureID>(texRingThick),
+					             ImVec2(fx.pos.x - halfSz, fx.pos.y - halfSz),
+					             ImVec2(fx.pos.x + halfSz, fx.pos.y + halfSz),
+					             ImVec2(0, 0), ImVec2(1, 1),
+					             colorToImU32(ps.ring, alpha));
+				}
+
+				// P#3: Thin Ring (ALWAYS WHITE, inOutSine alpha fade, w/h: 0.60984 -> 2.2869 -> exact alignment with thick ring!)
+				if (texRingThin != 0)
+				{
+					float halfSz = std::lerp(0.60984f, 2.2869f, sizeEase) * unitR;
+					float alpha = 1.0f - easeInOutSine(t);
+					dl->AddImage(static_cast<ImTextureID>(texRingThin),
+					             ImVec2(fx.pos.x - halfSz, fx.pos.y - halfSz),
+					             ImVec2(fx.pos.x + halfSz, fx.pos.y + halfSz),
+					             ImVec2(0, 0), ImVec2(1, 1),
+					             colorToImU32(WHITE_COL, alpha));
+				}
+
+				// Group #1 (Color 3 = Secondary Stars, count=2 x 4) & Group #2 (Color 2 = Primary Stars, count=2 x 4)
+				if (texStar != 0)
+				{
+					const float distEase = easeOutQuad(t);
+					const float starAlpha = 1.0f - easeInCubic(t);
+
+					for (int grp = 0; grp < 2; ++grp)
+					{
+						const Color& starCol = (grp == 0) ? ps.star2 : ps.star1;
+						for (int copy = 0; copy < 2; ++copy)
+						{
+							for (int p = 0; p < 4; ++p)
+							{
+								uint32_t seed = static_cast<uint32_t>(fx.noteId * 977 + grp * 131 + copy * 37 + p * 13 + 1);
+								float ang = hash01(seed) * 2.0f * PI;
+								float rSize = 0.35f + 0.65f * hash01(seed + 7919u);
+								float d0 = 1.0f + 0.3f * static_cast<float>(p);
+								float d1 = d0 + 2.0f;
+								float dist = std::lerp(d0, d1, distEase) * unitR;
+								float halfSz = 0.25f * rSize * unitR;
+
+								ImVec2 spPos(fx.pos.x + std::cos(ang) * dist, fx.pos.y + std::sin(ang) * dist);
+								dl->AddImage(static_cast<ImTextureID>(texStar),
+								             ImVec2(spPos.x - halfSz, spPos.y - halfSz),
+								             ImVec2(spPos.x + halfSz, spPos.y + halfSz),
+								             ImVec2(0, 0), ImVec2(1, 1),
+								             colorToImU32(starCol, starAlpha));
+							}
+						}
+					}
 				}
 			}
 
-			// 5e. Flick slice (only for flicks, rotated & sliding in flick direction!)
+			// P#2: Flick Slice (FLICKS ONLY, ALWAYS WHITE, dur=1.5x, w: 2->6 outQuart, h: 0.1->0.3 outQuart, a: 1->0 inQuart)
 			if (fx.isFlick && texSlice != 0)
 			{
-				float sliceAng = 0.0f; // Horizontal by default (Left/Right)
-				ImVec2 dirVec(0.0f, -1.0f);
-				if (fx.flickDir == FlickType::Up)         { sliceAng = PI * 0.5f;  dirVec = ImVec2(0.0f, -1.0f); }
-				else if (fx.flickDir == FlickType::Down)  { sliceAng = PI * 0.5f;  dirVec = ImVec2(0.0f,  1.0f); }
-				else if (fx.flickDir == FlickType::Left)  { sliceAng = 0.0f;       dirVec = ImVec2(-1.0f, 0.0f); }
-				else if (fx.flickDir == FlickType::Right) { sliceAng = 0.0f;       dirVec = ImVec2( 1.0f, 0.0f); }
-
-				float slideDist = baseEffR * 1.15f * easeOut;
-				ImVec2 sliceCenter(fx.pos.x + dirVec.x * slideDist, fx.pos.y + dirVec.y * slideDist);
-				float sliceHalfW = baseEffR * (1.25f + 0.85f * easeOut);
-				float sliceHalfH = baseEffR * (0.26f * fade + 0.05f);
-				drawRotatedImage(dl, texSlice, sliceCenter, sliceHalfW, sliceHalfH, sliceAng, colorToImU32(effColor, fade));
+				const float ts = fx.age / (1.5f * BASE_EFFECT_DURATION);
+				if (ts >= 0.0f && ts <= 1.0f)
+				{
+					float sliceEase = easeOutQuart(ts);
+					float halfW = std::lerp(2.0f, 6.0f, sliceEase) * unitR;
+					float halfH = std::lerp(0.10f, 0.30f, sliceEase) * unitR;
+					float alpha = 1.0f - easeInQuart(ts);
+					float rot = (fx.flickDir == FlickType::Up || fx.flickDir == FlickType::Down) ? (PI * 0.5f) : 0.0f;
+					drawRotatedImage(dl, texSlice, fx.pos, halfW, halfH, rot, colorToImU32(WHITE_COL, alpha));
+				}
 			}
 		}
 
@@ -1080,18 +1122,33 @@ namespace MikuMikuWorld
 			if (hasActiveHeldHead)
 			{
 				ImVec2 headPos = stage.receptorPos(activeHeldLane);
-				float glowR = stage.receptorRadius * 1.15f;
+				float holdVis = group.evaluateOpacity(currentTime, true);
+				if (texRingThick != 0)
+				{
+					float rThick = stage.receptorRadius * 1.45f;
+					dl->AddImage(static_cast<ImTextureID>(texRingThick),
+					             ImVec2(headPos.x - rThick, headPos.y - rThick),
+					             ImVec2(headPos.x + rThick, headPos.y + rThick),
+					             ImVec2(0, 0), ImVec2(1, 1),
+					             colorToImU32(config.previewHoldParticles.ring, 0.70f * holdVis));
+				}
+				if (texRingThin != 0)
+				{
+					float rThin = stage.receptorRadius * 1.132f;
+					dl->AddImage(static_cast<ImTextureID>(texRingThin),
+					             ImVec2(headPos.x - rThin, headPos.y - rThin),
+					             ImVec2(headPos.x + rThin, headPos.y + rThin),
+					             ImVec2(0, 0), ImVec2(1, 1),
+					             colorToImU32(WHITE_COL, 0.75f * holdVis));
+				}
 				if (texGlowOrb != 0)
 				{
+					float rOrb = stage.receptorRadius * 0.85f;
 					dl->AddImage(static_cast<ImTextureID>(texGlowOrb),
-					             ImVec2(headPos.x - glowR, headPos.y - glowR),
-					             ImVec2(headPos.x + glowR, headPos.y + glowR),
+					             ImVec2(headPos.x - rOrb, headPos.y - rOrb),
+					             ImVec2(headPos.x + rOrb, headPos.y + rOrb),
 					             ImVec2(0, 0), ImVec2(1, 1),
-					             colorToImU32(config.previewHoldEffectColor, 0.75f * group.evaluateOpacity(currentTime, true)));
-				}
-				else
-				{
-					dl->AddCircleFilled(headPos, stage.receptorRadius * 0.90f, colorToImU32(config.previewHoldEffectColor, 0.45f), 24);
+					             colorToImU32(WHITE_COL, 0.65f * holdVis));
 				}
 			}
 		}

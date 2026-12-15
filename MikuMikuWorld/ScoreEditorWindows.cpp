@@ -2955,10 +2955,32 @@ namespace MikuMikuWorld
 							}
 							ImGui::NextColumn();
 						};
-						addColorRow(getString("preview_tap_effect_color"), "##preview_tap_eff_col", config.previewTapEffectColor);
-						addColorRow(getString("preview_flick_effect_color"), "##preview_flick_eff_col", config.previewFlickEffectColor);
-						addColorRow(getString("preview_hold_effect_color"), "##preview_hold_eff_col", config.previewHoldEffectColor);
+						auto addParticleGroup = [&](const char* prefix, const char* idPrefix, ParticleColorSet& ps) {
+							std::string l1 = std::string(prefix) + " 1 (Ring)";
+							std::string l2 = std::string(prefix) + " 2 (Star)";
+							std::string l3 = std::string(prefix) + " 3 (Secondary Star)";
+							std::string i1 = std::string("##") + idPrefix + "_1";
+							std::string i2 = std::string("##") + idPrefix + "_2";
+							std::string i3 = std::string("##") + idPrefix + "_3";
+							addColorRow(l1.c_str(), i1.c_str(), ps.ring);
+							addColorRow(l2.c_str(), i2.c_str(), ps.star1);
+							addColorRow(l3.c_str(), i3.c_str(), ps.star2);
+						};
+
 						addColorRow(getString("preview_connector_color"), "##preview_conn_col", config.previewConnectorColor);
+						ImGui::Separator();
+						addParticleGroup("Tap Particle Color",        "p_tap",   config.previewTapParticles);
+						ImGui::Separator();
+						addParticleGroup("Hold Particle Color",       "p_hold",  config.previewHoldParticles);
+						ImGui::Separator();
+						addParticleGroup("Left Flick Particle Color", "p_fl",    config.previewFlickLeftParticles);
+						ImGui::Separator();
+						addParticleGroup("Right Flick Particle Color","p_fr",    config.previewFlickRightParticles);
+						ImGui::Separator();
+						addParticleGroup("Up Flick Particle Color",   "p_fu",    config.previewFlickUpParticles);
+						ImGui::Separator();
+						addParticleGroup("Down Flick Particle Color", "p_fd",    config.previewFlickDownParticles);
+
 						UI::endPropertyColumns();
 					}
 

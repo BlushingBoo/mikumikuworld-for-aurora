@@ -98,6 +98,13 @@ namespace MikuMikuWorld
 
 	constexpr size_t maxRecentFilesEntries = 10;
 
+	struct ParticleColorSet
+	{
+		Color ring{ 1.0f, 1.0f, 1.0f, 1.0f };
+		Color star1{ 1.0f, 1.0f, 1.0f, 1.0f };
+		Color star2{ 1.0f, 1.0f, 1.0f, 1.0f };
+	};
+
 	struct ApplicationConfiguration
 	{
 		std::string mmwCfgVersion;
@@ -135,10 +142,37 @@ namespace MikuMikuWorld
 		float previewConnectorWidth{ 1.0f };
 		float previewConnectorOpacity{ 0.60f };
 		bool previewShowGuides{ false };
-		Color previewTapEffectColor{ 0.30f, 0.72f, 1.0f, 1.0f };
-		Color previewFlickEffectColor{ 1.0f, 0.35f, 0.65f, 1.0f };
-		Color previewHoldEffectColor{ 0.25f, 0.90f, 0.60f, 1.0f };
 		Color previewConnectorColor{ 0.85f, 0.90f, 0.98f, 1.0f };
+		ParticleColorSet previewTapParticles{
+			{ 0x00 / 255.f, 0x50 / 255.f, 0xFF / 255.f, 1.f },
+			{ 0x26 / 255.f, 0x90 / 255.f, 0xFF / 255.f, 1.f },
+			{ 1.f, 1.f, 1.f, 1.f }
+		};
+		ParticleColorSet previewHoldParticles{
+			{ 0x40 / 255.f, 0xFF / 255.f, 0x40 / 255.f, 1.f },
+			{ 0x01 / 255.f, 0xC3 / 255.f, 0x20 / 255.f, 1.f },
+			{ 1.f, 1.f, 1.f, 1.f }
+		};
+		ParticleColorSet previewFlickLeftParticles{
+			{ 0xFF / 255.f, 0x00 / 255.f, 0x00 / 255.f, 1.f },
+			{ 0xFB / 255.f, 0x73 / 255.f, 0x73 / 255.f, 1.f },
+			{ 1.f, 1.f, 1.f, 1.f }
+		};
+		ParticleColorSet previewFlickRightParticles{
+			{ 0xFF / 255.f, 0x80 / 255.f, 0x00 / 255.f, 1.f },
+			{ 0xFF / 255.f, 0xB4 / 255.f, 0x6F / 255.f, 1.f },
+			{ 1.f, 1.f, 1.f, 1.f }
+		};
+		ParticleColorSet previewFlickUpParticles{
+			{ 0xFF / 255.f, 0x00 / 255.f, 0x80 / 255.f, 1.f },
+			{ 0xFB / 255.f, 0x73 / 255.f, 0xB7 / 255.f, 1.f },
+			{ 1.f, 1.f, 1.f, 1.f }
+		};
+		ParticleColorSet previewFlickDownParticles{
+			{ 0x80 / 255.f, 0x00 / 255.f, 0xFF / 255.f, 1.f },
+			{ 0xB7 / 255.f, 0x73 / 255.f, 0xFB / 255.f, 1.f },
+			{ 1.f, 1.f, 1.f, 1.f }
+		};
 		bool matchNoteHeightToLaneWidth;
 		float laneOpacity;
 		float waveformOpacity;

@@ -178,7 +178,7 @@ preview_noteskin,Preview Noteskin
 preview,Preview
 preview_note_speed,Note Speed
 preview_note_size,Note Size
-preview_connector_width,Hold Connector Width
+preview_connector_width,Hold Connector Size
 preview_connector_opacity,Hold Connector Opacity
 preview_show_guides,Show Guides
 preview_effect_colors,Effect & Connector Colors
@@ -411,7 +411,7 @@ preview_noteskin,Preview Noteskin
 preview,Preview
 preview_note_speed,Note Speed
 preview_note_size,Note Size
-preview_connector_width,Hold Connector Width
+preview_connector_width,Hold Connector Size
 preview_connector_opacity,Hold Connector Opacity
 preview_show_guides,Show Guides
 preview_effect_colors,Effect & Connector Colors
@@ -578,7 +578,7 @@ preview_noteskin,Preview Noteskin
 preview,Preview
 preview_note_speed,Note Speed
 preview_note_size,Note Size
-preview_connector_width,Hold Connector Width
+preview_connector_width,Hold Connector Size
 preview_connector_opacity,Hold Connector Opacity
 preview_show_guides,Show Guides
 preview_effect_colors,Effect & Connector Colors
