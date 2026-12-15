@@ -9,6 +9,7 @@
 #include "UI.h"
 #include "ImGui/imgui.h"
 #include <glad/glad.h>
+#include <stb_image.h>
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
@@ -339,25 +340,186 @@ namespace MikuMikuWorld
 			float rem = sec - static_cast<float>(mins * 60);
 			std::snprintf(buf, bufSize, "%d:%05.2f", mins, rem);
 		}
+
+		void applySeparableGaussianBlurRGBA(const std::vector<uint8_t>& src, std::vector<uint8_t>& dst, int w, int h, int radius)
+		{
+			const size_t totalBytes = static_cast<size_t>(w) * static_cast<size_t>(h) * 4;
+			dst = src;
+			if (radius <= 0 || w <= 1 || h <= 1 || src.size() < totalBytes)
+				return;
+
+			std::vector<uint8_t> tmp(totalBytes);
+			const int rx = std::min(radius, w - 1);
+			const int ry = std::min(radius, h - 1);
+			const int winX = rx * 2 + 1;
+			const int winY = ry * 2 + 1;
+			const int halfX = winX / 2;
+			const int halfY = winY / 2;
+
+			for (int pass = 0; pass < 3; ++pass)
+			{
+				// Horizontal pass: dst -> tmp
+				for (int y = 0; y < h; ++y)
+				{
+					const size_t rowBase = static_cast<size_t>(y) * static_cast<size_t>(w) * 4;
+					int sum[4] = { 0, 0, 0, 0 };
+					for (int k = -rx; k <= rx; ++k)
+					{
+						int sx = std::clamp(k, 0, w - 1);
+						const size_t idx = rowBase + static_cast<size_t>(sx) * 4;
+						for (int c = 0; c < 4; ++c)
+							sum[c] += dst[idx + c];
+					}
+					for (int x = 0; x < w; ++x)
+					{
+						const size_t outIdx = rowBase + static_cast<size_t>(x) * 4;
+						for (int c = 0; c < 4; ++c)
+							tmp[outIdx + c] = static_cast<uint8_t>((sum[c] + halfX) / winX);
+
+						int addX = std::min(w - 1, x + rx + 1);
+						int remX = std::max(0, x - rx);
+						const size_t addIdx = rowBase + static_cast<size_t>(addX) * 4;
+						const size_t remIdx = rowBase + static_cast<size_t>(remX) * 4;
+						for (int c = 0; c < 4; ++c)
+							sum[c] += static_cast<int>(dst[addIdx + c]) - static_cast<int>(dst[remIdx + c]);
+					}
+				}
+
+				// Vertical pass: tmp -> dst
+				const size_t stride = static_cast<size_t>(w) * 4;
+				for (int x = 0; x < w; ++x)
+				{
+					const size_t colOff = static_cast<size_t>(x) * 4;
+					int sum[4] = { 0, 0, 0, 0 };
+					for (int k = -ry; k <= ry; ++k)
+					{
+						int sy = std::clamp(k, 0, h - 1);
+						const size_t idx = static_cast<size_t>(sy) * stride + colOff;
+						for (int c = 0; c < 4; ++c)
+							sum[c] += tmp[idx + c];
+					}
+					for (int y = 0; y < h; ++y)
+					{
+						const size_t outIdx = static_cast<size_t>(y) * stride + colOff;
+						for (int c = 0; c < 4; ++c)
+							dst[outIdx + c] = static_cast<uint8_t>((sum[c] + halfY) / winY);
+
+						int addY = std::min(h - 1, y + ry + 1);
+						int remY = std::max(0, y - ry);
+						const size_t addIdx = static_cast<size_t>(addY) * stride + colOff;
+						const size_t remIdx = static_cast<size_t>(remY) * stride + colOff;
+						for (int c = 0; c < 4; ++c)
+							sum[c] += static_cast<int>(tmp[addIdx + c]) - static_cast<int>(tmp[remIdx + c]);
+					}
+				}
+			}
+		}
 	}
 
 	void ScorePreviewWindow::updateBackgroundTexture()
 	{
-		if (loadedBgPath == config.previewBackgroundImage)
+		if (!config.previewDrawBackground)
 			return;
+
+		std::string targetPath = config.previewBackgroundImage;
+		if (targetPath.empty() || !IO::File::exists(targetPath))
+		{
+			targetPath = Application::getAppDir() + "res\\textures\\preview\\default_bg.jpg";
+		}
+
+		float targetBlur = std::round(std::clamp(config.previewBackgroundBlur, 0.0f, 1.0f) * 100.0f) / 100.0f;
+		bool pathChanged = (targetPath != loadedBgPath);
+		bool blurChanged = (std::abs(targetBlur - loadedBgBlur) > 1e-4f);
+		if (!pathChanged && !blurChanged)
+			return;
+
+		if (pathChanged)
+		{
+			loadedBgPath = targetPath;
+			rawBgPixels.clear();
+			rawBgW = 0;
+			rawBgH = 0;
+			loadedBgBlur = -1.0f;
+
+			if (!loadedBgPath.empty() && IO::File::exists(loadedBgPath))
+			{
+				int w = 0, h = 0, ch = 0;
+				stbi_set_flip_vertically_on_load(0);
+				unsigned char* data = stbi_load(loadedBgPath.c_str(), &w, &h, &ch, 4);
+				if (data && w > 0 && h > 0)
+				{
+					constexpr int MAX_BG_W = 1280;
+					if (w > MAX_BG_W)
+					{
+						int dstW = MAX_BG_W;
+						int dstH = std::max(1, static_cast<int>(std::round(static_cast<double>(h) * dstW / w)));
+						rawBgW = dstW;
+						rawBgH = dstH;
+						rawBgPixels.resize(static_cast<size_t>(dstW) * static_cast<size_t>(dstH) * 4);
+						for (int dy = 0; dy < dstH; ++dy)
+						{
+							float sy = (static_cast<float>(dy) + 0.5f) * static_cast<float>(h) / static_cast<float>(dstH) - 0.5f;
+							int y0 = std::clamp(static_cast<int>(std::floor(sy)), 0, h - 1);
+							int y1 = std::min(h - 1, y0 + 1);
+							float fy = std::clamp(sy - static_cast<float>(y0), 0.0f, 1.0f);
+							for (int dx = 0; dx < dstW; ++dx)
+							{
+								float sx = (static_cast<float>(dx) + 0.5f) * static_cast<float>(w) / static_cast<float>(dstW) - 0.5f;
+								int x0 = std::clamp(static_cast<int>(std::floor(sx)), 0, w - 1);
+								int x1 = std::min(w - 1, x0 + 1);
+								float fx = std::clamp(sx - static_cast<float>(x0), 0.0f, 1.0f);
+
+								const size_t i00 = (static_cast<size_t>(y0) * w + x0) * 4;
+								const size_t i10 = (static_cast<size_t>(y0) * w + x1) * 4;
+								const size_t i01 = (static_cast<size_t>(y1) * w + x0) * 4;
+								const size_t i11 = (static_cast<size_t>(y1) * w + x1) * 4;
+								const size_t oIdx = (static_cast<size_t>(dy) * dstW + dx) * 4;
+								for (int c = 0; c < 4; ++c)
+								{
+									float top = std::lerp(static_cast<float>(data[i00 + c]), static_cast<float>(data[i10 + c]), fx);
+									float bot = std::lerp(static_cast<float>(data[i01 + c]), static_cast<float>(data[i11 + c]), fx);
+									rawBgPixels[oIdx + c] = static_cast<uint8_t>(std::clamp(std::round(std::lerp(top, bot, fy)), 0.0f, 255.0f));
+								}
+							}
+						}
+					}
+					else
+					{
+						rawBgW = w;
+						rawBgH = h;
+						rawBgPixels.assign(data, data + static_cast<size_t>(w) * static_cast<size_t>(h) * 4);
+					}
+					stbi_image_free(data);
+				}
+				else if (data)
+				{
+					stbi_image_free(data);
+				}
+			}
+		}
 
 		if (hasLoadedBgTex)
 		{
 			previewBgTex.dispose();
 			hasLoadedBgTex = false;
 		}
+		loadedBgBlur = targetBlur;
 
-		loadedBgPath = config.previewBackgroundImage;
-		if (!loadedBgPath.empty() && IO::File::exists(loadedBgPath))
+		if (rawBgPixels.empty() || rawBgW <= 0 || rawBgH <= 0)
+			return;
+
+		if (targetBlur <= 0.001f)
 		{
-			previewBgTex = Texture(loadedBgPath, TextureFilterMode::Linear, TextureFilterMode::Linear);
-			hasLoadedBgTex = (previewBgTex.getID() != 0);
+			previewBgTex = Texture("preview_bg", rawBgPixels.data(), rawBgW, rawBgH);
 		}
+		else
+		{
+			int radius = std::max(1, static_cast<int>(std::round(targetBlur * static_cast<float>(std::min(rawBgW, rawBgH)) * 0.10f)));
+			std::vector<uint8_t> blurred;
+			applySeparableGaussianBlurRGBA(rawBgPixels, blurred, rawBgW, rawBgH, radius);
+			previewBgTex = Texture("preview_bg", blurred.data(), rawBgW, rawBgH);
+		}
+		hasLoadedBgTex = (previewBgTex.getID() != 0);
 	}
 
 	ScorePreviewWindow::CompiledHiderChannel ScorePreviewWindow::compileHiderChannel(
@@ -736,10 +898,10 @@ namespace MikuMikuWorld
 		ImDrawList* dl = ImGui::GetWindowDrawList();
 		dl->PushClipRect(stage.canvasMin, stage.canvasMax, true);
 
-		// 1. Background (Custom Preview Background Image if enabled, else Aurora night-sky gradient)
+		// 1. Background (Default Aurora or custom image with Gaussian Blur + RGBA Mask, or Pure Black when disabled)
+		dl->AddRectFilled(stage.canvasMin, stage.canvasMax, IM_COL32(0, 0, 0, 255));
 		if (config.previewDrawBackground && hasLoadedBgTex && previewBgTex.getID() != 0 && previewBgTex.getWidth() > 0 && previewBgTex.getHeight() > 0)
 		{
-			dl->AddRectFilled(stage.canvasMin, stage.canvasMax, IM_COL32(0, 0, 0, 255));
 			float imgAspect = static_cast<float>(previewBgTex.getWidth()) / static_cast<float>(previewBgTex.getHeight());
 			float canW = stage.canvasMax.x - stage.canvasMin.x;
 			float canH = stage.canvasMax.y - stage.canvasMin.y;
@@ -759,30 +921,14 @@ namespace MikuMikuWorld
 			}
 			ImVec2 bgMin(stage.canvasMin.x + (canW - drawW) * 0.5f, stage.canvasMin.y + (canH - drawH) * 0.5f);
 			ImVec2 bgMax(bgMin.x + drawW, bgMin.y + drawH);
-			int bByte = std::clamp(static_cast<int>(config.previewBackgroundBrightness * 255.0f), 0, 255);
 			dl->AddImage(static_cast<ImTextureID>(previewBgTex.getID()), bgMin, bgMax,
-			             ImVec2(0, 0), ImVec2(1, 1), IM_COL32(bByte, bByte, bByte, 255));
-		}
-		else
-		{
-			dl->AddRectFilledMultiColor(
-				stage.canvasMin, stage.canvasMax,
-				IM_COL32(6, 12, 26, 255),
-				IM_COL32(8, 16, 32, 255),
-				IM_COL32(10, 32, 54, 255),
-				IM_COL32(16, 18, 48, 255)
-			);
+			             ImVec2(0, 0), ImVec2(1, 1), IM_COL32(255, 255, 255, 255));
 
-			dl->AddCircleFilled(
-				ImVec2(stage.portal.x, stage.portal.y + stage.arcRadius * 0.55f),
-				stage.stageW * 0.42f,
-				IM_COL32(30, 125, 165, 22), 48
-			);
-			dl->AddCircleFilled(
-				ImVec2(stage.portal.x + stage.stageW * 0.22f, stage.portal.y + stage.arcRadius * 0.35f),
-				stage.stageW * 0.28f,
-				IM_COL32(40, 190, 165, 18), 40
-			);
+			if (config.previewBackgroundMask.a > 0.001f)
+			{
+				dl->AddRectFilled(stage.canvasMin, stage.canvasMax,
+				                  colorToImU32(config.previewBackgroundMask, config.previewBackgroundMask.a));
+			}
 		}
 
 		float pxScale = stage.stageH / 720.0f;

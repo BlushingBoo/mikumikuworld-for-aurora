@@ -74,6 +74,10 @@ namespace MikuMikuWorld
 		std::vector<std::unique_ptr<Framebuffer>> connectorFBOs;
 		Texture previewBgTex{};
 		std::string loadedBgPath{};
+		float loadedBgBlur{ -1.0f };
+		std::vector<uint8_t> rawBgPixels;
+		int rawBgW{ 0 };
+		int rawBgH{ 0 };
 		bool hasLoadedBgTex{ false };
 
 		void updateBackgroundTexture();

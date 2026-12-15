@@ -2961,7 +2961,25 @@ namespace MikuMikuWorld
 							}
 						}
 
-						UI::addPercentSliderProperty(getString("background_brightnes"), config.previewBackgroundBrightness);
+						UI::addPercentSliderProperty(getString("preview_background_blur"), config.previewBackgroundBlur);
+
+						UI::propertyLabel(getString("preview_background_mask"));
+						float maskCol[4] = {
+							config.previewBackgroundMask.r,
+							config.previewBackgroundMask.g,
+							config.previewBackgroundMask.b,
+							config.previewBackgroundMask.a
+						};
+						if (ImGui::ColorEdit4("##preview_bg_mask", maskCol,
+							ImGuiColorEditFlags_DisplayHex | ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_AlphaPreviewHalf))
+						{
+							config.previewBackgroundMask.r = maskCol[0];
+							config.previewBackgroundMask.g = maskCol[1];
+							config.previewBackgroundMask.b = maskCol[2];
+							config.previewBackgroundMask.a = maskCol[3];
+						}
+						ImGui::NextColumn();
+
 						UI::endPropertyColumns();
 					}
 
@@ -2971,7 +2989,7 @@ namespace MikuMikuWorld
 						auto addColorRow = [](const char* label, const char* id, Color& c) {
 							UI::propertyLabel(label);
 							float col[3] = { c.r, c.g, c.b };
-							if (ImGui::ColorEdit3(id, col))
+							if (ImGui::ColorEdit3(id, col, ImGuiColorEditFlags_DisplayHex))
 							{
 								c.r = col[0];
 								c.g = col[1];

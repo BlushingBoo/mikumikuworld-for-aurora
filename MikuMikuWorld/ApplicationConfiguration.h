@@ -142,9 +142,11 @@ namespace MikuMikuWorld
 		float previewConnectorWidth{ 1.0f };
 		float previewConnectorOpacity{ 0.60f };
 		bool previewShowGuides{ false };
-		bool previewDrawBackground{ false };
+		bool previewDrawBackground{ true };
 		std::string previewBackgroundImage{ "" };
 		float previewBackgroundBrightness{ 0.5f };
+		float previewBackgroundBlur{ 0.20f };
+		Color previewBackgroundMask{ 0.0f, 0.0f, 0.0f, 0x50 / 255.f };
 		Color previewConnectorColor{ 0.85f, 0.90f, 0.98f, 1.0f };
 		ParticleColorSet previewTapParticles{
 			{ 0x00 / 255.f, 0x50 / 255.f, 0xFF / 255.f, 1.f },

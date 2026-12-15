@@ -586,3 +586,5 @@ preview_tap_effect_color,Tap Effect Color
 preview_flick_effect_color,Flick Effect Color
 preview_hold_effect_color,Hold Effect Color
 preview_connector_color,Hold Connector Color
+preview_background_blur,Blur
+preview_background_mask,Mask
