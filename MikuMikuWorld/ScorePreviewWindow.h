@@ -54,9 +54,6 @@ namespace MikuMikuWorld
 			float evaluateOpacity(float t, bool isConnector) const;
 		};
 
-		float noteSpeed{ 10.0f };
-		bool showGuideLines{ false };
-
 		static uint64_t makeGroupKey(int layerId, int sublayerId);
 		static std::vector<OpacityKeyframe> compileHiderTrack(const Score& score, int layerId, int sublayerId, bool isConnector);
 		GroupTimeline buildGroupTimeline(const Score& score, int layerId, int sublayerId) const;

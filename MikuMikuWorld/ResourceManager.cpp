@@ -5,6 +5,7 @@
 namespace MikuMikuWorld
 {
 	std::vector<Texture> ResourceManager::app_textures;
+	std::vector<Texture> ResourceManager::preview_textures;
 	std::vector<Shader *> ResourceManager::app_shaders;
 
 	std::vector<std::string> ResourceManager::noteskinNames = { "Aurora" };
@@ -125,6 +126,53 @@ namespace MikuMikuWorld
 
 			replaceTexture(path);
 		}
+	}
+
+	void ResourceManager::loadPreviewNoteskin(const std::string &appDir, const std::string &noteskinName)
+	{
+		static const std::vector<std::string> previewNoteskinTextures = {
+			"timeline_tap.png",
+			"timeline_hold_start.png",
+			"timeline_hold_step_normal.png",
+			"timeline_hold_step_skipped.png",
+			"timeline_hold_step_hidden.png",
+			"timeline_flick_left.png",
+			"timeline_flick_right.png",
+			"timeline_flick_up.png",
+			"timeline_flick_down.png"
+		};
+
+		for (auto &tex : preview_textures)
+			tex.dispose();
+		preview_textures.clear();
+
+		std::string selectedDir = appDir + R"(res\textures\timeline\)" + noteskinName + "\\";
+		std::string fallbackDir = appDir + R"(res\textures\timeline\Aurora\)";
+		std::string defaultDir  = appDir + R"(res\textures\timeline\)";
+
+		for (const auto &texFile : previewNoteskinTextures)
+		{
+			std::string path = selectedDir + texFile;
+			if (!IO::File::exists(path))
+				path = fallbackDir + texFile;
+			if (!IO::File::exists(path))
+				path = defaultDir + texFile;
+
+			if (IO::File::exists(path))
+			{
+				preview_textures.emplace_back(path, TextureFilterMode::Linear, TextureFilterMode::Linear);
+			}
+		}
+	}
+
+	int ResourceManager::getPreviewTexture(const std::string &name)
+	{
+		for (int i = 0; i < static_cast<int>(preview_textures.size()); ++i)
+		{
+			if (preview_textures[i].getName() == name)
+				return i;
+		}
+		return -1;
 	}
 
 	void ResourceManager::loadTexture(const std::string &filename,

@@ -173,6 +173,8 @@ combo,Combo
 notes_per_minute,Notes per Minute
 notes_per_second,Notes per Second
 game_preview,Game Preview
+timeline_noteskin,Timeline Noteskin
+preview_noteskin,Preview Noteskin
 average_difficulty,Average Difficulty
 hardest_segment,Hardest Segment
 easiest_segment,Easiest Segment
@@ -393,6 +395,8 @@ combo,Combo
 notes_per_minute,Notes per Minute
 notes_per_second,Notes per Second
 game_preview,Game Preview
+timeline_noteskin,Timeline Noteskin
+preview_noteskin,Preview Noteskin
 average_difficulty,Average Difficulty
 hardest_segment,Hardest Segment
 easiest_segment,Easiest Segment
@@ -547,3 +551,5 @@ pin,Pin
 unpin,Unpin
 notes_per_second,Notes per Second
 game_preview,Game Preview
+timeline_noteskin,Timeline Noteskin
+preview_noteskin,Preview Noteskin

@@ -11,6 +11,7 @@ namespace MikuMikuWorld
 	{
 		public:
 		static std::vector<Texture> app_textures;
+		static std::vector<Texture> preview_textures;
 		static std::vector<Shader *> app_shaders;
 
 		static std::vector<std::string> noteskinNames;
@@ -19,6 +20,8 @@ namespace MikuMikuWorld
 
 		static void discoverNoteskins(const std::string &appDir);
 		static void loadNoteskin(const std::string &appDir, const std::string &noteskinName);
+		static void loadPreviewNoteskin(const std::string &appDir, const std::string &noteskinName);
+		static int getPreviewTexture(const std::string &name);
 
 		static void loadTexture(const std::string &filename,
 								TextureFilterMode minFilter = TextureFilterMode::Linear,

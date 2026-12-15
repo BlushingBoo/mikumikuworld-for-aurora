@@ -129,6 +129,10 @@ namespace MikuMikuWorld
 		int timelineWidth;
 		int notesHeight;
 		int noteskinIndex;
+		int previewNoteskinIndex{ 0 };
+		float previewNoteSpeed{ 10.0f };
+		float previewNoteSize{ 1.0f };
+		bool previewShowGuides{ false };
 		bool matchNoteHeightToLaneWidth;
 		float laneOpacity;
 		float waveformOpacity;

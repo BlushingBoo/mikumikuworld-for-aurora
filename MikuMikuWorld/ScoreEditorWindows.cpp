@@ -2373,13 +2373,21 @@ namespace MikuMikuWorld
 					if (ImGui::CollapsingHeader(getString("noteskin"), ImGuiTreeNodeFlags_DefaultOpen))
 					{
 						UI::beginPropertyColumns("noteskin");
-						if (UI::addSelectProperty(getString("noteskin"),
+						if (UI::addSelectProperty(getString("timeline_noteskin"),
 												  config.noteskinIndex,
 												  ResourceManager::noteskinNamesPtrs.data(),
 												  (int)ResourceManager::noteskinCount))
 						{
 							config.noteskinIndex = std::clamp(config.noteskinIndex, 0, (int)ResourceManager::noteskinCount - 1);
 							ResourceManager::loadNoteskin(Application::getAppDir(), ResourceManager::noteskinNames[config.noteskinIndex]);
+						}
+						if (UI::addSelectProperty(getString("preview_noteskin"),
+												  config.previewNoteskinIndex,
+												  ResourceManager::noteskinNamesPtrs.data(),
+												  (int)ResourceManager::noteskinCount))
+						{
+							config.previewNoteskinIndex = std::clamp(config.previewNoteskinIndex, 0, (int)ResourceManager::noteskinCount - 1);
+							ResourceManager::loadPreviewNoteskin(Application::getAppDir(), ResourceManager::noteskinNames[config.previewNoteskinIndex]);
 						}
 						UI::endPropertyColumns();
 					}

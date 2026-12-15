@@ -407,6 +407,9 @@ namespace MikuMikuWorld
 		config.noteskinIndex = std::clamp(config.noteskinIndex, 0, (int)ResourceManager::noteskinCount - 1);
 		ResourceManager::loadNoteskin(appDir, ResourceManager::noteskinNames[config.noteskinIndex]);
 
+		config.previewNoteskinIndex = std::clamp(config.previewNoteskinIndex, 0, (int)ResourceManager::noteskinCount - 1);
+		ResourceManager::loadPreviewNoteskin(appDir, ResourceManager::noteskinNames[config.previewNoteskinIndex]);
+
 		Localization::loadLanguages(appDir + R"(res\i18n)");
 	}
 

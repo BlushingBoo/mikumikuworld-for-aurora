@@ -122,6 +122,14 @@ namespace MikuMikuWorld
 			doubleInterpolationDensity = jsonIO::tryGetValue<int>(config["timeline"], "double_interpolation_density", 30);
 		}
 
+		if (config.contains("preview"))
+		{
+			previewNoteskinIndex = jsonIO::tryGetValue<int>(config["preview"], "noteskin", 0);
+			previewNoteSpeed = std::clamp(jsonIO::tryGetValue<float>(config["preview"], "note_speed", 10.0f), 1.0f, 15.0f);
+			previewNoteSize = std::clamp(jsonIO::tryGetValue<float>(config["preview"], "note_size", 1.0f), 0.5f, 1.5f);
+			previewShowGuides = jsonIO::tryGetValue<bool>(config["preview"], "show_guides", false);
+		}
+
 		if (config.contains("theme"))
 		{
 			accentColor = jsonIO::tryGetValue<int>(config["theme"], "accent_color", 1);
@@ -343,6 +351,14 @@ namespace MikuMikuWorld
 			{ "double_interpolation_density", doubleInterpolationDensity },
 		};
 
+		config["preview"] =
+		{
+			{ "noteskin", previewNoteskinIndex },
+			{ "note_speed", previewNoteSpeed },
+			{ "note_size", previewNoteSize },
+			{ "show_guides", previewShowGuides },
+		};
+
 		config["theme"] =
 		{
 			{ "accent_color", accentColor },
@@ -414,6 +430,10 @@ namespace MikuMikuWorld
 		timelineWidth = DEFAULT_LANE_WIDTH;
 		notesHeight = 26;
 		noteskinIndex = 0;
+		previewNoteskinIndex = 0;
+		previewNoteSpeed = 10.0f;
+		previewNoteSize = 1.0f;
+		previewShowGuides = false;
 		matchNoteHeightToLaneWidth = true;
 		division = 8;
 		zoom = 2.f;
