@@ -1,12 +1,14 @@
 #include "ScorePreviewWindow.h"
 #include "Application.h"
 #include "ApplicationConfiguration.h"
+#include "File.h"
 #include "IconsFontAwesome5.h"
 #include "Localization.h"
 #include "ResourceManager.h"
 #include "Tempo.h"
 #include "UI.h"
 #include "ImGui/imgui.h"
+#include <glad/glad.h>
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
@@ -24,7 +26,7 @@ namespace MikuMikuWorld
 		constexpr float PORTAL_RADIUS_RATIO = 0.068f;
 		constexpr float RECEPTOR_RADIUS_RATIO = 0.060f; // Fixed receptor radius (unaffected by Note Size)
 		constexpr float DEFAULT_NOTE_RADIUS_RATIO = 0.090f; // 1.5x larger default 100% note size
-		constexpr float HOLD_TICK_SIZE_FACTOR = 0.70f; // In-game ticks are ~70% of editor size
+		constexpr float HOLD_TICK_SIZE_FACTOR = 0.70f; // In-game hold mids & hold ends are ~70% of editor size
 		constexpr float DEFAULT_CONNECTOR_WIDTH_RATIO = 0.56f; // Barely wider than downsized hold ticks
 		constexpr float EPS = 1e-5f;
 
@@ -183,41 +185,54 @@ namespace MikuMikuWorld
 			                 ImVec2(0, 0), ImVec2(1, 0), ImVec2(1, 1), ImVec2(0, 1), tint);
 		}
 
-		// Draws a non-overlapping semicircle cap strictly outside the tube end
-		// from edgeA -> outward arc -> edgeB so there is ZERO double-alpha overlap!
-		void drawOuterCapFan(ImDrawList* dl, const ImVec2& center, const ImVec2& edgeA, const ImVec2& edgeB, const ImVec2& outwardDir, float radius, ImU32 col)
+		// Draws a 24-segment solid filled ball into the offscreen FBO using Renderer::drawQuad
+		// Note: Renderer::drawQuad(BL, BR, TL, TR) emits cyclic perimeter (TR -> BR -> BL -> TL)
+		void drawSolidCircleToFBO(Renderer& renderer, const Texture& whiteTex, const ImVec2& center, float radius)
 		{
 			if (radius < 0.5f)
 				return;
 
-			float angA = std::atan2(edgeA.y - center.y, edgeA.x - center.x);
-			float angB = std::atan2(edgeB.y - center.y, edgeB.x - center.x);
-			float angOut = std::atan2(outwardDir.y, outwardDir.x);
+			const Color solidWhite(1.0f, 1.0f, 1.0f, 1.0f);
+			constexpr int NUM_QUADS = 12; // 24 outer vertices
+			const float step = (2.0f * PI) / static_cast<float>(NUM_QUADS * 2);
+			const Vector2 c(center.x, center.y);
 
-			// Choose sweep direction (+PI or -PI) that passes through outwardDir
-			float diff = angB - angA;
-			while (diff > PI) diff -= 2.0f * PI;
-			while (diff < -PI) diff += 2.0f * PI;
-
-			float midAng = angA + diff * 0.5f;
-			float dotOut = std::cos(midAng) * std::cos(angOut) + std::sin(midAng) * std::sin(angOut);
-			if (dotOut < 0.0f)
+			for (int i = 0; i < NUM_QUADS; ++i)
 			{
-				diff = (diff > 0.0f) ? (diff - 2.0f * PI) : (diff + 2.0f * PI);
-			}
+				float a0 = static_cast<float>(i * 2) * step;
+				float a1 = static_cast<float>(i * 2 + 1) * step;
+				float a2 = static_cast<float>(i * 2 + 2) * step;
 
-			constexpr int CAP_SEGS = 12;
-			ImVec2 prev = edgeA;
-			for (int i = 1; i <= CAP_SEGS; ++i)
-			{
-				float a = angA + diff * (static_cast<float>(i) / static_cast<float>(CAP_SEGS));
-				ImVec2 curr = (i == CAP_SEGS) ? edgeB : ImVec2(center.x + std::cos(a) * radius, center.y + std::sin(a) * radius);
-				dl->AddTriangleFilled(center, prev, curr, col);
-				prev = curr;
+				Vector2 p0(center.x + std::cos(a0) * radius, center.y + std::sin(a0) * radius);
+				Vector2 p1(center.x + std::cos(a1) * radius, center.y + std::sin(a1) * radius);
+				Vector2 p2(center.x + std::cos(a2) * radius, center.y + std::sin(a2) * radius);
+				// Cyclic perimeter: center -> p0 -> p1 -> p2  ==>  drawQuad(p1, p0, p2, center)
+				renderer.drawQuad(p1, p0, p2, c, whiteTex, 0.0f, 1.0f, 0.0f, 1.0f, solidWhite, 0);
 			}
 		}
 
-		// Exact left/right limit evaluator matching Score.cpp's getSpeedLimit
+		// Draws a solid tapered capsule segment (quad + rounded balls) into the offscreen FBO
+		void drawSolidSegmentToFBO(Renderer& renderer, const Texture& whiteTex, const ImVec2& a, float ra, const ImVec2& b, float rb)
+		{
+			const Color solidWhite(1.0f, 1.0f, 1.0f, 1.0f);
+			float dx = b.x - a.x;
+			float dy = b.y - a.y;
+			float len = std::sqrt(dx * dx + dy * dy);
+			if (len >= 0.25f)
+			{
+				float nx = -dy / len;
+				float ny = dx / len;
+				Vector2 aL(a.x + nx * ra, a.y + ny * ra);
+				Vector2 bL(b.x + nx * rb, b.y + ny * rb);
+				Vector2 bR(b.x - nx * rb, b.y - ny * rb);
+				Vector2 aR(a.x - nx * ra, a.y - ny * ra);
+				// Cyclic perimeter: aL -> bL -> bR -> aR  ==>  drawQuad(bR, bL, aR, aL)
+				renderer.drawQuad(bR, bL, aR, aL, whiteTex, 0.0f, 1.0f, 0.0f, 1.0f, solidWhite, 0);
+			}
+			drawSolidCircleToFBO(renderer, whiteTex, a, ra);
+			drawSolidCircleToFBO(renderer, whiteTex, b, rb);
+		}
+
 		float evalSpeedLimit(const std::vector<SpeedChange>& list, int tick, bool isLeft, float defaultVal)
 		{
 			if (list.empty())
@@ -341,6 +356,25 @@ namespace MikuMikuWorld
 			int mins = static_cast<int>(sec) / 60;
 			float rem = sec - static_cast<float>(mins * 60);
 			std::snprintf(buf, bufSize, "%d:%05.2f", mins, rem);
+		}
+	}
+
+	void ScorePreviewWindow::updateBackgroundTexture()
+	{
+		if (loadedBgPath == config.previewBackgroundImage)
+			return;
+
+		if (hasLoadedBgTex)
+		{
+			previewBgTex.dispose();
+			hasLoadedBgTex = false;
+		}
+
+		loadedBgPath = config.previewBackgroundImage;
+		if (!loadedBgPath.empty() && IO::File::exists(loadedBgPath))
+		{
+			previewBgTex = Texture(loadedBgPath, TextureFilterMode::Linear, TextureFilterMode::Linear);
+			hasLoadedBgTex = (previewBgTex.getID() != 0);
 		}
 	}
 
@@ -703,6 +737,8 @@ namespace MikuMikuWorld
 
 	void ScorePreviewWindow::update(ScoreContext& context, ScoreEditorTimeline& timeline, std::unique_ptr<Renderer>& renderer)
 	{
+		updateBackgroundTexture();
+
 		const Score& score = context.score;
 		float currentTime = getCurrentTime(context, timeline);
 		float noteSpeed = std::clamp(config.previewNoteSpeed, 1.0f, 20.0f);
@@ -726,25 +762,54 @@ namespace MikuMikuWorld
 		ImDrawList* dl = ImGui::GetWindowDrawList();
 		dl->PushClipRect(stage.canvasMin, stage.canvasMax, true);
 
-		// 1. Aurora night-sky background gradient
-		dl->AddRectFilledMultiColor(
-			stage.canvasMin, stage.canvasMax,
-			IM_COL32(6, 12, 26, 255),
-			IM_COL32(8, 16, 32, 255),
-			IM_COL32(10, 32, 54, 255),
-			IM_COL32(16, 18, 48, 255)
-		);
+		// 1. Background (Custom Preview Background Image if enabled, else Aurora night-sky gradient)
+		if (config.previewDrawBackground && hasLoadedBgTex && previewBgTex.getID() != 0 && previewBgTex.getWidth() > 0 && previewBgTex.getHeight() > 0)
+		{
+			dl->AddRectFilled(stage.canvasMin, stage.canvasMax, IM_COL32(0, 0, 0, 255));
+			float imgAspect = static_cast<float>(previewBgTex.getWidth()) / static_cast<float>(previewBgTex.getHeight());
+			float canW = stage.canvasMax.x - stage.canvasMin.x;
+			float canH = stage.canvasMax.y - stage.canvasMin.y;
+			float canAspect = canW / std::max(1.0f, canH);
 
-		dl->AddCircleFilled(
-			ImVec2(stage.portal.x, stage.portal.y + stage.arcRadius * 0.55f),
-			stage.stageW * 0.42f,
-			IM_COL32(30, 125, 165, 22), 48
-		);
-		dl->AddCircleFilled(
-			ImVec2(stage.portal.x + stage.stageW * 0.22f, stage.portal.y + stage.arcRadius * 0.35f),
-			stage.stageW * 0.28f,
-			IM_COL32(40, 190, 165, 18), 40
-		);
+			// Cover-fit image without stretching
+			float drawW = canW, drawH = canH;
+			if (canAspect > imgAspect)
+			{
+				drawW = canW;
+				drawH = canW / imgAspect;
+			}
+			else
+			{
+				drawH = canH;
+				drawW = canH * imgAspect;
+			}
+			ImVec2 bgMin(stage.canvasMin.x + (canW - drawW) * 0.5f, stage.canvasMin.y + (canH - drawH) * 0.5f);
+			ImVec2 bgMax(bgMin.x + drawW, bgMin.y + drawH);
+			int bByte = std::clamp(static_cast<int>(config.previewBackgroundBrightness * 255.0f), 0, 255);
+			dl->AddImage(static_cast<ImTextureID>(previewBgTex.getID()), bgMin, bgMax,
+			             ImVec2(0, 0), ImVec2(1, 1), IM_COL32(bByte, bByte, bByte, 255));
+		}
+		else
+		{
+			dl->AddRectFilledMultiColor(
+				stage.canvasMin, stage.canvasMax,
+				IM_COL32(6, 12, 26, 255),
+				IM_COL32(8, 16, 32, 255),
+				IM_COL32(10, 32, 54, 255),
+				IM_COL32(16, 18, 48, 255)
+			);
+
+			dl->AddCircleFilled(
+				ImVec2(stage.portal.x, stage.portal.y + stage.arcRadius * 0.55f),
+				stage.stageW * 0.42f,
+				IM_COL32(30, 125, 165, 22), 48
+			);
+			dl->AddCircleFilled(
+				ImVec2(stage.portal.x + stage.stageW * 0.22f, stage.portal.y + stage.arcRadius * 0.35f),
+				stage.stageW * 0.28f,
+				IM_COL32(40, 190, 165, 18), 40
+			);
+		}
 
 		float pxScale = stage.stageH / 720.0f;
 
@@ -760,7 +825,7 @@ namespace MikuMikuWorld
 		dl->AddPolyline(arcPoints.data(), static_cast<int>(arcPoints.size()), IM_COL32(140, 225, 255, 55), 0, 10.0f * pxScale);
 		dl->AddPolyline(arcPoints.data(), static_cast<int>(arcPoints.size()), IM_COL32(235, 245, 255, 220), 0, 3.5f * pxScale);
 
-		// 3. Draw 9 glowing receptors at FIXED size (unaffected by Note Size!)
+		// 3. Draw 9 glowing receptors at FIXED size (unaffected by Note Size)
 		for (int rIdx = -4; rIdx <= 4; ++rIdx)
 		{
 			ImVec2 pt = stage.receptorPos(static_cast<float>(rIdx));
@@ -816,6 +881,9 @@ namespace MikuMikuWorld
 		};
 		std::vector<HitEffect> hitEffects;
 
+		constexpr float BASE_EFFECT_DURATION = 0.45f;
+		constexpr float MAX_EFFECT_AGE = BASE_EFFECT_DURATION * 1.52f;
+
 		for (const auto& [id, note] : score.notes)
 		{
 			const bool isHidden = (note.getStepType() == HoldStepType::Hidden);
@@ -827,7 +895,7 @@ namespace MikuMikuWorld
 				{
 					++currentCombo;
 					float age = currentTime - noteTime;
-					if (age >= 0.0f && age <= 0.62f)
+					if (age >= 0.0f && age <= MAX_EFFECT_AGE)
 					{
 						float effLane = editorLaneToSonolusLane(getEffectiveNoteLane(note, score));
 						hitEffects.push_back({
@@ -863,8 +931,6 @@ namespace MikuMikuWorld
 		const unsigned int texRingThin  = getParticleTexID("particle_ring_thin");
 		const unsigned int texGlowOrb   = getParticleTexID("particle_glow_orb");
 		const unsigned int texRingThick = getParticleTexID("particle_ring_thick");
-
-		constexpr float BASE_EFFECT_DURATION = 0.40f;
 		const Color WHITE_COL{ 1.0f, 1.0f, 1.0f, 1.0f };
 
 		for (const auto& fx : hitEffects)
@@ -879,12 +945,10 @@ namespace MikuMikuWorld
 			const float unitR = stage.receptorRadius;
 			const float t = fx.age / BASE_EFFECT_DURATION;
 
-			// Group #0: White Glow Orb + Colored Thick Ring + White Thin Ring (aligned!)
 			if (t >= 0.0f && t <= 1.0f)
 			{
 				const float sizeEase = fx.isFlick ? easeOutExpo(t) : easeOutCubic(t);
 
-				// P#0: Glow Orb (ALWAYS WHITE, linear alpha fade, w/h: 0.432 -> 1.62)
 				if (texGlowOrb != 0)
 				{
 					float halfSz = std::lerp(0.432f, 1.62f, sizeEase) * unitR;
@@ -896,7 +960,6 @@ namespace MikuMikuWorld
 					             colorToImU32(WHITE_COL, alpha));
 				}
 
-				// P#1: Thick Ring (Color 1 = ps.ring, inOutSine alpha fade, w/h: 0.7812 -> 2.9295)
 				if (texRingThick != 0)
 				{
 					float halfSz = std::lerp(0.7812f, 2.9295f, sizeEase) * unitR;
@@ -908,7 +971,6 @@ namespace MikuMikuWorld
 					             colorToImU32(ps.ring, alpha));
 				}
 
-				// P#3: Thin Ring (ALWAYS WHITE, inOutSine alpha fade, w/h: 0.60984 -> 2.2869 -> exact alignment with thick ring!)
 				if (texRingThin != 0)
 				{
 					float halfSz = std::lerp(0.60984f, 2.2869f, sizeEase) * unitR;
@@ -920,7 +982,6 @@ namespace MikuMikuWorld
 					             colorToImU32(WHITE_COL, alpha));
 				}
 
-				// Group #1 (Color 3 = Secondary Stars, count=2 x 4) & Group #2 (Color 2 = Primary Stars, count=2 x 4)
 				if (texStar != 0)
 				{
 					const float distEase = easeOutQuad(t);
@@ -953,7 +1014,6 @@ namespace MikuMikuWorld
 				}
 			}
 
-			// P#2: Flick Slice (FLICKS ONLY, ALWAYS WHITE, dur=1.5x, w: 2->6 outQuart, h: 0.1->0.3 outQuart, a: 1->0 inQuart)
 			if (fx.isFlick && texSlice != 0)
 			{
 				const float ts = fx.age / (1.5f * BASE_EFFECT_DURATION);
@@ -969,7 +1029,28 @@ namespace MikuMikuWorld
 			}
 		}
 
-		// 6. Draw Clean Single-Color Rounded-Cap Hold Connectors (zero double-alpha overlap!)
+		// 6. FBO-Fused Hold Connectors (all segments + rounded balls fused at 100% solid white per layer/sublayer, then composited ONCE with transparency -> ZERO overlaps, ZERO bowties, ZERO seams!)
+		struct ConnectorCapsule
+		{
+			ImVec2 a;
+			float ra;
+			ImVec2 b;
+			float rb;
+		};
+		struct ConnectorGroupBatch
+		{
+			float alpha{ 1.0f };
+			std::vector<ConnectorCapsule> capsules;
+		};
+		std::unordered_map<uint64_t, ConnectorGroupBatch> connectorBatches;
+
+		struct ActiveHoldGlow
+		{
+			ImVec2 pos;
+			float vis;
+		};
+		std::vector<ActiveHoldGlow> activeHoldGlows;
+
 		for (const auto& [holdId, hold] : score.holdNotes)
 		{
 			auto startIt = computedNotes.find(hold.hold_start.ID);
@@ -989,19 +1070,17 @@ namespace MikuMikuWorld
 			}
 			chain.push_back(&endIt->second);
 
-			const auto& group = getGroup(startIt->second.note->layer_id, startIt->second.note->sublayer_id);
-			float connAlpha = group.evaluateOpacity(currentTime, true) * connBaseOpacity;
+			const int lId = startIt->second.note->layer_id;
+			const int sId = startIt->second.note->sublayer_id;
+			const auto& group = getGroup(lId, sId);
+			float rawVis = group.evaluateOpacity(currentTime, true);
+			float connAlpha = rawVis * connBaseOpacity;
 			if (connAlpha <= 0.01f)
 				continue;
 
-			ImU32 connectorCol = colorToImU32(config.previewConnectorColor, connAlpha);
-
-			// Build one continuous visible spine across all visible segments of this hold
-			// so interior hold ticks also join seamlessly with zero overlap seams!
-			std::vector<ImVec2> spine;
-			std::vector<float> halfWidths;
-			bool hasActiveHeldHead = false;
-			float activeHeldLane = 0.0f;
+			uint64_t gKey = makeGroupKey(lId, sId);
+			auto& batch = connectorBatches[gKey];
+			batch.alpha = connAlpha;
 
 			for (size_t i = 0; i + 1 < chain.size(); ++i)
 			{
@@ -1025,8 +1104,7 @@ namespace MikuMikuWorld
 					float timeFrac = (currentTime - c1->noteTime) / std::max(EPS, c2->noteTime - c1->noteTime);
 					pA = 1.0f;
 					lA = std::lerp(c1->sonolusLane, c2->sonolusLane, std::clamp(timeFrac, 0.0f, 1.0f));
-					hasActiveHeldHead = true;
-					activeHeldLane = lA;
+					activeHoldGlows.push_back({ stage.receptorPos(lA), rawVis });
 				}
 
 				if (pA < 0.0f && pB > 0.0f)
@@ -1048,10 +1126,11 @@ namespace MikuMikuWorld
 					continue;
 
 				bool isStraight = std::abs(lA - lB) < 1e-3f;
-				int subdivs = isStraight ? 8 : 20;
-				int startStep = spine.empty() ? 0 : 1; // Avoid duplicating shared join vertex
+				int subdivs = isStraight ? 4 : 18;
 
-				for (int s = startStep; s <= subdivs; ++s)
+				ImVec2 prevPt{};
+				float prevW = 0.0f;
+				for (int s = 0; s <= subdivs; ++s)
 				{
 					float u = static_cast<float>(s) / static_cast<float>(subdivs);
 					float ps = std::lerp(pA, pB, u);
@@ -1060,96 +1139,111 @@ namespace MikuMikuWorld
 					ImVec2 pt = stage.pointAt(ls, ds);
 					float hw = approachNoteRadius(ps, stage.baseNoteRadius, noteSizeScale) * DEFAULT_CONNECTOR_WIDTH_RATIO * connWidthScale;
 
-					if (!spine.empty())
-					{
-						float dx = pt.x - spine.back().x;
-						float dy = pt.y - spine.back().y;
-						if (dx * dx + dy * dy < 0.25f)
-							continue;
-					}
-					spine.push_back(pt);
-					halfWidths.push_back(hw);
-				}
-			}
-
-			if (spine.size() >= 2)
-			{
-				const size_t N = spine.size();
-				std::vector<ImVec2> leftEdge(N);
-				std::vector<ImVec2> rightEdge(N);
-
-				for (size_t s = 0; s < N; ++s)
-				{
-					ImVec2 dir(0.0f, 0.0f);
 					if (s > 0)
 					{
-						float dx = spine[s].x - spine[s - 1].x;
-						float dy = spine[s].y - spine[s - 1].y;
-						float l = std::sqrt(dx * dx + dy * dy);
-						if (l > 1e-4f) { dir.x += dx / l; dir.y += dy / l; }
+						batch.capsules.push_back({ prevPt, prevW, pt, hw });
 					}
-					if (s + 1 < N)
-					{
-						float dx = spine[s + 1].x - spine[s].x;
-						float dy = spine[s + 1].y - spine[s].y;
-						float l = std::sqrt(dx * dx + dy * dy);
-						if (l > 1e-4f) { dir.x += dx / l; dir.y += dy / l; }
-					}
-					float dLen = std::sqrt(dir.x * dir.x + dir.y * dir.y);
-					float nx = (dLen > 1e-4f) ? (-dir.y / dLen) : 1.0f;
-					float ny = (dLen > 1e-4f) ? (dir.x / dLen) : 0.0f;
-
-					float w = halfWidths[s];
-					leftEdge[s]  = ImVec2(spine[s].x + nx * w, spine[s].y + ny * w);
-					rightEdge[s] = ImVec2(spine[s].x - nx * w, spine[s].y - ny * w);
+					prevPt = pt;
+					prevW = hw;
 				}
+			}
+		}
 
-				// Tube body (exact shared vertices -> zero seams, single uniform color & alpha)
-				for (size_t s = 0; s + 1 < N; ++s)
+		// Render each (layer, sublayer) connector batch into its own solid-white FBO and composite ONCE!
+		const int whiteTexIdx = ResourceManager::getTexture("white");
+		if (renderer && whiteTexIdx != -1 && !ResourceManager::app_shaders.empty() && !connectorBatches.empty())
+		{
+			const Texture& whiteTex = ResourceManager::app_textures[whiteTexIdx];
+			unsigned int fboW = std::max(64u, static_cast<unsigned int>(stage.stageW));
+			unsigned int fboH = std::max(64u, static_cast<unsigned int>(stage.stageH));
+
+			GLint prevFbo = 0;
+			GLint prevVp[4] = { 0, 0, 0, 0 };
+			GLboolean prevBlend = glIsEnabled(GL_BLEND);
+			GLboolean prevSrgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
+			glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prevFbo);
+			glGetIntegerv(GL_VIEWPORT, prevVp);
+
+			Shader* const shader = ResourceManager::app_shaders[0];
+			shader->use();
+			shader->setMatrix4("projection",
+				previewCamera.getOffCenterOrthographicProjection(
+					stage.stageMin.x, stage.stageMin.x + stage.stageW,
+					stage.stageMin.y, stage.stageMin.y + stage.stageH));
+
+			size_t fboIdx = 0;
+			for (const auto& [gKey, batch] : connectorBatches)
+			{
+				if (batch.capsules.empty())
+					continue;
+
+				while (connectorFBOs.size() <= fboIdx)
 				{
-					dl->AddQuadFilled(leftEdge[s], rightEdge[s], rightEdge[s + 1], leftEdge[s + 1], connectorCol);
+					connectorFBOs.push_back(std::make_unique<Framebuffer>(fboW, fboH));
+				}
+				Framebuffer& fbo = *connectorFBOs[fboIdx++];
+				if (fbo.getWidth() != fboW || fbo.getHeight() != fboH)
+				{
+					fbo.resize(fboW, fboH);
 				}
 
-				// Non-overlapping rounded ball caps strictly on the outside of both ends!
-				ImVec2 startOut(spine[0].x - spine[1].x, spine[0].y - spine[1].y);
-				drawOuterCapFan(dl, spine[0], rightEdge[0], leftEdge[0], startOut, halfWidths[0], connectorCol);
+				fbo.bind();
+				glDisable(GL_FRAMEBUFFER_SRGB);
+				glDisable(GL_BLEND);
+				glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+				glClear(GL_COLOR_BUFFER_BIT);
 
-				ImVec2 endOut(spine[N - 1].x - spine[N - 2].x, spine[N - 1].y - spine[N - 2].y);
-				drawOuterCapFan(dl, spine[N - 1], leftEdge[N - 1], rightEdge[N - 1], endOut, halfWidths[N - 1], connectorCol);
+				renderer->beginBatch();
+				for (const auto& cap : batch.capsules)
+				{
+					drawSolidSegmentToFBO(*renderer, whiteTex, cap.a, cap.ra, cap.b, cap.rb);
+				}
+				renderer->endBatch();
+
+				// Composite fused silhouette ONCE with exact uniform color & opacity!
+				dl->AddImage(
+					static_cast<ImTextureID>(fbo.getTexture()),
+					stage.stageMin,
+					ImVec2(stage.stageMin.x + stage.stageW, stage.stageMin.y + stage.stageH),
+					ImVec2(0, 0), ImVec2(1, 1),
+					colorToImU32(config.previewConnectorColor, batch.alpha));
 			}
 
-			// Subtle active hold glow on the judgment arc while holding
-			if (hasActiveHeldHead)
+			if (prevBlend) glEnable(GL_BLEND); else glDisable(GL_BLEND);
+			if (prevSrgb) glEnable(GL_FRAMEBUFFER_SRGB); else glDisable(GL_FRAMEBUFFER_SRGB);
+			glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(prevFbo));
+			glViewport(prevVp[0], prevVp[1], prevVp[2], prevVp[3]);
+		}
+
+		// Draw active hold glows on judgment arc
+		for (const auto& hg : activeHoldGlows)
+		{
+			if (texRingThick != 0)
 			{
-				ImVec2 headPos = stage.receptorPos(activeHeldLane);
-				float holdVis = group.evaluateOpacity(currentTime, true);
-				if (texRingThick != 0)
-				{
-					float rThick = stage.receptorRadius * 1.45f;
-					dl->AddImage(static_cast<ImTextureID>(texRingThick),
-					             ImVec2(headPos.x - rThick, headPos.y - rThick),
-					             ImVec2(headPos.x + rThick, headPos.y + rThick),
-					             ImVec2(0, 0), ImVec2(1, 1),
-					             colorToImU32(config.previewHoldParticles.ring, 0.70f * holdVis));
-				}
-				if (texRingThin != 0)
-				{
-					float rThin = stage.receptorRadius * 1.132f;
-					dl->AddImage(static_cast<ImTextureID>(texRingThin),
-					             ImVec2(headPos.x - rThin, headPos.y - rThin),
-					             ImVec2(headPos.x + rThin, headPos.y + rThin),
-					             ImVec2(0, 0), ImVec2(1, 1),
-					             colorToImU32(WHITE_COL, 0.75f * holdVis));
-				}
-				if (texGlowOrb != 0)
-				{
-					float rOrb = stage.receptorRadius * 0.85f;
-					dl->AddImage(static_cast<ImTextureID>(texGlowOrb),
-					             ImVec2(headPos.x - rOrb, headPos.y - rOrb),
-					             ImVec2(headPos.x + rOrb, headPos.y + rOrb),
-					             ImVec2(0, 0), ImVec2(1, 1),
-					             colorToImU32(WHITE_COL, 0.65f * holdVis));
-				}
+				float rThick = stage.receptorRadius * 1.45f;
+				dl->AddImage(static_cast<ImTextureID>(texRingThick),
+				             ImVec2(hg.pos.x - rThick, hg.pos.y - rThick),
+				             ImVec2(hg.pos.x + rThick, hg.pos.y + rThick),
+				             ImVec2(0, 0), ImVec2(1, 1),
+				             colorToImU32(config.previewHoldParticles.ring, 0.70f * hg.vis));
+			}
+			if (texRingThin != 0)
+			{
+				float rThin = stage.receptorRadius * 1.132f;
+				dl->AddImage(static_cast<ImTextureID>(texRingThin),
+				             ImVec2(hg.pos.x - rThin, hg.pos.y - rThin),
+				             ImVec2(hg.pos.x + rThin, hg.pos.y + rThin),
+				             ImVec2(0, 0), ImVec2(1, 1),
+				             colorToImU32(WHITE_COL, 0.75f * hg.vis));
+			}
+			if (texGlowOrb != 0)
+			{
+				float rOrb = stage.receptorRadius * 0.85f;
+				dl->AddImage(static_cast<ImTextureID>(texGlowOrb),
+				             ImVec2(hg.pos.x - rOrb, hg.pos.y - rOrb),
+				             ImVec2(hg.pos.x + rOrb, hg.pos.y + rOrb),
+				             ImVec2(0, 0), ImVec2(1, 1),
+				             colorToImU32(WHITE_COL, 0.65f * hg.vis));
 			}
 		}
 
@@ -1210,7 +1304,7 @@ namespace MikuMikuWorld
 			}
 		}
 
-		// 8. Draw Notes using Preview Noteskin (back-to-front by progress; HoldMid ticks downsized by 0.70x)
+		// 8. Draw Notes using Preview Noteskin (Hold Mids AND Hold Ends both downsized to 0.70x!)
 		std::sort(visibleNotes.begin(), visibleNotes.end(), [](const ComputedNote* a, const ComputedNote* b) {
 			return a->progress < b->progress;
 		});
@@ -1220,19 +1314,19 @@ namespace MikuMikuWorld
 			const Note& note = *cn->note;
 			int alphaByte = static_cast<int>(std::clamp(cn->alpha, 0.0f, 1.0f) * 255.0f);
 			ImU32 tint = IM_COL32(255, 255, 255, alphaByte);
-			bool isHoldTick = (note.getType() == NoteType::HoldMid && !note.isFlick());
+			bool isSmallHoldNote = ((note.getType() == NoteType::HoldMid || note.getType() == NoteType::HoldEnd) && !note.isFlick());
 
 			const Texture& tex = resolvePreviewNoteTexture(note);
 			if (tex.getID() != 0)
 			{
-				float halfSz = cn->radius * (isHoldTick ? HOLD_TICK_SIZE_FACTOR : 1.0f);
+				float halfSz = cn->radius * (isSmallHoldNote ? HOLD_TICK_SIZE_FACTOR : 1.0f);
 				ImVec2 pMin(cn->pos.x - halfSz, cn->pos.y - halfSz);
 				ImVec2 pMax(cn->pos.x + halfSz, cn->pos.y + halfSz);
 				dl->AddImage(static_cast<ImTextureID>(tex.getID()), pMin, pMax, ImVec2(0, 0), ImVec2(1, 1), tint);
 			}
 			else
 			{
-				float r = cn->radius * (isHoldTick ? HOLD_TICK_SIZE_FACTOR : 0.85f);
+				float r = cn->radius * (isSmallHoldNote ? HOLD_TICK_SIZE_FACTOR : 0.85f);
 				if (note.isFlick())
 				{
 					float dirAngle = 0.0f;
@@ -1270,31 +1364,67 @@ namespace MikuMikuWorld
 		dl->AddCircle(stage.portal, stage.portalRadius, IM_COL32(245, 250, 255, 235), 40, 3.5f * pxScale);
 		dl->AddCircle(stage.portal, stage.portalRadius * 0.82f, IM_COL32(190, 220, 255, 120), 36, 1.8f * pxScale);
 
-		// 10. Large Combo Display on upper-right (no HP, no PERFECT)
-		if (currentCombo > 0)
+		// 10. HUD: Current Segment Name (top-left) + Large Combo Display (upper-right)
 		{
 			ImFont* font = ImGui::GetFont();
-			float comboNumSize = std::max(28.0f, 64.0f * pxScale);
-			float comboLblSize = std::max(13.0f, 20.0f * pxScale);
 
-			char comboNumBuf[32];
-			std::snprintf(comboNumBuf, sizeof(comboNumBuf), "%d", currentCombo);
-			const char* comboLbl = "COMBO";
+			// Current segment name at top-left (where HP used to be)
+			if (!score.waypoints.empty())
+			{
+				const Waypoint* activeWp = nullptr;
+				for (const auto& wp : score.waypoints)
+				{
+					float wpTime = accumulateDuration(wp.tick, TICKS_PER_BEAT, score.tempoChanges);
+					if (wpTime <= currentTime + EPS)
+						activeWp = &wp;
+				}
+				if (activeWp && !activeWp->waypoint_name.empty())
+				{
+					float segFontSize = std::max(14.0f, 22.0f * pxScale);
+					ImVec2 segSz = font->CalcTextSizeA(segFontSize, FLT_MAX, 0.0f, activeWp->waypoint_name.c_str());
+					ImVec2 segPos(stage.stageMin.x + 22.0f * pxScale, stage.stageMin.y + 20.0f * pxScale);
+					float padX = 12.0f * pxScale;
+					float padY = 6.0f * pxScale;
+					dl->AddRectFilled(
+						ImVec2(segPos.x - padX, segPos.y - padY),
+						ImVec2(segPos.x + segSz.x + padX, segPos.y + segSz.y + padY),
+						IM_COL32(10, 16, 28, 175), 6.0f * pxScale
+					);
+					dl->AddRect(
+						ImVec2(segPos.x - padX, segPos.y - padY),
+						ImVec2(segPos.x + segSz.x + padX, segPos.y + segSz.y + padY),
+						IM_COL32(180, 215, 255, 95), 6.0f * pxScale, 0, 1.2f * pxScale
+					);
+					dl->AddText(font, segFontSize, ImVec2(segPos.x + 1.5f * pxScale, segPos.y + 1.5f * pxScale), IM_COL32(0, 0, 0, 165), activeWp->waypoint_name.c_str());
+					dl->AddText(font, segFontSize, segPos, IM_COL32(242, 248, 255, 245), activeWp->waypoint_name.c_str());
+				}
+			}
 
-			ImVec2 numSz = font->CalcTextSizeA(comboNumSize, FLT_MAX, 0.0f, comboNumBuf);
-			ImVec2 lblSz = font->CalcTextSizeA(comboLblSize, FLT_MAX, 0.0f, comboLbl);
+			// Large Combo Display on upper-right
+			if (currentCombo > 0)
+			{
+				float comboNumSize = std::max(28.0f, 64.0f * pxScale);
+				float comboLblSize = std::max(13.0f, 20.0f * pxScale);
 
-			float comboCenterX = stage.stageMin.x + stage.stageW * 0.87f;
-			float comboTopY = stage.stageMin.y + stage.stageH * 0.14f;
+				char comboNumBuf[32];
+				std::snprintf(comboNumBuf, sizeof(comboNumBuf), "%d", currentCombo);
+				const char* comboLbl = "COMBO";
 
-			ImVec2 numPos(comboCenterX - numSz.x * 0.5f, comboTopY);
-			ImVec2 lblPos(comboCenterX - lblSz.x * 0.5f, comboTopY + numSz.y * 0.92f);
+				ImVec2 numSz = font->CalcTextSizeA(comboNumSize, FLT_MAX, 0.0f, comboNumBuf);
+				ImVec2 lblSz = font->CalcTextSizeA(comboLblSize, FLT_MAX, 0.0f, comboLbl);
 
-			dl->AddText(font, comboNumSize, ImVec2(numPos.x + 2.5f * pxScale, numPos.y + 2.5f * pxScale), IM_COL32(0, 0, 0, 175), comboNumBuf);
-			dl->AddText(font, comboNumSize, numPos, IM_COL32(248, 252, 255, 245), comboNumBuf);
+				float comboCenterX = stage.stageMin.x + stage.stageW * 0.87f;
+				float comboTopY = stage.stageMin.y + stage.stageH * 0.14f;
 
-			dl->AddText(font, comboLblSize, ImVec2(lblPos.x + 1.5f * pxScale, lblPos.y + 1.5f * pxScale), IM_COL32(0, 0, 0, 165), comboLbl);
-			dl->AddText(font, comboLblSize, lblPos, IM_COL32(215, 232, 255, 225), comboLbl);
+				ImVec2 numPos(comboCenterX - numSz.x * 0.5f, comboTopY);
+				ImVec2 lblPos(comboCenterX - lblSz.x * 0.5f, comboTopY + numSz.y * 0.92f);
+
+				dl->AddText(font, comboNumSize, ImVec2(numPos.x + 2.5f * pxScale, numPos.y + 2.5f * pxScale), IM_COL32(0, 0, 0, 175), comboNumBuf);
+				dl->AddText(font, comboNumSize, numPos, IM_COL32(248, 252, 255, 245), comboNumBuf);
+
+				dl->AddText(font, comboLblSize, ImVec2(lblPos.x + 1.5f * pxScale, lblPos.y + 1.5f * pxScale), IM_COL32(0, 0, 0, 165), comboLbl);
+				dl->AddText(font, comboLblSize, lblPos, IM_COL32(215, 232, 255, 225), comboLbl);
+			}
 		}
 
 		dl->PopClipRect();
@@ -1333,7 +1463,6 @@ namespace MikuMikuWorld
 		const bool sliderActivated = ImGui::IsItemActivated();
 		const bool sliderDeactivated = ImGui::IsItemDeactivated();
 
-		// Fix audio stutter: pause cleanly while dragging/holding the scrub slider, resume on release!
 		if (sliderActivated)
 		{
 			isScrubbing = true;

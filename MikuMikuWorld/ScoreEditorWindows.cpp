@@ -2941,6 +2941,30 @@ namespace MikuMikuWorld
 						UI::endPropertyColumns();
 					}
 
+					if (ImGui::CollapsingHeader(getString("background"), ImGuiTreeNodeFlags_DefaultOpen))
+					{
+						UI::beginPropertyColumns("preview_background_cols");
+						UI::addCheckboxProperty(getString("draw_background"), config.previewDrawBackground);
+
+						std::string prevBgFile = config.previewBackgroundImage;
+						const int bgRes = UI::addFileProperty(getString("background_image"), prevBgFile);
+						if (bgRes == 1)
+						{
+							config.previewBackgroundImage = prevBgFile;
+						}
+						else if (bgRes == 2)
+						{
+							IO::FileDialog fileDialog("Open Image File", Application::windowState.windowHandle);
+							if (fileDialog.openFile() == IO::FileDialogResult::OK)
+							{
+								config.previewBackgroundImage = fileDialog.outputFilename;
+							}
+						}
+
+						UI::addPercentSliderProperty(getString("background_brightnes"), config.previewBackgroundBrightness);
+						UI::endPropertyColumns();
+					}
+
 					if (ImGui::CollapsingHeader(getString("preview_effect_colors"), ImGuiTreeNodeFlags_DefaultOpen))
 					{
 						UI::beginPropertyColumns("preview_colors_cols");

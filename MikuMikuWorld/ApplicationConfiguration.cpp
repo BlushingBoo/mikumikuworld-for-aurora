@@ -131,6 +131,9 @@ namespace MikuMikuWorld
 			previewConnectorWidth = std::clamp(jsonIO::tryGetValue<float>(pCfg, "connector_width", 1.0f), 0.25f, 2.0f);
 			previewConnectorOpacity = std::clamp(jsonIO::tryGetValue<float>(pCfg, "connector_opacity", 0.60f), 0.0f, 1.0f);
 			previewShowGuides = jsonIO::tryGetValue<bool>(pCfg, "show_guides", false);
+			previewDrawBackground = jsonIO::tryGetValue<bool>(pCfg, "draw_background", false);
+			previewBackgroundImage = jsonIO::tryGetValue<std::string>(pCfg, "background_image", "");
+			previewBackgroundBrightness = std::clamp(jsonIO::tryGetValue<float>(pCfg, "background_brightness", 0.5f), 0.0f, 1.0f);
 			previewConnectorColor = jsonIO::tryGetValue(pCfg, "connector_color", Color{ 0.85f, 0.90f, 0.98f, 1.0f });
 
 			auto readParticleSet = [&](const char* key, ParticleColorSet& dst, const ParticleColorSet& def) {
@@ -389,6 +392,9 @@ namespace MikuMikuWorld
 			{ "connector_width", previewConnectorWidth },
 			{ "connector_opacity", previewConnectorOpacity },
 			{ "show_guides", previewShowGuides },
+			{ "draw_background", previewDrawBackground },
+			{ "background_image", previewBackgroundImage },
+			{ "background_brightness", previewBackgroundBrightness },
 			{ "connector_color", serializeColor(previewConnectorColor) },
 			{ "tap_particles", serializeParticleSet(previewTapParticles) },
 			{ "hold_particles", serializeParticleSet(previewHoldParticles) },
@@ -475,6 +481,9 @@ namespace MikuMikuWorld
 		previewConnectorWidth = 1.0f;
 		previewConnectorOpacity = 0.60f;
 		previewShowGuides = false;
+		previewDrawBackground = false;
+		previewBackgroundImage = "";
+		previewBackgroundBrightness = 0.5f;
 		previewConnectorColor = Color{ 0.85f, 0.90f, 0.98f, 1.0f };
 		previewTapParticles = {
 			{ 0x00 / 255.f, 0x50 / 255.f, 0xFF / 255.f, 1.f },

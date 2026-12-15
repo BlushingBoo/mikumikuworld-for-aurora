@@ -1,10 +1,14 @@
 #pragma once
 
+#include "Rendering/Camera.h"
+#include "Rendering/Framebuffer.h"
 #include "Rendering/Renderer.h"
+#include "Rendering/Texture.h"
 #include "ScoreContext.h"
 #include "ScoreEditorTimeline.h"
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -57,6 +61,13 @@ namespace MikuMikuWorld
 		bool isScrubbing{ false };
 		bool wasPlayingBeforeScrub{ false };
 
+		Camera previewCamera{};
+		std::vector<std::unique_ptr<Framebuffer>> connectorFBOs;
+		Texture previewBgTex{};
+		std::string loadedBgPath{};
+		bool hasLoadedBgTex{ false };
+
+		void updateBackgroundTexture();
 		static uint64_t makeGroupKey(int layerId, int sublayerId);
 		static std::vector<OpacityKeyframe> compileHiderTrack(const Score& score, int layerId, int sublayerId, bool isConnector);
 		GroupTimeline buildGroupTimeline(const Score& score, int layerId, int sublayerId) const;
