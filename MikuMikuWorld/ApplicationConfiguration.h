@@ -139,6 +139,9 @@ namespace MikuMikuWorld
 		int previewNoteskinIndex{ 0 };
 		float previewNoteSpeed{ 10.0f };
 		float previewNoteSize{ 1.0f };
+		float previewParticleSize{ 1.0f };
+		float previewLaneBallSize{ 1.0f };
+		float previewStarSprayDistance{ 1.0f };
 		float previewConnectorWidth{ 1.0f };
 		float previewConnectorOpacity{ 0.60f };
 		bool previewShowGuides{ false };

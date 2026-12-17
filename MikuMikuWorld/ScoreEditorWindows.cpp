@@ -2928,6 +2928,30 @@ namespace MikuMikuWorld
 						}
 						ImGui::NextColumn();
 
+						float particleSizePct = config.previewParticleSize * 100.0f;
+						UI::propertyLabel(getString("preview_particle_size"));
+						if (ImGui::SliderFloat("##settings_preview_particle_size", &particleSizePct, 25.0f, 200.0f, "%.0f%%"))
+						{
+							config.previewParticleSize = std::clamp(particleSizePct / 100.0f, 0.25f, 2.0f);
+						}
+						ImGui::NextColumn();
+
+						float laneBallSizePct = config.previewLaneBallSize * 100.0f;
+						UI::propertyLabel(getString("preview_lane_ball_size"));
+						if (ImGui::SliderFloat("##settings_preview_lane_ball_size", &laneBallSizePct, 25.0f, 200.0f, "%.0f%%"))
+						{
+							config.previewLaneBallSize = std::clamp(laneBallSizePct / 100.0f, 0.25f, 2.0f);
+						}
+						ImGui::NextColumn();
+
+						float starSprayDistPct = config.previewStarSprayDistance * 100.0f;
+						UI::propertyLabel(getString("preview_star_spray_distance"));
+						if (ImGui::SliderFloat("##settings_preview_star_spray_dist", &starSprayDistPct, 25.0f, 200.0f, "%.0f%%"))
+						{
+							config.previewStarSprayDistance = std::clamp(starSprayDistPct / 100.0f, 0.25f, 2.0f);
+						}
+						ImGui::NextColumn();
+
 						UI::addPercentSliderProperty(getString("preview_connector_opacity"), config.previewConnectorOpacity);
 						UI::addCheckboxProperty(getString("preview_show_guides"), config.previewShowGuides);
 						UI::endPropertyColumns();

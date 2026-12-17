@@ -1,4 +1,4 @@
-﻿#include "ImGui/imgui_impl_glfw.h"
+#include "ImGui/imgui_impl_glfw.h"
 #include "ImGui/imgui_impl_opengl3.h"
 
 #include "Application.h"
@@ -274,6 +274,7 @@ namespace MikuMikuWorld
 			ImGui::DockBuilderDockWindow("###waypoints", bottomRightId);
 
 			ImGui::DockBuilderFinish(dockMainId);
+			focusTimelineOnStartup = true;
 		}
 
 		ImGui::DockSpace(dockSpaceId, ImVec2(), ImGuiDockNodeFlags_PassthruCentralNode);

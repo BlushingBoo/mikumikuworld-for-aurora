@@ -953,6 +953,9 @@ namespace MikuMikuWorld
 	{
 		float noteSpeed = std::clamp(config.previewNoteSpeed, 1.0f, 20.0f);
 		float noteSizeScale = std::clamp(config.previewNoteSize, 0.5f, 2.0f);
+		float particleSizeScale = std::clamp(config.previewParticleSize, 0.25f, 2.0f);
+		float laneBallSizeScale = std::clamp(config.previewLaneBallSize, 0.25f, 2.0f);
+		float starSprayDistScale = std::clamp(config.previewStarSprayDistance, 0.25f, 2.0f);
 		float connBaseOpacity = std::clamp(config.previewConnectorOpacity, 0.0f, 1.0f);
 
 		StageLayout stage = computeStageLayout(origin, avail);
@@ -1005,7 +1008,8 @@ namespace MikuMikuWorld
 		dl->AddPolyline(arcPoints.data(), static_cast<int>(arcPoints.size()), IM_COL32(140, 225, 255, 55), 0, 10.0f * pxScale);
 		dl->AddPolyline(arcPoints.data(), static_cast<int>(arcPoints.size()), IM_COL32(235, 245, 255, 220), 0, 3.5f * pxScale);
 
-		// 3. Draw 9 glowing receptors at FIXED size (unaffected by Note Size)
+		// 3. Draw 9 glowing receptors (scaled independently by Lane Balls Size, unaffected by Note Size)
+		const float laneBallR = stage.receptorRadius * laneBallSizeScale;
 		for (int rIdx = -4; rIdx <= 4; ++rIdx)
 		{
 			ImVec2 pt = stage.receptorPos(static_cast<float>(rIdx));
@@ -1013,10 +1017,10 @@ namespace MikuMikuWorld
 			{
 				dl->AddLine(stage.portal, pt, IM_COL32(150, 200, 255, 36), 1.5f * pxScale);
 			}
-			dl->AddCircleFilled(pt, stage.receptorRadius * 1.25f, IM_COL32(220, 240, 255, 26), 32);
-			dl->AddCircle(pt, stage.receptorRadius, IM_COL32(245, 250, 255, 195), 32, 2.8f * pxScale);
-			dl->AddCircleFilled(pt, stage.receptorRadius * 0.48f, IM_COL32(255, 255, 240, 235), 24);
-			dl->AddCircleFilled(pt, stage.receptorRadius * 0.68f, IM_COL32(255, 255, 230, 72), 24);
+			dl->AddCircleFilled(pt, laneBallR * 1.25f, IM_COL32(220, 240, 255, 26), 32);
+			dl->AddCircle(pt, laneBallR, IM_COL32(245, 250, 255, 195), 32, 2.8f * pxScale);
+			dl->AddCircleFilled(pt, laneBallR * 0.48f, IM_COL32(255, 255, 240, 235), 24);
+			dl->AddCircleFilled(pt, laneBallR * 0.68f, IM_COL32(255, 255, 230, 72), 24);
 		}
 
 		// 4. Compile GroupTimelines for all active (layer_id, sublayer_id) pairs
@@ -1129,7 +1133,7 @@ namespace MikuMikuWorld
 				: (fx.isHold ? config.previewHoldParticles : config.previewTapParticles);
 
 			const float tickScale = fx.isHoldTick ? 0.60f : 1.0f;
-			const float unitR = stage.receptorRadius * tickScale;
+			const float unitR = stage.receptorRadius * tickScale * particleSizeScale;
 			const float effectDur = fx.isHoldTick ? TICK_EFFECT_DURATION : BASE_EFFECT_DURATION;
 			const float t = fx.age / effectDur;
 
@@ -1188,7 +1192,7 @@ namespace MikuMikuWorld
 								float rSize = 0.35f + 0.65f * hash01(seed + 7919u);
 								float d0 = 1.0f + 0.3f * static_cast<float>(p);
 								float d1 = d0 + 2.0f;
-								float dist = std::lerp(d0, d1, distEase) * unitR;
+								float dist = std::lerp(d0, d1, distEase) * unitR * starSprayDistScale;
 								float halfSz = 0.25f * rSize * unitR;
 
 								ImVec2 spPos(fx.pos.x + std::cos(ang) * dist, fx.pos.y + std::sin(ang) * dist);
@@ -1209,8 +1213,8 @@ namespace MikuMikuWorld
 				if (ts >= 0.0f && ts <= 1.0f)
 				{
 					float sliceEase = easeOutQuart(ts);
-					float halfW = std::lerp(2.0f, 6.0f, sliceEase) * stage.receptorRadius;
-					float halfH = std::lerp(0.10f, 0.30f, sliceEase) * stage.receptorRadius;
+					float halfW = std::lerp(2.0f, 6.0f, sliceEase) * stage.receptorRadius * particleSizeScale;
+					float halfH = std::lerp(0.10f, 0.30f, sliceEase) * stage.receptorRadius * particleSizeScale;
 					float alpha = 1.0f - easeInQuad(ts);
 					float rot = (fx.flickDir == FlickType::Up || fx.flickDir == FlickType::Down) ? (PI * 0.5f) : 0.0f;
 					drawRotatedImage(dl, texSlice, fx.pos, halfW, halfH, rot, colorToImU32(WHITE_COL, alpha));
@@ -1472,16 +1476,25 @@ namespace MikuMikuWorld
 			glViewport(prevVp[0], prevVp[1], prevVp[2], prevVp[3]);
 		}
 
-		// Draw exact Sonolus #NOTE_LINEAR_HOLD_GREEN spraying stars upward from active holds
+		// Draw exact Sonolus #NOTE_LINEAR_HOLD_GREEN spraying stars inward toward the top portal from active holds
 		if (texStar != 0 && !activeHoldSprays.empty())
 		{
 			constexpr float SPRAY_INTERVAL = 0.085f; // 20 staggered slots per ~1.7s cycle
 			constexpr float SPRAY_LIFETIME = 0.42f;
-			const float sprayUnit = stage.receptorRadius * 0.72f;
+			const float sprayUnit = stage.receptorRadius * 0.72f * particleSizeScale;
 			const ParticleColorSet& holdPs = config.previewHoldParticles;
 
 			for (const auto& sp : activeHoldSprays)
 			{
+				// Unit vector pointing radially INWARD from the active hold point toward the top sphere (portal)
+				float toPortalX = stage.portal.x - sp.pos.x;
+				float toPortalY = stage.portal.y - sp.pos.y;
+				float toPortalLen = std::max(1.0f, std::sqrt(toPortalX * toPortalX + toPortalY * toPortalY));
+				float dirX = toPortalX / toPortalLen;
+				float dirY = toPortalY / toPortalLen;
+				float perpX = -dirY;
+				float perpY = dirX;
+
 				int firstSlot = static_cast<int>(std::floor((currentTime - SPRAY_LIFETIME) / SPRAY_INTERVAL));
 				int lastSlot  = static_cast<int>(std::floor(currentTime / SPRAY_INTERVAL));
 				for (int slot = firstSlot; slot <= lastSlot; ++slot)
@@ -1507,15 +1520,17 @@ namespace MikuMikuWorld
 						float r3 = hash01(seed + 2719u);
 						float r4 = 0.35f + 0.65f * hash01(seed + 4999u);
 
-						// Exact Particles.scp #NOTE_LINEAR_HOLD_GREEN equations:
-						// x: -1.5 + 3*r1 (linear), y: -2*r2 -> 4 + 2*r3 (outQuad, upward = -Y in screen space)
+						// Exact Particles.scp #NOTE_LINEAR_HOLD_GREEN equations oriented inward toward the portal:
+						// perp: -1.5 + 3*r1 (linear), along-portal: -1.2*r2 -> (4 + 2*r3) * starSprayDistScale (outQuad)
 						// w,h: 0.25*r4 -> 0.10*r4 (inCubic), a: 1 -> 0 (inCubic)
-						float offX = (-1.5f + 3.0f * r1) * sprayUnit;
-						float ySonolus = std::lerp(-1.2f * r2, 4.0f + 2.0f * r3, moveEase);
-						float offY = -ySonolus * sprayUnit;
-						float halfSz = std::lerp(0.25f, 0.10f, fadeEase) * r4 * stage.receptorRadius;
+						float offPerp  = (-1.5f + 3.0f * r1) * sprayUnit;
+						float offAlong = std::lerp(-1.2f * r2, (4.0f + 2.0f * r3) * starSprayDistScale, moveEase) * sprayUnit;
+						float halfSz   = std::lerp(0.25f, 0.10f, fadeEase) * r4 * stage.receptorRadius * particleSizeScale;
 
-						ImVec2 starPos(sp.pos.x + offX, sp.pos.y + offY);
+						ImVec2 starPos(
+							sp.pos.x + perpX * offPerp + dirX * offAlong,
+							sp.pos.y + perpY * offPerp + dirY * offAlong
+						);
 						dl->AddImage(static_cast<ImTextureID>(texStar),
 						             ImVec2(starPos.x - halfSz, starPos.y - halfSz),
 						             ImVec2(starPos.x + halfSz, starPos.y + halfSz),

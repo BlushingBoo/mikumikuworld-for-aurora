@@ -128,6 +128,9 @@ namespace MikuMikuWorld
 			previewNoteskinIndex = jsonIO::tryGetValue<int>(pCfg, "noteskin", 0);
 			previewNoteSpeed = std::clamp(jsonIO::tryGetValue<float>(pCfg, "note_speed", 10.0f), 1.0f, 20.0f);
 			previewNoteSize = std::clamp(jsonIO::tryGetValue<float>(pCfg, "note_size", 1.0f), 0.5f, 2.0f);
+			previewParticleSize = std::clamp(jsonIO::tryGetValue<float>(pCfg, "particle_size", 1.0f), 0.25f, 2.0f);
+			previewLaneBallSize = std::clamp(jsonIO::tryGetValue<float>(pCfg, "lane_ball_size", 1.0f), 0.25f, 2.0f);
+			previewStarSprayDistance = std::clamp(jsonIO::tryGetValue<float>(pCfg, "star_spray_distance", 1.0f), 0.25f, 2.0f);
 			previewConnectorWidth = std::clamp(jsonIO::tryGetValue<float>(pCfg, "connector_width", 1.0f), 0.25f, 2.0f);
 			previewConnectorOpacity = std::clamp(jsonIO::tryGetValue<float>(pCfg, "connector_opacity", 0.60f), 0.0f, 1.0f);
 			previewShowGuides = jsonIO::tryGetValue<bool>(pCfg, "show_guides", false);
@@ -400,6 +403,9 @@ namespace MikuMikuWorld
 			{ "noteskin", previewNoteskinIndex },
 			{ "note_speed", previewNoteSpeed },
 			{ "note_size", previewNoteSize },
+			{ "particle_size", previewParticleSize },
+			{ "lane_ball_size", previewLaneBallSize },
+			{ "star_spray_distance", previewStarSprayDistance },
 			{ "connector_width", previewConnectorWidth },
 			{ "connector_opacity", previewConnectorOpacity },
 			{ "show_guides", previewShowGuides },
@@ -498,6 +504,9 @@ namespace MikuMikuWorld
 		previewNoteskinIndex = 0;
 		previewNoteSpeed = 10.0f;
 		previewNoteSize = 1.0f;
+		previewParticleSize = 1.0f;
+		previewLaneBallSize = 1.0f;
+		previewStarSprayDistance = 1.0f;
 		previewConnectorWidth = 1.0f;
 		previewConnectorOpacity = 0.60f;
 		previewShowGuides = false;

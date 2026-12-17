@@ -8,6 +8,7 @@
 #include "Constants.h"
 #include "File.h"
 #include "IconsFontAwesome5.h"
+#include "ImGuiManager.h"
 #include "UI.h"
 #include "Utilities.h"
 
@@ -438,6 +439,12 @@ namespace MikuMikuWorld
 			previewWindow.update(context, timeline, renderer);
 		}
 		ImGui::End();
+
+		if (ImGuiManager::focusTimelineOnStartup)
+		{
+			ImGui::SetWindowFocus(IMGUI_TITLE(ICON_FA_MUSIC, "notes_timeline"));
+			ImGuiManager::focusTimelineOnStartup = false;
+		}
 
 #ifdef DEBUG
 		if (showImGuiDemoWindow)

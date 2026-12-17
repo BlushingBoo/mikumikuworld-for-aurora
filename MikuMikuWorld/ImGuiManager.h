@@ -20,6 +20,8 @@ namespace MikuMikuWorld
 		float styleScale{ 1.0f };
 
 	  public:
+		inline static bool focusTimelineOnStartup{ false };
+
 		ImGuiManager();
 
 		Result initialize(GLFWwindow* window);

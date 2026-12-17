@@ -1,15 +1,15 @@
 # code: es
 # key, value
 
-language_name, Español
+language_name, EspaÃ±ol
 translator, ruii (@mi.honesta.reaccion)
 
-# menu bar / barra de menú
+# menu bar / barra de menÃº
 file, Archivo
 new, Nuevo
 open, Abrir
 open_recent, Abrir reciente
-clear, Vacío
+clear, VacÃ­o
 save, Guardar
 save_as, Guardar como
 exit, Salir
@@ -25,33 +25,33 @@ show_fps, Mostrar FPS
 debug, Debug
 create_auto_save, Crear autoguardado
 help, Ayuda
-about, Descripción general
+about, DescripciÃ³n general
 
 # dialogs
 file_not_found, Archivo no encontrado
 file_not_found_msg1, El archivo
 file_not_found_msg2, no se ha encontrado
 remove_recent_file_not_found, Quieres eliminarlo de los archivos recientes?
-yes, Sí
+yes, SÃ­
 no, No
 unsaved_changes, Tienes cambios sin guardar
 ask_save, Quieres guardar los cambios?
-warn_unsaved, Los cambios no guardados se perderán.
+warn_unsaved, Los cambios no guardados se perderÃ¡n.
 save_changes, Guardar cambios
 discard_changes, Descartar cambios
-score_file, Archivo de música
+score_file, Archivo de mÃºsica
 error, Error
 error_load_score_file, Se produjo un error al cargar la partitura.
-error_load_music_file, No se pudo cargar el archivo de música.
+error_load_music_file, No se pudo cargar el archivo de mÃºsica.
 cancel, Cancelar
 general, General
-key_config, Configuración de teclas
+key_config, ConfiguraciÃ³n de teclas
 language, Idioma
-auto, Automático
+auto, AutomÃ¡tico
 auto_save, Autoguardado
 auto_save_enable, Autoguardado habilitado
-auto_save_interval, Intervalo de guardado automático (minutos)
-auto_save_count, Límite de autoguardados
+auto_save_interval, Intervalo de guardado automÃ¡tico (minutos)
+auto_save_count, LÃ­mite de autoguardados
 accent_color,Accent Color
 accent_color_help,Select an accent color to apply. The first slot can be customized from the color controls below.
 select_accent_color,Select an accent color.
@@ -75,10 +75,10 @@ scrolling, Desplazamiento
 scroll_speed_normal, Velocidad de desplazamiento
 scroll_speed_shift, Velocidad de desplazamiento (Shift)
 use_smooth_scroll, Desplazamiento suave
-smooth_scroll_time, Tiempo de suavización
-return_to_last_tick, Volver a la posición original al pausar,
-cursor_auto_scroll, Desplazamiento automático,
-cursor_auto_scroll_amount, Cantidad de desplazamiento automático
+smooth_scroll_time, Tiempo de suavizaciÃ³n
+return_to_last_tick, Volver a la posiciÃ³n original al pausar,
+cursor_auto_scroll, Desplazamiento automÃ¡tico,
+cursor_auto_scroll_amount, Cantidad de desplazamiento automÃ¡tico
 background, Fondo
 background_image, Imagen de fondo
 draw_background, Dibujar fondo
@@ -110,7 +110,7 @@ flick_down,Flick Down
 flick_left,Flick Left
 flick_right,Flick Right
 bpm, BPM
-time_signature, Signatura de Compás
+time_signature, Signatura de CompÃ¡s
 none, Ninguno
 default, Predeterminado
 left, Izquierda
@@ -146,18 +146,18 @@ repeat_hold_mids, Repetir hold-mids
 flick_type, Tipo de flick
 hold_type, Tipo de hold
 metadata, Metadatos
-title, Título
-designer, Diseñador
+title, TÃ­tulo
+designer, DiseÃ±ador
 artist, Artista
 jacket, Portada
 audio, Audio
 music_file, Archivo de audio
-music_offset, Compensación del audio
+music_offset, CompensaciÃ³n del audio
 volume_master, Volumen general
-volume_bgm, Volumen de la música
+volume_bgm, Volumen de la mÃºsica
 volume_se, Volumen de SE
 life,Hitpoints
-statistics, Estadísticas
+statistics, EstadÃ­sticas
 taps, Taps
 flicks, Flicks
 holds, Holds
@@ -169,11 +169,11 @@ notes_per_second,Notes per Second
 average_difficulty,Average Difficulty
 hardest_segment,Hardest Segment
 easiest_segment,Easiest Segment
-goto_measure, Ir al compás
-division, División en %d
-division_affix, %d División
+goto_measure, Ir al compÃ¡s
+division, DivisiÃ³n en %d
+division_affix, %d DivisiÃ³n
 custom, personalizada
-custom_division, División personalizada
+custom_division, DivisiÃ³n personalizada
 snap_mode,Snapping
 snap_mode_relative,Relative Snap
 snap_mode_absolute,Absolute Snap
@@ -186,16 +186,16 @@ draw_note_overlap_glow,Highlight Overlapping Notes
 edit_bpm, Cambiar BPM
 tick, Tick
 remove, Remover
-edit_time_signature, Cambiar signatura de compás
-measure, Compás
+edit_time_signature, Cambiar signatura de compÃ¡s
+measure, CompÃ¡s
 speed_change, Speed Change
 speed_changes, Speed Changes
 edit_speed_change, Editar Speed Change
 speed_change_speed, Velocidad
 layer, Capa
-edit_event,　Editar evento
+edit_event,ã€€Editar evento
 beat, Tiempo
-lane, Posición
+lane, PosiciÃ³n
 width, Ancho
 advanced, Avanzado
 note_properties_note, Propiedades de la nota
@@ -214,7 +214,7 @@ good,Good
 presets, Presets
 no_presets, No hay presets registrados.
 name, Nombre
-description, Descripción
+description, DescripciÃ³n
 create_preset, Crear preset
 search, Buscar...
 confirm, Confirmar
@@ -241,7 +241,7 @@ edit_waypoint, Editar marcador
 waypoint_name, Nombre
 
 # commands / comandos
-action, Acción
+action, AcciÃ³n
 keys, Teclas
 add, Agregar
 cmd_key_listen, Esperando entrada...
@@ -260,7 +260,7 @@ timeline_flick_right,Timeline - Insert Flick Right
 timeline_flick_up,Timeline - Insert Flick Up
 timeline_flick_down,Timeline - Insert Flick Down
 timeline_bpm, Timeline - Insertar BPM
-timeline_time_signature, Timeline - Insertar Signatura de Compás
+timeline_time_signature, Timeline - Insertar Signatura de CompÃ¡s
 timeline_speed_change, Timeline - Insertar Cambio de speed
 make_flick_left,Timeline - Make note a flick left
 make_flick_right,Timeline - Make note a flick right
@@ -284,7 +284,7 @@ zoom_out, Alejar
 toggle_show_all_layers,Mostrar todas las capas
 quantize,Cuantizar
 estimate_bpm,Estimar BPM
-theoretical_bpm,BPM teórico
+theoretical_bpm,BPM teÃ³rico
 beats,Pulsos
 speed_changes_only,Speed Changes
 time_skips,Timeskips
@@ -312,3 +312,6 @@ preview_hold_effect_color,Hold Effect Color
 preview_connector_color,Hold Connector Color
 preview_background_blur,Blur
 preview_background_mask,Mask
+preview_particle_size,Particle Size
+preview_lane_ball_size,Lane Balls Size
+preview_star_spray_distance,Star Spray Distance
