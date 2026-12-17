@@ -3,6 +3,7 @@
 #include <iostream>
 #include <filesystem>
 #include <chrono>
+#include <thread>
 
 #ifdef _WIN32
 #include <Windows.h>
@@ -290,105 +291,117 @@ namespace IO
 		outputFilename.clear();
 
 #ifdef _WIN32
-		HRESULT hrInit = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-		bool shouldUninit = SUCCEEDED(hrInit);
+		// Run COM IFileDialog on a dedicated STA thread with owner = nullptr to avoid
+		// MTA/STA deadlocks with miniaudio (WASAPI) and cross-thread SendMessage hangs on the GLFW window.
+		std::string selectedPath;
+		const std::string dlgTitle = title;
+		const auto dlgFilters = filters;
+		const uint32_t dlgFilterIndex = filterIndex;
+		const std::string dlgDefaultExt = defaultExtension;
+		const std::string dlgInputFile = inputFilename;
 
-		IFileDialog* pDialog = nullptr;
-		HRESULT hrCreate = CoCreateInstance(
-			(type == DialogType::Save) ? CLSID_FileSaveDialog : CLSID_FileOpenDialog,
-			nullptr,
-			CLSCTX_ALL,
-			(type == DialogType::Save) ? IID_IFileSaveDialog : IID_IFileOpenDialog,
-			reinterpret_cast<void**>(&pDialog)
-		);
+		std::thread dialogThread([&, type, selectType]() {
+			HRESULT hrInit = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+			bool shouldUninit = SUCCEEDED(hrInit);
 
-		if (SUCCEEDED(hrCreate) && pDialog)
-		{
-			std::wstring wTitle = mbToWideStr(title);
-			pDialog->SetTitle(wTitle.c_str());
+			IFileDialog* pDialog = nullptr;
+			HRESULT hrCreate = CoCreateInstance(
+				(type == DialogType::Save) ? CLSID_FileSaveDialog : CLSID_FileOpenDialog,
+				nullptr,
+				CLSCTX_INPROC_SERVER,
+				(type == DialogType::Save) ? IID_IFileSaveDialog : IID_IFileOpenDialog,
+				reinterpret_cast<void**>(&pDialog)
+			);
 
-			DWORD dwOptions = 0;
-			if (SUCCEEDED(pDialog->GetOptions(&dwOptions)))
+			if (SUCCEEDED(hrCreate) && pDialog)
 			{
-				dwOptions |= FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR;
+				std::wstring wTitle = mbToWideStr(dlgTitle);
+				pDialog->SetTitle(wTitle.c_str());
+
+				DWORD dwOptions = 0;
+				if (SUCCEEDED(pDialog->GetOptions(&dwOptions)))
+				{
+					dwOptions |= FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR;
+					if (type == DialogType::Save)
+						dwOptions |= FOS_OVERWRITEPROMPT;
+					else
+						dwOptions |= FOS_PATHMUSTEXIST | FOS_FILEMUSTEXIST;
+					if (selectType == DialogSelectType::Folder)
+						dwOptions |= FOS_PICKFOLDERS;
+					pDialog->SetOptions(dwOptions);
+				}
+
+				std::vector<std::wstring> wNames;
+				std::vector<std::wstring> wSpecs;
+				std::vector<COMDLG_FILTERSPEC> specs;
+				wNames.reserve(dlgFilters.size());
+				wSpecs.reserve(dlgFilters.size());
+				specs.reserve(dlgFilters.size());
+				for (const auto& f : dlgFilters)
+				{
+					wNames.push_back(mbToWideStr(f.filterName));
+					wSpecs.push_back(mbToWideStr(f.filterType));
+					specs.push_back({ wNames.back().c_str(), wSpecs.back().c_str() });
+				}
+				if (!specs.empty() && selectType == DialogSelectType::File)
+				{
+					pDialog->SetFileTypes(static_cast<UINT>(specs.size()), specs.data());
+					pDialog->SetFileTypeIndex(dlgFilterIndex + 1);
+				}
+
 				if (type == DialogType::Save)
-					dwOptions |= FOS_OVERWRITEPROMPT;
-				else
-					dwOptions |= FOS_PATHMUSTEXIST | FOS_FILEMUSTEXIST;
-				if (selectType == DialogSelectType::Folder)
-					dwOptions |= FOS_PICKFOLDERS;
-				pDialog->SetOptions(dwOptions);
-			}
-
-			// File type filters
-			std::vector<std::wstring> wNames;
-			std::vector<std::wstring> wSpecs;
-			std::vector<COMDLG_FILTERSPEC> specs;
-			wNames.reserve(filters.size());
-			wSpecs.reserve(filters.size());
-			specs.reserve(filters.size());
-			for (const auto& f : filters)
-			{
-				wNames.push_back(mbToWideStr(f.filterName));
-				wSpecs.push_back(mbToWideStr(f.filterType));
-				specs.push_back({ wNames.back().c_str(), wSpecs.back().c_str() });
-			}
-			if (!specs.empty() && selectType == DialogSelectType::File)
-			{
-				pDialog->SetFileTypes(static_cast<UINT>(specs.size()), specs.data());
-				pDialog->SetFileTypeIndex(filterIndex + 1);
-			}
-
-			if (type == DialogType::Save)
-			{
-				if (!defaultExtension.empty())
 				{
-					std::string ext = defaultExtension;
-					if (!ext.empty() && ext[0] == '.')
-						ext = ext.substr(1);
-					std::wstring wExt = mbToWideStr(ext);
-					pDialog->SetDefaultExtension(wExt.c_str());
-				}
-				if (!inputFilename.empty())
-				{
-					std::wstring wFile = mbToWideStr(File::getFilename(inputFilename));
-					pDialog->SetFileName(wFile.c_str());
-				}
-			}
-
-			// Force opening in this category's cached folder (independent of Windows global MRU!)
-			if (!effectiveDir.empty())
-			{
-				std::wstring wDir = mbToWideStr(effectiveDir);
-				IShellItem* pFolder = nullptr;
-				if (SUCCEEDED(SHCreateItemFromParsingName(wDir.c_str(), nullptr, IID_PPV_ARGS(&pFolder))) && pFolder)
-				{
-					pDialog->SetFolder(pFolder);
-					pFolder->Release();
-				}
-			}
-
-			HWND owner = parentWindowHandle ? static_cast<HWND>(parentWindowHandle) : GetActiveWindow();
-			HRESULT hrShow = pDialog->Show(owner);
-			if (SUCCEEDED(hrShow))
-			{
-				IShellItem* pItem = nullptr;
-				if (SUCCEEDED(pDialog->GetResult(&pItem)) && pItem)
-				{
-					PWSTR pszPath = nullptr;
-					if (SUCCEEDED(pItem->GetDisplayName(SIGDN_FILESYSPATH, &pszPath)) && pszPath)
+					if (!dlgDefaultExt.empty())
 					{
-						outputFilename = wideStringToMb(pszPath);
-						CoTaskMemFree(pszPath);
+						std::string ext = dlgDefaultExt;
+						if (!ext.empty() && ext[0] == '.')
+							ext = ext.substr(1);
+						std::wstring wExt = mbToWideStr(ext);
+						pDialog->SetDefaultExtension(wExt.c_str());
 					}
-					pItem->Release();
+					if (!dlgInputFile.empty())
+					{
+						std::wstring wFile = mbToWideStr(File::getFilename(dlgInputFile));
+						pDialog->SetFileName(wFile.c_str());
+					}
 				}
-			}
-			pDialog->Release();
-		}
 
-		if (shouldUninit)
-			CoUninitialize();
+				// Force opening in this category's cached folder (independent of Windows global MRU)
+				if (!effectiveDir.empty())
+				{
+					std::wstring wDir = mbToWideStr(effectiveDir);
+					IShellItem* pFolder = nullptr;
+					if (SUCCEEDED(SHCreateItemFromParsingName(wDir.c_str(), nullptr, IID_PPV_ARGS(&pFolder))) && pFolder)
+					{
+						pDialog->SetFolder(pFolder);
+						pFolder->Release();
+					}
+				}
+
+				HRESULT hrShow = pDialog->Show(nullptr);
+				if (SUCCEEDED(hrShow))
+				{
+					IShellItem* pItem = nullptr;
+					if (SUCCEEDED(pDialog->GetResult(&pItem)) && pItem)
+					{
+						PWSTR pszPath = nullptr;
+						if (SUCCEEDED(pItem->GetDisplayName(SIGDN_FILESYSPATH, &pszPath)) && pszPath)
+						{
+							selectedPath = wideStringToMb(pszPath);
+							CoTaskMemFree(pszPath);
+						}
+						pItem->Release();
+					}
+				}
+				pDialog->Release();
+			}
+
+			if (shouldUninit)
+				CoUninitialize();
+		});
+		dialogThread.join();
+
+		outputFilename = selectedPath;
 
 		if (type == DialogType::Save && !outputFilename.empty() && !defaultExtension.empty())
 		{
