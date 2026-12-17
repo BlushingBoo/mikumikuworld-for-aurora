@@ -82,6 +82,7 @@ namespace IO
 			{"Open Chart", {{"Aurora Score Files (*.gz)", "*"s + MikuMikuWorld::AURORA_EXTENSION}, {ALL_FILES_DISPLAY_NAME, ALL_FILES_FILTER_VALUE}}},
 			{"Open Audio File", {{"Audio Files", "*.mp3;*.wav;*.flac;*.ogg;*.opus"}, {ALL_FILES_DISPLAY_NAME, ALL_FILES_FILTER_VALUE}}},
 			{"Open Image File", {{"Image Files", "*.jpg;*.jpeg;*.png"}, {ALL_FILES_DISPLAY_NAME, ALL_FILES_FILTER_VALUE}}},
+			{"Export Preview Video", {{"MP4 Video (*.mp4)", "*.mp4"}, {ALL_FILES_DISPLAY_NAME, ALL_FILES_FILTER_VALUE}}},
 		};
 
 		FileDialogResult showFileDialog(DialogType type, DialogSelectType selectType);
@@ -93,6 +94,7 @@ namespace IO
 		std::string inputFilename;
 		std::string outputFilename;
 		std::string defaultExtension;
+		std::string initialDirectory;
 		uint32_t filterIndex = 0;
 		void *parentWindowHandle = nullptr;
 

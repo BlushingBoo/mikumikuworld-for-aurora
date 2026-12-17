@@ -6,12 +6,14 @@
 
 #ifdef _WIN32
 #include <Windows.h>
+#include <shobjidl.h>
 #else
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
 #include "portable-file-dialogs.h"
 
+#include "ApplicationConfiguration.h"
 #include "File.h"
 #include "IO.h"
 
@@ -231,8 +233,183 @@ namespace IO
 		return std::filesystem::exists(path);
 	}
 
+	namespace
+	{
+		std::string* resolveCachedDialogDir(const std::string& dialogTitle)
+		{
+			if (dialogTitle == "Open Chart" || dialogTitle == "Save Chart")
+				return &MikuMikuWorld::config.lastChartDir;
+			if (dialogTitle == "Open Audio File")
+				return &MikuMikuWorld::config.lastMusicDir;
+			if (dialogTitle == "Open Image File")
+				return &MikuMikuWorld::config.lastBackgroundDir;
+			if (dialogTitle == "Export Preview Video")
+				return &MikuMikuWorld::config.lastVideoExportDir;
+			return nullptr;
+		}
+
+		void updateCachedDirFromPath(std::string* cachedDir, const std::string& chosenFile)
+		{
+			if (!cachedDir || chosenFile.empty())
+				return;
+			try
+			{
+				std::filesystem::path p(mbToWideStr(chosenFile));
+				if (p.has_parent_path())
+				{
+					*cachedDir = wideStringToMb(p.parent_path().wstring());
+				}
+			}
+			catch (...) {}
+		}
+
+		bool isExistingDirectory(const std::string& dir)
+		{
+			if (dir.empty())
+				return false;
+			try
+			{
+				return std::filesystem::is_directory(std::filesystem::path(mbToWideStr(dir)));
+			}
+			catch (...)
+			{
+				return false;
+			}
+		}
+	}
+
 	FileDialogResult FileDialog::showFileDialog(DialogType type, DialogSelectType selectType)
 	{
+		std::string* cachedDirPtr = resolveCachedDialogDir(title);
+		std::string effectiveDir = initialDirectory;
+		if (effectiveDir.empty() && cachedDirPtr && isExistingDirectory(*cachedDirPtr))
+		{
+			effectiveDir = *cachedDirPtr;
+		}
+
+		outputFilename.clear();
+
+#ifdef _WIN32
+		HRESULT hrInit = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+		bool shouldUninit = SUCCEEDED(hrInit);
+
+		IFileDialog* pDialog = nullptr;
+		HRESULT hrCreate = CoCreateInstance(
+			(type == DialogType::Save) ? CLSID_FileSaveDialog : CLSID_FileOpenDialog,
+			nullptr,
+			CLSCTX_ALL,
+			(type == DialogType::Save) ? IID_IFileSaveDialog : IID_IFileOpenDialog,
+			reinterpret_cast<void**>(&pDialog)
+		);
+
+		if (SUCCEEDED(hrCreate) && pDialog)
+		{
+			std::wstring wTitle = mbToWideStr(title);
+			pDialog->SetTitle(wTitle.c_str());
+
+			DWORD dwOptions = 0;
+			if (SUCCEEDED(pDialog->GetOptions(&dwOptions)))
+			{
+				dwOptions |= FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR;
+				if (type == DialogType::Save)
+					dwOptions |= FOS_OVERWRITEPROMPT;
+				else
+					dwOptions |= FOS_PATHMUSTEXIST | FOS_FILEMUSTEXIST;
+				if (selectType == DialogSelectType::Folder)
+					dwOptions |= FOS_PICKFOLDERS;
+				pDialog->SetOptions(dwOptions);
+			}
+
+			// File type filters
+			std::vector<std::wstring> wNames;
+			std::vector<std::wstring> wSpecs;
+			std::vector<COMDLG_FILTERSPEC> specs;
+			wNames.reserve(filters.size());
+			wSpecs.reserve(filters.size());
+			specs.reserve(filters.size());
+			for (const auto& f : filters)
+			{
+				wNames.push_back(mbToWideStr(f.filterName));
+				wSpecs.push_back(mbToWideStr(f.filterType));
+				specs.push_back({ wNames.back().c_str(), wSpecs.back().c_str() });
+			}
+			if (!specs.empty() && selectType == DialogSelectType::File)
+			{
+				pDialog->SetFileTypes(static_cast<UINT>(specs.size()), specs.data());
+				pDialog->SetFileTypeIndex(filterIndex + 1);
+			}
+
+			if (type == DialogType::Save)
+			{
+				if (!defaultExtension.empty())
+				{
+					std::string ext = defaultExtension;
+					if (!ext.empty() && ext[0] == '.')
+						ext = ext.substr(1);
+					std::wstring wExt = mbToWideStr(ext);
+					pDialog->SetDefaultExtension(wExt.c_str());
+				}
+				if (!inputFilename.empty())
+				{
+					std::wstring wFile = mbToWideStr(File::getFilename(inputFilename));
+					pDialog->SetFileName(wFile.c_str());
+				}
+			}
+
+			// Force opening in this category's cached folder (independent of Windows global MRU!)
+			if (!effectiveDir.empty())
+			{
+				std::wstring wDir = mbToWideStr(effectiveDir);
+				IShellItem* pFolder = nullptr;
+				if (SUCCEEDED(SHCreateItemFromParsingName(wDir.c_str(), nullptr, IID_PPV_ARGS(&pFolder))) && pFolder)
+				{
+					pDialog->SetFolder(pFolder);
+					pFolder->Release();
+				}
+			}
+
+			HWND owner = parentWindowHandle ? static_cast<HWND>(parentWindowHandle) : GetActiveWindow();
+			HRESULT hrShow = pDialog->Show(owner);
+			if (SUCCEEDED(hrShow))
+			{
+				IShellItem* pItem = nullptr;
+				if (SUCCEEDED(pDialog->GetResult(&pItem)) && pItem)
+				{
+					PWSTR pszPath = nullptr;
+					if (SUCCEEDED(pItem->GetDisplayName(SIGDN_FILESYSPATH, &pszPath)) && pszPath)
+					{
+						outputFilename = wideStringToMb(pszPath);
+						CoTaskMemFree(pszPath);
+					}
+					pItem->Release();
+				}
+			}
+			pDialog->Release();
+		}
+
+		if (shouldUninit)
+			CoUninitialize();
+
+		if (type == DialogType::Save && !outputFilename.empty() && !defaultExtension.empty())
+		{
+			bool endsWithExt = false;
+			if (outputFilename.length() >= defaultExtension.length())
+			{
+				endsWithExt = (0 == outputFilename.compare(outputFilename.length() - defaultExtension.length(), defaultExtension.length(), defaultExtension));
+			}
+			if (!endsWithExt)
+			{
+				outputFilename += defaultExtension;
+			}
+		}
+
+		if (!outputFilename.empty())
+		{
+			updateCachedDirFromPath(cachedDirPtr, outputFilename);
+			return FileDialogResult::OK;
+		}
+		return FileDialogResult::Cancel;
+#else
 		std::vector<std::string> pfdFilters;
 		for (const auto& filter : filters)
 		{
@@ -243,13 +420,21 @@ namespace IO
 			pfdFilters.push_back(pattern);
 		}
 
+		std::string startPath = ".";
 		if (type == DialogType::Save)
 		{
+			if (!effectiveDir.empty() && !inputFilename.empty())
+				startPath = effectiveDir + "/" + File::getFilename(inputFilename);
+			else if (!inputFilename.empty())
+				startPath = inputFilename;
+			else if (!effectiveDir.empty())
+				startPath = effectiveDir;
+
 			auto saveDlg = pfd::save_file(
 				title,
-				inputFilename.empty() ? "." : inputFilename,
+				startPath,
 				pfdFilters,
-				pfd::opt::none
+				pfd::opt::force_path
 			);
 			outputFilename = saveDlg.result();
 			if (!outputFilename.empty() && !defaultExtension.empty())
@@ -268,11 +453,16 @@ namespace IO
 		}
 		else
 		{
+			if (!effectiveDir.empty())
+				startPath = effectiveDir;
+			else if (!inputFilename.empty())
+				startPath = inputFilename;
+
 			auto openDlg = pfd::open_file(
 				title,
-				inputFilename.empty() ? "." : inputFilename,
+				startPath,
 				pfdFilters,
-				pfd::opt::none
+				pfd::opt::force_path
 			);
 			auto results = openDlg.result();
 			if (!results.empty())
@@ -285,7 +475,13 @@ namespace IO
 			}
 		}
 
-		return outputFilename.empty() ? FileDialogResult::Cancel : FileDialogResult::OK;
+		if (!outputFilename.empty())
+		{
+			updateCachedDirFromPath(cachedDirPtr, outputFilename);
+			return FileDialogResult::OK;
+		}
+		return FileDialogResult::Cancel;
+#endif
 	}
 
 	FileDialogResult FileDialog::openFile()

@@ -250,6 +250,15 @@ namespace MikuMikuWorld
 			}
 		}
 
+		if (config.contains("last_dirs"))
+		{
+			const auto& dirs = config["last_dirs"];
+			lastChartDir       = jsonIO::tryGetValue<std::string>(dirs, "chart", "");
+			lastMusicDir       = jsonIO::tryGetValue<std::string>(dirs, "music", "");
+			lastBackgroundDir  = jsonIO::tryGetValue<std::string>(dirs, "background", "");
+			lastVideoExportDir = jsonIO::tryGetValue<std::string>(dirs, "video_export", "");
+		}
+
 		if (jsonIO::arrayHasData(config, "recent_files"))
 		{
 			const auto &recentFilesJson = config["recent_files"];
@@ -457,6 +466,13 @@ namespace MikuMikuWorld
 
 		config["input"] = {{ "bindings", keyBindings }};
 
+		config["last_dirs"] = {
+			{ "chart", lastChartDir },
+			{ "music", lastMusicDir },
+			{ "background", lastBackgroundDir },
+			{ "video_export", lastVideoExportDir },
+		};
+
 		config["recent_files"] = recentFiles;
 
 		std::wstring wFilename = IO::mbToWideStr(filename);
@@ -595,6 +611,11 @@ namespace MikuMikuWorld
 		defaultConnectorSfx = 0;
 
 		debugEnabled = false;
+
+		lastChartDir = "";
+		lastMusicDir = "";
+		lastBackgroundDir = "";
+		lastVideoExportDir = "";
 
 		drawNoteOverlapWarnGlow = true;
 	}

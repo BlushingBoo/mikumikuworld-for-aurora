@@ -69,9 +69,12 @@ namespace MikuMikuWorld
 
 		bool isScrubbing{ false };
 		bool wasPlayingBeforeScrub{ false };
+		bool isCanvasDragging{ false };
+		bool wasPlayingBeforeCanvasDrag{ false };
 
 		Camera previewCamera{};
 		std::vector<std::unique_ptr<Framebuffer>> connectorFBOs;
+		std::vector<std::unique_ptr<Framebuffer>> exportConnectorFBOs;
 		Texture previewBgTex{};
 		std::string loadedBgPath{};
 		float loadedBgBlur{ -1.0f };
@@ -80,14 +83,61 @@ namespace MikuMikuWorld
 		int rawBgH{ 0 };
 		bool hasLoadedBgTex{ false };
 
+		// Video export state
+		struct VideoExportState
+		{
+			bool openModal{ false };
+			bool active{ false };
+			bool finished{ false };
+			bool succeeded{ false };
+			std::string statusMessage;
+			std::string outputPath;
+			int resolutionIndex{ 0 }; // 0 = 1280x720, 1 = 1920x1080
+			int fpsIndex{ 1 };        // 0 = 30, 1 = 60
+			bool useCustomRange{ false };
+			float rangeStart{ 0.0f };
+			float rangeEnd{ 10.0f };
+			bool includeAudio{ true };
+
+			int width{ 1280 };
+			int height{ 720 };
+			int fps{ 60 };
+			int currentFrame{ 0 };
+			int totalFrames{ 0 };
+			double startWallTime{ 0.0 };
+
+			std::unique_ptr<Framebuffer> exportFBO;
+			std::vector<uint8_t> frameBuffer;
+			std::unordered_map<uint64_t, GroupTimeline> groupCache;
+
+			void* pipeWriteHandle{ nullptr };
+			void* processHandle{ nullptr };
+		} videoExport;
+
 		void updateBackgroundTexture();
 		static uint64_t makeGroupKey(int layerId, int sublayerId);
 		static CompiledHiderChannel compileHiderChannel(const Score& score, int layerId, int sublayerId, bool isConnector);
 		GroupTimeline buildGroupTimeline(const Score& score, int layerId, int sublayerId) const;
 		float getCurrentTime(const ScoreContext& context, const ScoreEditorTimeline& timeline) const;
 
+		void renderStage(
+			ImDrawList* dl,
+			const Score& score,
+			float currentTime,
+			const ImVec2& origin,
+			const ImVec2& avail,
+			std::unique_ptr<Renderer>& renderer,
+			std::vector<std::unique_ptr<Framebuffer>>& fboPool,
+			std::unordered_map<uint64_t, GroupTimeline>* externalGroupCache = nullptr);
+
+		bool startVideoExport(const ScoreContext& context, float totalDuration);
+		void stepVideoExport(const Score& score, std::unique_ptr<Renderer>& renderer);
+		void stopVideoExport(bool cancelled);
+		void drawExportVideoModal(ScoreContext& context, float currentTime, float totalDuration);
+
 	  public:
 		ScorePreviewWindow() = default;
+		~ScorePreviewWindow();
 		void update(ScoreContext& context, ScoreEditorTimeline& timeline, std::unique_ptr<Renderer>& renderer);
 	};
 }

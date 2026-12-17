@@ -3,17 +3,28 @@
 #include "ApplicationConfiguration.h"
 #include "File.h"
 #include "IconsFontAwesome5.h"
+#include "IO.h"
 #include "Localization.h"
 #include "ResourceManager.h"
 #include "Tempo.h"
 #include "UI.h"
 #include "ImGui/imgui.h"
+#include "ImGui/imgui_impl_opengl3.h"
 #include <glad/glad.h>
 #include <stb_image.h>
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
+#include <sstream>
+#include <iomanip>
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <Windows.h>
+#endif
 
 namespace MikuMikuWorld
 {
@@ -28,7 +39,7 @@ namespace MikuMikuWorld
 		constexpr float RECEPTOR_RADIUS_RATIO = 0.060f; // Fixed receptor radius (unaffected by Note Size)
 		constexpr float DEFAULT_NOTE_RADIUS_RATIO = 0.090f; // 1.5x larger default 100% note size
 		constexpr float HOLD_TICK_SIZE_FACTOR = 0.70f; // In-game hold mids & hold ends are ~70% of editor size
-		constexpr float DEFAULT_CONNECTOR_WIDTH_RATIO = 0.56f; // Barely wider than downsized hold ticks
+		constexpr float DEFAULT_CONNECTOR_WIDTH_RATIO = 0.42f; // 75% of previous width, tied directly to Note Size
 		constexpr float EPS = 1e-5f;
 
 		struct StageLayout
@@ -871,31 +882,80 @@ namespace MikuMikuWorld
 		return accumulateDuration(context.cursorTick, TICKS_PER_BEAT, context.score.tempoChanges);
 	}
 
-	void ScorePreviewWindow::update(ScoreContext& context, ScoreEditorTimeline& timeline, std::unique_ptr<Renderer>& renderer)
+	ScorePreviewWindow::~ScorePreviewWindow()
 	{
-		updateBackgroundTexture();
+		stopVideoExport(true);
+	}
 
-		const Score& score = context.score;
-		float currentTime = getCurrentTime(context, timeline);
+	namespace
+	{
+		std::string findFFmpegExecutable()
+		{
+			// 1. Check next to MikuMikuWorld.exe
+			std::string localPath = Application::getAppDir() + "ffmpeg.exe";
+			if (IO::File::exists(localPath))
+				return localPath;
+
+#ifdef _WIN32
+			// 2. Check system PATH
+			wchar_t foundPath[MAX_PATH * 4] = {};
+			if (SearchPathW(nullptr, L"ffmpeg.exe", nullptr, static_cast<DWORD>(std::size(foundPath)), foundPath, nullptr) > 0)
+			{
+				return IO::wideStringToMb(foundPath);
+			}
+
+			// 3. Check common WinGet FFmpeg installation path
+			wchar_t localAppData[MAX_PATH * 2] = {};
+			if (GetEnvironmentVariableW(L"LOCALAPPDATA", localAppData, static_cast<DWORD>(std::size(localAppData))) > 0)
+			{
+				try
+				{
+					std::filesystem::path wingetPkgs = std::filesystem::path(localAppData) / L"Microsoft" / L"WinGet" / L"Packages";
+					if (std::filesystem::exists(wingetPkgs))
+					{
+						for (const auto& entry : std::filesystem::directory_iterator(wingetPkgs))
+						{
+							if (!entry.is_directory())
+								continue;
+							std::wstring name = entry.path().filename().wstring();
+							if (name.find(L"FFmpeg") != std::wstring::npos || name.find(L"ffmpeg") != std::wstring::npos)
+							{
+								for (const auto& sub : std::filesystem::recursive_directory_iterator(entry.path()))
+								{
+									if (sub.is_regular_file() && sub.path().filename() == L"ffmpeg.exe")
+									{
+										return IO::wideStringToMb(sub.path().wstring());
+									}
+								}
+							}
+						}
+					}
+				}
+				catch (...) {}
+			}
+#else
+			if (std::system("which ffmpeg > /dev/null 2>&1") == 0)
+				return "ffmpeg";
+#endif
+			return "";
+		}
+	}
+
+	void ScorePreviewWindow::renderStage(
+		ImDrawList* dl,
+		const Score& score,
+		float currentTime,
+		const ImVec2& origin,
+		const ImVec2& avail,
+		std::unique_ptr<Renderer>& renderer,
+		std::vector<std::unique_ptr<Framebuffer>>& fboPool,
+		std::unordered_map<uint64_t, GroupTimeline>* externalGroupCache)
+	{
 		float noteSpeed = std::clamp(config.previewNoteSpeed, 1.0f, 20.0f);
 		float noteSizeScale = std::clamp(config.previewNoteSize, 0.5f, 2.0f);
-		float connWidthScale = std::clamp(config.previewConnectorWidth, 0.25f, 2.0f);
 		float connBaseOpacity = std::clamp(config.previewConnectorOpacity, 0.0f, 1.0f);
 
-		int maxTick = TICKS_PER_BEAT * 16;
-		for (const auto& [_, n] : score.notes)
-			maxTick = std::max(maxTick, n.tick);
-		for (const auto& wp : score.waypoints)
-			maxTick = std::max(maxTick, wp.tick);
-		float totalDuration = std::max(1.0f, accumulateDuration(maxTick, TICKS_PER_BEAT, score.tempoChanges) + 2.0f);
-
-		float controlsH = ImGui::GetFrameHeightWithSpacing() * 2.0f + 12.0f;
-		ImVec2 availTotal = ImGui::GetContentRegionAvail();
-		ImVec2 stageAvail(availTotal.x, std::max(64.0f, availTotal.y - controlsH));
-		ImVec2 origin = ImGui::GetCursorScreenPos();
-
-		StageLayout stage = computeStageLayout(origin, stageAvail);
-		ImDrawList* dl = ImGui::GetWindowDrawList();
+		StageLayout stage = computeStageLayout(origin, avail);
 		dl->PushClipRect(stage.canvasMin, stage.canvasMax, true);
 
 		// 1. Background (Default Aurora or custom image with Gaussian Blur + RGBA Mask, or Pure Black when disabled)
@@ -960,7 +1020,8 @@ namespace MikuMikuWorld
 		}
 
 		// 4. Compile GroupTimelines for all active (layer_id, sublayer_id) pairs
-		std::unordered_map<uint64_t, GroupTimeline> groupCache;
+		std::unordered_map<uint64_t, GroupTimeline> localGroupCache;
+		auto& groupCache = externalGroupCache ? *externalGroupCache : localGroupCache;
 		auto getGroup = [&](int layerId, int sublayerId) -> const GroupTimeline& {
 			uint64_t key = makeGroupKey(layerId, sublayerId);
 			auto it = groupCache.find(key);
@@ -1067,7 +1128,7 @@ namespace MikuMikuWorld
 				                                              : config.previewFlickDownParticles)
 				: (fx.isHold ? config.previewHoldParticles : config.previewTapParticles);
 
-			const float tickScale = fx.isHoldTick ? 0.55f : 1.0f;
+			const float tickScale = fx.isHoldTick ? 0.60f : 1.0f;
 			const float unitR = stage.receptorRadius * tickScale;
 			const float effectDur = fx.isHoldTick ? TICK_EFFECT_DURATION : BASE_EFFECT_DURATION;
 			const float t = fx.age / effectDur;
@@ -1172,12 +1233,13 @@ namespace MikuMikuWorld
 		};
 		std::unordered_map<uint64_t, ConnectorGroupBatch> connectorBatches;
 
-		struct ActiveHoldGlow
+		struct ActiveHoldSpray
 		{
+			int holdId;
+			float holdStartTime;
 			ImVec2 pos;
-			float vis;
 		};
-		std::vector<ActiveHoldGlow> activeHoldGlows;
+		std::vector<ActiveHoldSpray> activeHoldSprays;
 
 		for (const auto& [holdId, hold] : score.holdNotes)
 		{
@@ -1185,6 +1247,8 @@ namespace MikuMikuWorld
 			auto endIt = computedNotes.find(hold.hold_end.ID);
 			if (startIt == computedNotes.end() || endIt == computedNotes.end())
 				continue;
+
+			const float holdStartTime = startIt->second.noteTime;
 
 			std::vector<const ComputedNote*> chain;
 			chain.push_back(&startIt->second);
@@ -1218,10 +1282,6 @@ namespace MikuMikuWorld
 					const auto& group2 = getGroup(l2, s2);
 					rawVis *= group2.evaluateOpacity(currentTime, true);
 				}
-
-				float connAlpha = rawVis * connBaseOpacity;
-				if (connAlpha <= 0.01f)
-					continue;
 
 				float pA = c1->progress;
 				float lA = c1->sonolusLane;
@@ -1258,8 +1318,12 @@ namespace MikuMikuWorld
 						lA = std::lerp(c1->sonolusLane, c2->sonolusLane, timeFrac);
 					}
 					pA = 1.0f;
-					activeHoldGlows.push_back({ stage.receptorPos(lA), rawVis });
+					activeHoldSprays.push_back({ holdId, holdStartTime, stage.receptorPos(lA) });
 				}
+
+				float connAlpha = rawVis * connBaseOpacity;
+				if (connAlpha <= 0.01f)
+					continue;
 
 				// Skip segments completely behind portal or completely past judgment arc
 				if (pA <= 0.0f && pB <= 0.0f)
@@ -1318,7 +1382,8 @@ namespace MikuMikuWorld
 					float ls = std::lerp(lA, lB, u);
 					float ds = approachDistanceFactor(ps);
 					ImVec2 pt = stage.pointAt(ls, ds);
-					float hw = approachNoteRadius(ps, stage.baseNoteRadius, noteSizeScale) * DEFAULT_CONNECTOR_WIDTH_RATIO * connWidthScale;
+					// Connector width tied directly to Note Size (75% of previous ratio)
+					float hw = approachNoteRadius(ps, stage.baseNoteRadius, noteSizeScale) * DEFAULT_CONNECTOR_WIDTH_RATIO;
 
 					if (s > 0)
 					{
@@ -1361,11 +1426,11 @@ namespace MikuMikuWorld
 				if (batch.capsules.empty())
 					continue;
 
-				while (connectorFBOs.size() <= fboIdx)
+				while (fboPool.size() <= fboIdx)
 				{
-					connectorFBOs.push_back(std::make_unique<Framebuffer>(fboW, fboH));
+					fboPool.push_back(std::make_unique<Framebuffer>(fboW, fboH));
 				}
-				Framebuffer& fbo = *connectorFBOs[fboIdx++];
+				Framebuffer& fbo = *fboPool[fboIdx++];
 				if (fbo.getWidth() != fboW || fbo.getHeight() != fboH)
 				{
 					fbo.resize(fboW, fboH);
@@ -1407,35 +1472,57 @@ namespace MikuMikuWorld
 			glViewport(prevVp[0], prevVp[1], prevVp[2], prevVp[3]);
 		}
 
-		// Draw active hold glows on judgment arc
-		for (const auto& hg : activeHoldGlows)
+		// Draw exact Sonolus #NOTE_LINEAR_HOLD_GREEN spraying stars upward from active holds
+		if (texStar != 0 && !activeHoldSprays.empty())
 		{
-			if (texRingThick != 0)
+			constexpr float SPRAY_INTERVAL = 0.085f; // 20 staggered slots per ~1.7s cycle
+			constexpr float SPRAY_LIFETIME = 0.42f;
+			const float sprayUnit = stage.receptorRadius * 0.72f;
+			const ParticleColorSet& holdPs = config.previewHoldParticles;
+
+			for (const auto& sp : activeHoldSprays)
 			{
-				float rThick = stage.receptorRadius * 1.45f;
-				dl->AddImage(static_cast<ImTextureID>(texRingThick),
-				             ImVec2(hg.pos.x - rThick, hg.pos.y - rThick),
-				             ImVec2(hg.pos.x + rThick, hg.pos.y + rThick),
-				             ImVec2(0, 0), ImVec2(1, 1),
-				             colorToImU32(config.previewHoldParticles.ring, 0.70f * hg.vis));
-			}
-			if (texRingThin != 0)
-			{
-				float rThin = stage.receptorRadius * 1.132f;
-				dl->AddImage(static_cast<ImTextureID>(texRingThin),
-				             ImVec2(hg.pos.x - rThin, hg.pos.y - rThin),
-				             ImVec2(hg.pos.x + rThin, hg.pos.y + rThin),
-				             ImVec2(0, 0), ImVec2(1, 1),
-				             colorToImU32(WHITE_COL, 0.75f * hg.vis));
-			}
-			if (texGlowOrb != 0)
-			{
-				float rOrb = stage.receptorRadius * 0.85f;
-				dl->AddImage(static_cast<ImTextureID>(texGlowOrb),
-				             ImVec2(hg.pos.x - rOrb, hg.pos.y - rOrb),
-				             ImVec2(hg.pos.x + rOrb, hg.pos.y + rOrb),
-				             ImVec2(0, 0), ImVec2(1, 1),
-				             colorToImU32(WHITE_COL, 0.65f * hg.vis));
+				int firstSlot = static_cast<int>(std::floor((currentTime - SPRAY_LIFETIME) / SPRAY_INTERVAL));
+				int lastSlot  = static_cast<int>(std::floor(currentTime / SPRAY_INTERVAL));
+				for (int slot = firstSlot; slot <= lastSlot; ++slot)
+				{
+					float emitTime = static_cast<float>(slot) * SPRAY_INTERVAL;
+					if (emitTime < sp.holdStartTime - EPS)
+						continue;
+					float age = currentTime - emitTime;
+					if (age < 0.0f || age > SPRAY_LIFETIME)
+						continue;
+
+					float u = age / SPRAY_LIFETIME;
+					float moveEase = easeOutQuad(u);
+					float fadeEase = easeInCubic(u);
+					float alpha = 1.0f - fadeEase;
+
+					for (int p = 0; p < 2; ++p)
+					{
+						const Color& starCol = (p == 0) ? holdPs.star2 : holdPs.star1;
+						uint32_t seed = static_cast<uint32_t>(sp.holdId * 1301 + slot * 97 + p * 31 + 7);
+						float r1 = hash01(seed);
+						float r2 = hash01(seed + 1013u);
+						float r3 = hash01(seed + 2719u);
+						float r4 = 0.35f + 0.65f * hash01(seed + 4999u);
+
+						// Exact Particles.scp #NOTE_LINEAR_HOLD_GREEN equations:
+						// x: -1.5 + 3*r1 (linear), y: -2*r2 -> 4 + 2*r3 (outQuad, upward = -Y in screen space)
+						// w,h: 0.25*r4 -> 0.10*r4 (inCubic), a: 1 -> 0 (inCubic)
+						float offX = (-1.5f + 3.0f * r1) * sprayUnit;
+						float ySonolus = std::lerp(-1.2f * r2, 4.0f + 2.0f * r3, moveEase);
+						float offY = -ySonolus * sprayUnit;
+						float halfSz = std::lerp(0.25f, 0.10f, fadeEase) * r4 * stage.receptorRadius;
+
+						ImVec2 starPos(sp.pos.x + offX, sp.pos.y + offY);
+						dl->AddImage(static_cast<ImTextureID>(texStar),
+						             ImVec2(starPos.x - halfSz, starPos.y - halfSz),
+						             ImVec2(starPos.x + halfSz, starPos.y + halfSz),
+						             ImVec2(0, 0), ImVec2(1, 1),
+						             colorToImU32(starCol, alpha));
+					}
+				}
 			}
 		}
 
@@ -1620,7 +1707,549 @@ namespace MikuMikuWorld
 		}
 
 		dl->PopClipRect();
-		ImGui::Dummy(stageAvail);
+	}
+
+	bool ScorePreviewWindow::startVideoExport(const ScoreContext& context, float totalDuration)
+	{
+		stopVideoExport(true);
+
+		std::string ffmpegPath = findFFmpegExecutable();
+		if (ffmpegPath.empty())
+		{
+			videoExport.finished = true;
+			videoExport.succeeded = false;
+			videoExport.statusMessage = "FFmpeg not found. Install FFmpeg (in PATH) or place ffmpeg.exe next to MikuMikuWorld.exe.";
+			return false;
+		}
+
+		IO::FileDialog saveDlg("Export Preview Video", Application::windowState.windowHandle);
+		std::string baseName = context.workingData.filename.empty()
+			? "preview"
+			: IO::File::getFilenameWithoutExtension(context.workingData.filename);
+		saveDlg.inputFilename = baseName + ".mp4";
+		saveDlg.defaultExtension = ".mp4";
+		if (saveDlg.saveFile() != IO::FileDialogResult::OK || saveDlg.outputFilename.empty())
+			return false;
+
+		videoExport.outputPath = saveDlg.outputFilename;
+		videoExport.width  = (videoExport.resolutionIndex == 1) ? 1920 : 1280;
+		videoExport.height = (videoExport.resolutionIndex == 1) ? 1080 : 720;
+		videoExport.fps    = (videoExport.fpsIndex == 0) ? 30 : 60;
+
+		float startT = videoExport.useCustomRange ? std::clamp(videoExport.rangeStart, 0.0f, totalDuration) : 0.0f;
+		float endT   = videoExport.useCustomRange ? std::clamp(videoExport.rangeEnd, startT + 0.1f, totalDuration) : totalDuration;
+		videoExport.rangeStart = startT;
+		videoExport.rangeEnd = endT;
+
+		float dur = std::max(0.1f, endT - startT);
+		videoExport.totalFrames = std::max(1, static_cast<int>(std::ceil(dur * static_cast<float>(videoExport.fps))));
+		videoExport.currentFrame = 0;
+
+		const std::string& musicPath = context.workingData.musicFilename;
+		bool useAudio = videoExport.includeAudio && !musicPath.empty() && IO::File::exists(musicPath);
+		float musicOffsetSec = context.workingData.musicOffset / 1000.0f;
+		float audioStart = startT - musicOffsetSec;
+
+		std::ostringstream cmd;
+		cmd << std::fixed << std::setprecision(4);
+		cmd << "\"" << ffmpegPath << "\" -y -loglevel error"
+		    << " -f rawvideo -pix_fmt rgb24 -s " << videoExport.width << "x" << videoExport.height
+		    << " -r " << videoExport.fps << " -i pipe:0";
+
+		if (useAudio)
+		{
+			if (audioStart > 0.001f)
+				cmd << " -ss " << audioStart;
+			cmd << " -i \"" << musicPath << "\"";
+		}
+
+		cmd << " -vf vflip";
+		if (useAudio && audioStart < -0.001f)
+		{
+			int delayMs = static_cast<int>(std::round(-audioStart * 1000.0f));
+			cmd << " -af \"adelay=" << delayMs << ":all=1\"";
+		}
+
+		cmd << " -map 0:v:0";
+		if (useAudio)
+		{
+			cmd << " -map 1:a:0 -c:a aac -b:a 192k -shortest";
+		}
+		cmd << " -c:v libx264 -preset fast -crf 18 -pix_fmt yuv420p -movflags +faststart"
+		    << " \"" << videoExport.outputPath << "\"";
+
+#ifdef _WIN32
+		SECURITY_ATTRIBUTES sa{};
+		sa.nLength = sizeof(sa);
+		sa.bInheritHandle = TRUE;
+		sa.lpSecurityDescriptor = nullptr;
+
+		HANDLE hReadPipe = nullptr;
+		HANDLE hWritePipe = nullptr;
+		if (!CreatePipe(&hReadPipe, &hWritePipe, &sa, 4 * 1024 * 1024))
+		{
+			videoExport.finished = true;
+			videoExport.succeeded = false;
+			videoExport.statusMessage = "Failed to create pipe for FFmpeg.";
+			return false;
+		}
+		SetHandleInformation(hWritePipe, HANDLE_FLAG_INHERIT, 0);
+
+		HANDLE hNul = CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_WRITE | FILE_SHARE_READ, &sa, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+
+		STARTUPINFOW si{};
+		si.cb = sizeof(si);
+		si.dwFlags = STARTF_USESTDHANDLES;
+		si.hStdInput = hReadPipe;
+		si.hStdOutput = hNul;
+		si.hStdError = hNul;
+
+		PROCESS_INFORMATION pi{};
+		std::wstring wCmd = IO::mbToWideStr(cmd.str());
+		std::vector<wchar_t> cmdBuf(wCmd.begin(), wCmd.end());
+		cmdBuf.push_back(L'\0');
+
+		BOOL ok = CreateProcessW(
+			nullptr,
+			cmdBuf.data(),
+			nullptr,
+			nullptr,
+			TRUE,
+			CREATE_NO_WINDOW,
+			nullptr,
+			nullptr,
+			&si,
+			&pi
+		);
+
+		CloseHandle(hReadPipe);
+		if (hNul != INVALID_HANDLE_VALUE)
+			CloseHandle(hNul);
+
+		if (!ok)
+		{
+			CloseHandle(hWritePipe);
+			videoExport.finished = true;
+			videoExport.succeeded = false;
+			videoExport.statusMessage = "Failed to launch FFmpeg process.";
+			return false;
+		}
+
+		CloseHandle(pi.hThread);
+		videoExport.pipeWriteHandle = hWritePipe;
+		videoExport.processHandle = pi.hProcess;
+#else
+		FILE* pipe = popen(cmd.str().c_str(), "w");
+		if (!pipe)
+		{
+			videoExport.finished = true;
+			videoExport.succeeded = false;
+			videoExport.statusMessage = "Failed to launch FFmpeg process.";
+			return false;
+		}
+		videoExport.pipeWriteHandle = pipe;
+#endif
+
+		videoExport.groupCache.clear();
+		videoExport.exportFBO = std::make_unique<Framebuffer>(
+			static_cast<unsigned int>(videoExport.width),
+			static_cast<unsigned int>(videoExport.height));
+		videoExport.frameBuffer.resize(static_cast<size_t>(videoExport.width) * static_cast<size_t>(videoExport.height) * 3);
+		videoExport.active = true;
+		videoExport.finished = false;
+		videoExport.succeeded = false;
+		videoExport.statusMessage = "Rendering preview video...";
+		videoExport.startWallTime = ImGui::GetTime();
+		return true;
+	}
+
+	void ScorePreviewWindow::stepVideoExport(const Score& score, std::unique_ptr<Renderer>& renderer)
+	{
+		if (!videoExport.active || !videoExport.exportFBO)
+			return;
+
+		// Render a bounded batch per UI tick (~30ms) so the window stays responsive
+		const double batchStart = ImGui::GetTime();
+		const int maxFramesPerTick = 8;
+		int framesThisTick = 0;
+
+		GLint prevFbo = 0;
+		GLint prevVp[4] = { 0, 0, 0, 0 };
+		GLint prevScissorBox[4] = { 0, 0, 0, 0 };
+		GLboolean prevScissor = glIsEnabled(GL_SCISSOR_TEST);
+		glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prevFbo);
+		glGetIntegerv(GL_VIEWPORT, prevVp);
+		glGetIntegerv(GL_SCISSOR_BOX, prevScissorBox);
+
+		ImDrawList exportDl(ImGui::GetDrawListSharedData());
+
+		while (videoExport.active && videoExport.currentFrame < videoExport.totalFrames && framesThisTick < maxFramesPerTick)
+		{
+			float frameTime = videoExport.rangeStart + static_cast<float>(videoExport.currentFrame) / static_cast<float>(videoExport.fps);
+
+			exportDl._ResetForNewFrame();
+			exportDl.PushTextureID(ImGui::GetIO().Fonts->TexID);
+			exportDl.PushClipRect(ImVec2(0.0f, 0.0f), ImVec2(static_cast<float>(videoExport.width), static_cast<float>(videoExport.height)));
+
+			renderStage(
+				&exportDl,
+				score,
+				frameTime,
+				ImVec2(0.0f, 0.0f),
+				ImVec2(static_cast<float>(videoExport.width), static_cast<float>(videoExport.height)),
+				renderer,
+				exportConnectorFBOs,
+				&videoExport.groupCache
+			);
+
+			ImDrawData drawData{};
+			drawData.Valid = true;
+			drawData.CmdLists.push_back(&exportDl);
+			drawData.CmdListsCount = 1;
+			drawData.TotalIdxCount = exportDl.IdxBuffer.Size;
+			drawData.TotalVtxCount = exportDl.VtxBuffer.Size;
+			drawData.DisplayPos = ImVec2(0.0f, 0.0f);
+			drawData.DisplaySize = ImVec2(static_cast<float>(videoExport.width), static_cast<float>(videoExport.height));
+			drawData.FramebufferScale = ImVec2(1.0f, 1.0f);
+
+			videoExport.exportFBO->bind();
+			glDisable(GL_SCISSOR_TEST);
+			glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+			glClear(GL_COLOR_BUFFER_BIT);
+
+			ImGui_ImplOpenGL3_RenderDrawData(&drawData);
+
+			videoExport.exportFBO->bind();
+			glPixelStorei(GL_PACK_ALIGNMENT, 1);
+			glReadPixels(0, 0, videoExport.width, videoExport.height, GL_RGB, GL_UNSIGNED_BYTE, videoExport.frameBuffer.data());
+
+			// Write raw RGB frame to FFmpeg stdin
+			bool writeOk = false;
+#ifdef _WIN32
+			HANDLE hWrite = static_cast<HANDLE>(videoExport.pipeWriteHandle);
+			const uint8_t* ptr = videoExport.frameBuffer.data();
+			size_t remaining = videoExport.frameBuffer.size();
+			writeOk = true;
+			while (remaining > 0)
+			{
+				DWORD written = 0;
+				DWORD chunk = static_cast<DWORD>(std::min<size_t>(remaining, 1024 * 1024));
+				if (!WriteFile(hWrite, ptr, chunk, &written, nullptr) || written == 0)
+				{
+					writeOk = false;
+					break;
+				}
+				ptr += written;
+				remaining -= written;
+			}
+#else
+			FILE* pipe = static_cast<FILE*>(videoExport.pipeWriteHandle);
+			writeOk = (fwrite(videoExport.frameBuffer.data(), 1, videoExport.frameBuffer.size(), pipe) == videoExport.frameBuffer.size());
+#endif
+
+			if (!writeOk)
+			{
+				stopVideoExport(true);
+				videoExport.finished = true;
+				videoExport.succeeded = false;
+				videoExport.statusMessage = "FFmpeg pipe closed unexpectedly during export.";
+				break;
+			}
+
+			++videoExport.currentFrame;
+			++framesThisTick;
+
+			if (ImGui::GetTime() - batchStart > 0.030)
+				break;
+		}
+
+		glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(prevFbo));
+		glViewport(prevVp[0], prevVp[1], prevVp[2], prevVp[3]);
+		glScissor(prevScissorBox[0], prevScissorBox[1], prevScissorBox[2], prevScissorBox[3]);
+		if (prevScissor) glEnable(GL_SCISSOR_TEST); else glDisable(GL_SCISSOR_TEST);
+
+		if (videoExport.active && videoExport.currentFrame >= videoExport.totalFrames)
+		{
+			stopVideoExport(false);
+		}
+	}
+
+	void ScorePreviewWindow::stopVideoExport(bool cancelled)
+	{
+		bool wasActive = videoExport.active;
+		videoExport.active = false;
+		videoExport.groupCache.clear();
+		videoExport.exportFBO.reset();
+		videoExport.frameBuffer.clear();
+
+#ifdef _WIN32
+		if (videoExport.pipeWriteHandle)
+		{
+			CloseHandle(static_cast<HANDLE>(videoExport.pipeWriteHandle));
+			videoExport.pipeWriteHandle = nullptr;
+		}
+		if (videoExport.processHandle)
+		{
+			HANDLE hProc = static_cast<HANDLE>(videoExport.processHandle);
+			if (cancelled)
+			{
+				WaitForSingleObject(hProc, 2000);
+				TerminateProcess(hProc, 1);
+			}
+			else
+			{
+				WaitForSingleObject(hProc, 30000);
+			}
+			DWORD exitCode = 0;
+			GetExitCodeProcess(hProc, &exitCode);
+			CloseHandle(hProc);
+			videoExport.processHandle = nullptr;
+
+			if (wasActive)
+			{
+				videoExport.finished = true;
+				if (cancelled)
+				{
+					videoExport.succeeded = false;
+					videoExport.statusMessage = "Export cancelled.";
+					if (!videoExport.outputPath.empty())
+					{
+						try { std::filesystem::remove(IO::mbToWideStr(videoExport.outputPath)); } catch (...) {}
+					}
+				}
+				else if (exitCode == 0)
+				{
+					videoExport.succeeded = true;
+					videoExport.statusMessage = "Export complete: " + videoExport.outputPath;
+				}
+				else
+				{
+					videoExport.succeeded = false;
+					videoExport.statusMessage = "FFmpeg exited with code " + std::to_string(exitCode) + ".";
+				}
+			}
+		}
+#else
+		if (videoExport.pipeWriteHandle)
+		{
+			int rc = pclose(static_cast<FILE*>(videoExport.pipeWriteHandle));
+			videoExport.pipeWriteHandle = nullptr;
+			if (wasActive)
+			{
+				videoExport.finished = true;
+				videoExport.succeeded = (!cancelled && rc == 0);
+				videoExport.statusMessage = cancelled ? "Export cancelled." : (rc == 0 ? ("Export complete: " + videoExport.outputPath) : "FFmpeg failed.");
+			}
+		}
+#endif
+	}
+
+	void ScorePreviewWindow::drawExportVideoModal(ScoreContext& context, float currentTime, float totalDuration)
+	{
+		if (videoExport.openModal)
+		{
+			ImGui::OpenPopup("Export Preview Video###preview_export_modal");
+			videoExport.openModal = false;
+			if (!videoExport.active)
+			{
+				videoExport.finished = false;
+				videoExport.statusMessage.clear();
+				if (videoExport.rangeEnd <= videoExport.rangeStart || videoExport.rangeEnd > totalDuration)
+				{
+					videoExport.rangeStart = 0.0f;
+					videoExport.rangeEnd = totalDuration;
+				}
+			}
+		}
+
+		ImGui::SetNextWindowSize(ImVec2(460.0f, 0.0f), ImGuiCond_Always);
+		if (ImGui::BeginPopupModal("Export Preview Video###preview_export_modal", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+		{
+			if (videoExport.active)
+			{
+				float pct = (videoExport.totalFrames > 0)
+					? static_cast<float>(videoExport.currentFrame) / static_cast<float>(videoExport.totalFrames)
+					: 0.0f;
+				double elapsed = std::max(0.01, ImGui::GetTime() - videoExport.startWallTime);
+				double eta = (pct > 0.005f) ? (elapsed * (1.0 - pct) / pct) : 0.0;
+
+				ImGui::Text("Rendering %dx%d @ %d FPS...", videoExport.width, videoExport.height, videoExport.fps);
+				char overlay[96];
+				std::snprintf(overlay, sizeof(overlay), "Frame %d / %d (%.1f%%)",
+				              videoExport.currentFrame, videoExport.totalFrames, pct * 100.0f);
+				ImGui::ProgressBar(pct, ImVec2(-1.0f, 0.0f), overlay);
+				ImGui::Text("Elapsed: %.1fs   ETA: %.1fs", elapsed, eta);
+				ImGui::Spacing();
+				if (ImGui::Button("Cancel", ImVec2(120.0f, 0.0f)))
+				{
+					stopVideoExport(true);
+				}
+			}
+			else
+			{
+				static const char* resItems[] = { "1280 x 720 (720p)", "1920 x 1080 (1080p)" };
+				static const char* fpsItems[] = { "30 FPS", "60 FPS" };
+
+				ImGui::Combo("Resolution", &videoExport.resolutionIndex, resItems, 2);
+				ImGui::Combo("Frame Rate", &videoExport.fpsIndex, fpsItems, 2);
+
+				bool hasAudio = !context.workingData.musicFilename.empty() && IO::File::exists(context.workingData.musicFilename);
+				if (!hasAudio) ImGui::BeginDisabled();
+				ImGui::Checkbox("Include Music Audio", &videoExport.includeAudio);
+				if (!hasAudio)
+				{
+					ImGui::EndDisabled();
+					ImGui::SameLine();
+					ImGui::TextDisabled("(No music file loaded)");
+				}
+
+				ImGui::Checkbox("Custom Time Range", &videoExport.useCustomRange);
+				if (videoExport.useCustomRange)
+				{
+					ImGui::SetNextItemWidth(120.0f);
+					ImGui::InputFloat("Start (s)", &videoExport.rangeStart, 0.5f, 5.0f, "%.2f");
+					ImGui::SameLine();
+					if (ImGui::Button("Use Current##start"))
+						videoExport.rangeStart = currentTime;
+
+					ImGui::SetNextItemWidth(120.0f);
+					ImGui::InputFloat("End (s)", &videoExport.rangeEnd, 0.5f, 5.0f, "%.2f");
+					ImGui::SameLine();
+					if (ImGui::Button("Use Current##end"))
+						videoExport.rangeEnd = currentTime;
+
+					videoExport.rangeStart = std::clamp(videoExport.rangeStart, 0.0f, totalDuration);
+					videoExport.rangeEnd = std::clamp(videoExport.rangeEnd, videoExport.rangeStart + 0.1f, totalDuration);
+				}
+
+				if (videoExport.finished && !videoExport.statusMessage.empty())
+				{
+					ImGui::Separator();
+					ImVec4 col = videoExport.succeeded ? ImVec4(0.45f, 0.95f, 0.55f, 1.0f) : ImVec4(1.0f, 0.45f, 0.45f, 1.0f);
+					ImGui::TextColored(col, "%s", videoExport.statusMessage.c_str());
+				}
+
+				ImGui::Separator();
+				if (ImGui::Button("Render & Save MP4", ImVec2(160.0f, 0.0f)))
+				{
+					startVideoExport(context, totalDuration);
+				}
+				ImGui::SameLine();
+				if (ImGui::Button("Close", ImVec2(100.0f, 0.0f)))
+				{
+					ImGui::CloseCurrentPopup();
+				}
+			}
+
+			ImGui::EndPopup();
+		}
+	}
+
+	void ScorePreviewWindow::update(ScoreContext& context, ScoreEditorTimeline& timeline, std::unique_ptr<Renderer>& renderer)
+	{
+		updateBackgroundTexture();
+
+		const Score& score = context.score;
+		float currentTime = getCurrentTime(context, timeline);
+
+		int maxTick = TICKS_PER_BEAT * 16;
+		for (const auto& [_, n] : score.notes)
+			maxTick = std::max(maxTick, n.tick);
+		for (const auto& wp : score.waypoints)
+			maxTick = std::max(maxTick, wp.tick);
+		float totalDuration = std::max(1.0f, accumulateDuration(maxTick, TICKS_PER_BEAT, score.tempoChanges) + 2.0f);
+
+		// Advance active background video export batch if running
+		if (videoExport.active)
+		{
+			if (timeline.isPlaying())
+				timeline.setPlaying(context, false);
+			stepVideoExport(score, renderer);
+		}
+
+		float controlsH = ImGui::GetFrameHeightWithSpacing() * 2.0f + 12.0f;
+		ImVec2 availTotal = ImGui::GetContentRegionAvail();
+		ImVec2 stageAvail(availTotal.x, std::max(64.0f, availTotal.y - controlsH));
+		ImVec2 origin = ImGui::GetCursorScreenPos();
+
+		ImDrawList* dl = ImGui::GetWindowDrawList();
+		renderStage(dl, score, currentTime, origin, stageAvail, renderer, connectorFBOs, nullptr);
+
+		// Interactive stage canvas: LMB drag up/down to scrub time + mouse wheel scroll + arrow keys
+		ImGui::InvisibleButton("##preview_stage_canvas", stageAvail);
+		const bool canvasHovered = ImGui::IsItemHovered();
+		const bool windowFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+
+		if (!videoExport.active)
+		{
+			const ImGuiIO& io = ImGui::GetIO();
+
+			// 1. LMB drag on preview canvas to move time up/down
+			if (ImGui::IsItemActivated())
+			{
+				isCanvasDragging = true;
+				wasPlayingBeforeCanvasDrag = timeline.isPlaying();
+				if (wasPlayingBeforeCanvasDrag)
+				{
+					bool savedReturn = config.returnToLastSelectedTickOnPause;
+					config.returnToLastSelectedTickOnPause = false;
+					timeline.setPlaying(context, false);
+					config.returnToLastSelectedTickOnPause = savedReturn;
+				}
+			}
+			if (isCanvasDragging && ImGui::IsMouseDown(ImGuiMouseButton_Left))
+			{
+				float dy = io.MouseDelta.y;
+				if (std::abs(dy) > 0.01f)
+				{
+					float sensitivity = io.KeyShift ? 0.75f : 3.0f;
+					float deltaSec = -dy * (sensitivity / std::max(200.0f, stageAvail.y));
+					float newTime = std::clamp(currentTime + deltaSec, 0.0f, totalDuration);
+					timeline.seekToTime(context, newTime);
+					currentTime = newTime;
+				}
+			}
+			if (isCanvasDragging && (!ImGui::IsMouseDown(ImGuiMouseButton_Left) || ImGui::IsItemDeactivated()))
+			{
+				isCanvasDragging = false;
+				if (wasPlayingBeforeCanvasDrag)
+				{
+					timeline.setPlaying(context, true);
+					wasPlayingBeforeCanvasDrag = false;
+				}
+			}
+
+			// 2. Mouse wheel scrolling over preview canvas (matches timeline scroll direction)
+			if (canvasHovered && std::abs(io.MouseWheel) > 0.01f)
+			{
+				float step = io.KeyShift ? 0.05f : (io.KeyCtrl ? 1.0f : 0.25f);
+				float newTime = std::clamp(currentTime + io.MouseWheel * step, 0.0f, totalDuration);
+				timeline.seekToTime(context, newTime);
+				currentTime = newTime;
+			}
+
+			// 3. Left / Right arrow keys to slowly scroll backward / forward when Preview is focused
+			if ((windowFocused || canvasHovered) && !io.WantTextInput && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId))
+			{
+				bool leftHeld = ImGui::IsKeyDown(ImGuiKey_LeftArrow);
+				bool rightHeld = ImGui::IsKeyDown(ImGuiKey_RightArrow);
+				if (leftHeld != rightHeld)
+				{
+					if (timeline.isPlaying())
+					{
+						bool savedReturn = config.returnToLastSelectedTickOnPause;
+						config.returnToLastSelectedTickOnPause = false;
+						timeline.setPlaying(context, false);
+						config.returnToLastSelectedTickOnPause = savedReturn;
+					}
+					float speed = io.KeyShift ? 0.4f : (io.KeyCtrl ? 5.0f : 1.5f);
+					float dir = rightHeld ? 1.0f : -1.0f;
+					float newTime = std::clamp(currentTime + dir * speed * io.DeltaTime, 0.0f, totalDuration);
+					timeline.seekToTime(context, newTime);
+					currentTime = newTime;
+				}
+			}
+		}
 
 		// 11. Bottom Playback Bar (Row 1: Play/Pause, Stop, Time, Silent Scrub Slider with Waypoint Markers)
 		ImGui::Separator();
@@ -1765,5 +2394,14 @@ namespace MikuMikuWorld
 		ImGui::SameLine();
 
 		ImGui::Checkbox("Guides", &config.previewShowGuides);
+		ImGui::SameLine();
+		ImGui::PushID("prev_export_video");
+		if (ImGui::Button(IO::concat(ICON_FA_VIDEO, " Export Video").c_str()))
+		{
+			videoExport.openModal = true;
+		}
+		ImGui::PopID();
+
+		drawExportVideoModal(context, currentTime, totalDuration);
 	}
 }

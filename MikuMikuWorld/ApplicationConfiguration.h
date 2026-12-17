@@ -251,6 +251,12 @@ namespace MikuMikuWorld
 		/// @brief Enable or disable showing a warning glow around notes stacked on each other
 		bool drawNoteOverlapWarnGlow;
 
+		/// @brief Cached per-category file dialog directories
+		std::string lastChartDir{ "" };
+		std::string lastMusicDir{ "" };
+		std::string lastBackgroundDir{ "" };
+		std::string lastVideoExportDir{ "" };
+
 		InputConfiguration input;
 
 		/// @brief The list of recent files.

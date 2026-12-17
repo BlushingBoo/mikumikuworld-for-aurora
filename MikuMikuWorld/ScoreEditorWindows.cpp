@@ -2928,14 +2928,6 @@ namespace MikuMikuWorld
 						}
 						ImGui::NextColumn();
 
-						float connWidthPct = config.previewConnectorWidth * 100.0f;
-						UI::propertyLabel(getString("preview_connector_width"));
-						if (ImGui::SliderFloat("##settings_preview_conn_width", &connWidthPct, 25.0f, 200.0f, "%.0f%%"))
-						{
-							config.previewConnectorWidth = std::clamp(connWidthPct / 100.0f, 0.25f, 2.0f);
-						}
-						ImGui::NextColumn();
-
 						UI::addPercentSliderProperty(getString("preview_connector_opacity"), config.previewConnectorOpacity);
 						UI::addCheckboxProperty(getString("preview_show_guides"), config.previewShowGuides);
 						UI::endPropertyColumns();
