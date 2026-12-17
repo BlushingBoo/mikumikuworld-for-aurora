@@ -440,10 +440,23 @@ namespace MikuMikuWorld
 		}
 		ImGui::End();
 
-		if (ImGuiManager::focusTimelineOnStartup)
+		if (ImGuiManager::startupFocusTimelineFrames > 0)
 		{
-			ImGui::SetWindowFocus(IMGUI_TITLE(ICON_FA_MUSIC, "notes_timeline"));
-			ImGuiManager::focusTimelineOnStartup = false;
+			ImGuiWindow* timelineWin = ImGui::FindWindowByName(IMGUI_TITLE(ICON_FA_MUSIC, "notes_timeline"));
+			if (timelineWin)
+			{
+				if (timelineWin->DockNode)
+				{
+					timelineWin->DockNode->SelectedTabId = timelineWin->TabId;
+					if (timelineWin->DockNode->TabBar)
+					{
+						timelineWin->DockNode->TabBar->SelectedTabId = timelineWin->TabId;
+						timelineWin->DockNode->TabBar->NextSelectedTabId = timelineWin->TabId;
+					}
+				}
+				ImGui::FocusWindow(timelineWin);
+			}
+			--ImGuiManager::startupFocusTimelineFrames;
 		}
 
 #ifdef DEBUG

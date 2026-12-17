@@ -20,7 +20,7 @@ namespace MikuMikuWorld
 		float styleScale{ 1.0f };
 
 	  public:
-		inline static bool focusTimelineOnStartup{ false };
+		inline static int startupFocusTimelineFrames{ 3 };
 
 		ImGuiManager();
 

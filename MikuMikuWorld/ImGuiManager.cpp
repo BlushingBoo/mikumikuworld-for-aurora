@@ -274,7 +274,7 @@ namespace MikuMikuWorld
 			ImGui::DockBuilderDockWindow("###waypoints", bottomRightId);
 
 			ImGui::DockBuilderFinish(dockMainId);
-			focusTimelineOnStartup = true;
+			startupFocusTimelineFrames = 3;
 		}
 
 		ImGui::DockSpace(dockSpaceId, ImVec2(), ImGuiDockNodeFlags_PassthruCentralNode);
