@@ -2954,6 +2954,7 @@ namespace MikuMikuWorld
 
 						UI::addPercentSliderProperty(getString("preview_connector_opacity"), config.previewConnectorOpacity);
 						UI::addCheckboxProperty(getString("preview_show_guides"), config.previewShowGuides);
+						UI::addCheckboxProperty(getString("preview_lock_playback"), config.previewLockPlayback);
 						UI::endPropertyColumns();
 					}
 

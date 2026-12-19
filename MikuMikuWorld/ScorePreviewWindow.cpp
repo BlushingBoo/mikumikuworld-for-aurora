@@ -36,8 +36,9 @@ namespace MikuMikuWorld
 		constexpr float PORTAL_Y_RATIO = 0.115f;
 		constexpr float ARC_RADIUS_RATIO = 0.785f;
 		constexpr float PORTAL_RADIUS_RATIO = 0.068f;
-		constexpr float RECEPTOR_RADIUS_RATIO = 0.060f; // Fixed receptor radius (unaffected by Note Size)
-		constexpr float DEFAULT_NOTE_RADIUS_RATIO = 0.090f; // 1.5x larger default 100% note size
+		constexpr float RECEPTOR_RADIUS_RATIO = 0.051f; // 85% of previous 0.060f base receptor size (unaffected by Note Size)
+		constexpr float DEFAULT_PARTICLE_UNIT_RATIO = 0.084f; // 140% of previous 0.060f base particle unit (independent of Lane Balls Size)
+		constexpr float DEFAULT_NOTE_RADIUS_RATIO = 0.135f; // 150% of previous 0.090f base note size
 		constexpr float HOLD_TICK_SIZE_FACTOR = 0.70f; // In-game hold mids & hold ends are ~70% of editor size
 		constexpr float DEFAULT_CONNECTOR_WIDTH_RATIO = 0.42f; // 75% of previous width, tied directly to Note Size
 		constexpr float EPS = 1e-5f;
@@ -53,6 +54,7 @@ namespace MikuMikuWorld
 			float arcRadius;
 			float portalRadius;
 			float receptorRadius;
+			float particleBaseUnit;
 			float baseNoteRadius;
 
 			ImVec2 pointAt(float sonolusLane, float radiusFrac) const
@@ -101,6 +103,7 @@ namespace MikuMikuWorld
 			s.arcRadius = s.stageH * ARC_RADIUS_RATIO;
 			s.portalRadius = s.stageH * PORTAL_RADIUS_RATIO;
 			s.receptorRadius = s.stageH * RECEPTOR_RADIUS_RATIO;
+			s.particleBaseUnit = s.stageH * DEFAULT_PARTICLE_UNIT_RATIO;
 			s.baseNoteRadius = s.stageH * DEFAULT_NOTE_RADIUS_RATIO;
 			return s;
 		}
@@ -1133,7 +1136,7 @@ namespace MikuMikuWorld
 				: (fx.isHold ? config.previewHoldParticles : config.previewTapParticles);
 
 			const float tickScale = fx.isHoldTick ? 0.60f : 1.0f;
-			const float unitR = stage.receptorRadius * tickScale * particleSizeScale;
+			const float unitR = stage.particleBaseUnit * tickScale * particleSizeScale;
 			const float effectDur = fx.isHoldTick ? TICK_EFFECT_DURATION : BASE_EFFECT_DURATION;
 			const float t = fx.age / effectDur;
 
@@ -1213,8 +1216,8 @@ namespace MikuMikuWorld
 				if (ts >= 0.0f && ts <= 1.0f)
 				{
 					float sliceEase = easeOutQuart(ts);
-					float halfW = std::lerp(2.0f, 6.0f, sliceEase) * stage.receptorRadius * particleSizeScale;
-					float halfH = std::lerp(0.10f, 0.30f, sliceEase) * stage.receptorRadius * particleSizeScale;
+					float halfW = std::lerp(2.0f, 6.0f, sliceEase) * stage.particleBaseUnit * particleSizeScale;
+					float halfH = std::lerp(0.10f, 0.30f, sliceEase) * stage.particleBaseUnit * particleSizeScale;
 					float alpha = 1.0f - easeInQuad(ts);
 					float rot = (fx.flickDir == FlickType::Up || fx.flickDir == FlickType::Down) ? (PI * 0.5f) : 0.0f;
 					drawRotatedImage(dl, texSlice, fx.pos, halfW, halfH, rot, colorToImU32(WHITE_COL, alpha));
@@ -1237,11 +1240,15 @@ namespace MikuMikuWorld
 		};
 		std::unordered_map<uint64_t, ConnectorGroupBatch> connectorBatches;
 
+		constexpr float SPRAY_INTERVAL = 0.085f; // 20 staggered slots per ~1.7s cycle
+		constexpr float SPRAY_LIFETIME = 0.42f;
+
 		struct ActiveHoldSpray
 		{
 			int holdId;
 			float holdStartTime;
-			ImVec2 pos;
+			float holdEndTime;
+			std::vector<const ComputedNote*> chain;
 		};
 		std::vector<ActiveHoldSpray> activeHoldSprays;
 
@@ -1253,6 +1260,7 @@ namespace MikuMikuWorld
 				continue;
 
 			const float holdStartTime = startIt->second.noteTime;
+			const float holdEndTime = endIt->second.noteTime;
 
 			std::vector<const ComputedNote*> chain;
 			chain.push_back(&startIt->second);
@@ -1322,7 +1330,6 @@ namespace MikuMikuWorld
 						lA = std::lerp(c1->sonolusLane, c2->sonolusLane, timeFrac);
 					}
 					pA = 1.0f;
-					activeHoldSprays.push_back({ holdId, holdStartTime, stage.receptorPos(lA) });
 				}
 
 				float connAlpha = rawVis * connBaseOpacity;
@@ -1396,6 +1403,12 @@ namespace MikuMikuWorld
 					prevPt = pt;
 					prevW = hw;
 				}
+			}
+
+			// Keep holds active for spraying while currently held OR while recently-spawned stars finish flying out
+			if (currentTime >= holdStartTime - EPS && currentTime <= holdEndTime + SPRAY_LIFETIME + EPS)
+			{
+				activeHoldSprays.push_back({ holdId, holdStartTime, holdEndTime, std::move(chain) });
 			}
 		}
 
@@ -1476,35 +1489,79 @@ namespace MikuMikuWorld
 			glViewport(prevVp[0], prevVp[1], prevVp[2], prevVp[3]);
 		}
 
-		// Draw exact Sonolus #NOTE_LINEAR_HOLD_GREEN spraying stars inward toward the top portal from active holds
+		// 6b. Top-center spawn portal (drawn ABOVE hold connectors, BELOW notes & simlines)
+		dl->AddCircleFilled(stage.portal, stage.portalRadius * 1.42f, IM_COL32(200, 225, 255, 32), 40);
+		dl->AddCircle(stage.portal, stage.portalRadius * 1.24f, IM_COL32(215, 230, 250, 140), 40, 2.0f * pxScale);
+		dl->AddCircleFilled(stage.portal, stage.portalRadius, IM_COL32(5, 8, 16, 255), 40);
+		dl->AddCircle(stage.portal, stage.portalRadius, IM_COL32(245, 250, 255, 235), 40, 3.5f * pxScale);
+		dl->AddCircle(stage.portal, stage.portalRadius * 0.82f, IM_COL32(190, 220, 255, 120), 36, 1.8f * pxScale);
+
+		// Draw independent Sonolus #NOTE_LINEAR_HOLD_GREEN spraying stars from each particle's own spawn position
+		// at emitTime, aiming roughly toward the center of the top sphere so zigzag holds don't drag flying stars sideways!
 		if (texStar != 0 && !activeHoldSprays.empty())
 		{
-			constexpr float SPRAY_INTERVAL = 0.085f; // 20 staggered slots per ~1.7s cycle
-			constexpr float SPRAY_LIFETIME = 0.42f;
-			const float sprayUnit = stage.receptorRadius * 0.72f * particleSizeScale;
+			const float sprayUnit = stage.particleBaseUnit * 0.72f * particleSizeScale;
 			const ParticleColorSet& holdPs = config.previewHoldParticles;
 
 			for (const auto& sp : activeHoldSprays)
 			{
-				// Unit vector pointing radially INWARD from the active hold point toward the top sphere (portal)
-				float toPortalX = stage.portal.x - sp.pos.x;
-				float toPortalY = stage.portal.y - sp.pos.y;
-				float toPortalLen = std::max(1.0f, std::sqrt(toPortalX * toPortalX + toPortalY * toPortalY));
-				float dirX = toPortalX / toPortalLen;
-				float dirY = toPortalY / toPortalLen;
-				float perpX = -dirY;
-				float perpY = dirX;
+				if (sp.chain.size() < 2)
+					continue;
 
 				int firstSlot = static_cast<int>(std::floor((currentTime - SPRAY_LIFETIME) / SPRAY_INTERVAL));
 				int lastSlot  = static_cast<int>(std::floor(currentTime / SPRAY_INTERVAL));
 				for (int slot = firstSlot; slot <= lastSlot; ++slot)
 				{
 					float emitTime = static_cast<float>(slot) * SPRAY_INTERVAL;
-					if (emitTime < sp.holdStartTime - EPS)
+					if (emitTime < sp.holdStartTime - EPS || emitTime > sp.holdEndTime + EPS)
 						continue;
 					float age = currentTime - emitTime;
 					if (age < 0.0f || age > SPRAY_LIFETIME)
 						continue;
+
+					// Evaluate the hold's exact judgment-arc position at emitTime (independent of current zigzag position)
+					float spawnLane = sp.chain.front()->sonolusLane;
+					for (size_t ci = 0; ci + 1 < sp.chain.size(); ++ci)
+					{
+						const ComputedNote* c1 = sp.chain[ci];
+						const ComputedNote* c2 = sp.chain[ci + 1];
+						if (emitTime >= c1->noteTime - EPS && emitTime <= c2->noteTime + EPS)
+						{
+							const bool sameGrp = (c1->note->layer_id == c2->note->layer_id &&
+							                      c1->note->sublayer_id == c2->note->sublayer_id);
+							if (sameGrp)
+							{
+								const auto& grp = getGroup(c1->note->layer_id, c1->note->sublayer_id);
+								float emitScaled = grp.evaluateScaledTime(emitTime, false);
+								float dScaled = c2->noteScaled - c1->noteScaled;
+								if (dScaled > EPS)
+								{
+									float frac = std::clamp((emitScaled - c1->noteScaled) / dScaled, 0.0f, 1.0f);
+									spawnLane = std::lerp(c1->sonolusLane, c2->sonolusLane, frac);
+								}
+								else
+								{
+									spawnLane = c1->sonolusLane;
+								}
+							}
+							else
+							{
+								float frac = std::clamp((emitTime - c1->noteTime) / std::max(EPS, c2->noteTime - c1->noteTime), 0.0f, 1.0f);
+								spawnLane = std::lerp(c1->sonolusLane, c2->sonolusLane, frac);
+							}
+							break;
+						}
+					}
+
+					ImVec2 spawnPos = stage.receptorPos(spawnLane);
+					float toPortalX = stage.portal.x - spawnPos.x;
+					float toPortalY = stage.portal.y - spawnPos.y;
+					float toPortalLen = std::max(1.0f, std::sqrt(toPortalX * toPortalX + toPortalY * toPortalY));
+					float baseDirX = toPortalX / toPortalLen;
+					float baseDirY = toPortalY / toPortalLen;
+					float basePerpX = -baseDirY;
+					float basePerpY = baseDirX;
+					float baseAngle = std::atan2(baseDirY, baseDirX);
 
 					float u = age / SPRAY_LIFETIME;
 					float moveEase = easeOutQuad(u);
@@ -1519,17 +1576,20 @@ namespace MikuMikuWorld
 						float r2 = hash01(seed + 1013u);
 						float r3 = hash01(seed + 2719u);
 						float r4 = 0.35f + 0.65f * hash01(seed + 4999u);
+						float r5 = hash01(seed + 7103u);
 
-						// Exact Particles.scp #NOTE_LINEAR_HOLD_GREEN equations oriented inward toward the portal:
-						// perp: -1.5 + 3*r1 (linear), along-portal: -1.2*r2 -> (4 + 2*r3) * starSprayDistScale (outQuad)
-						// w,h: 0.25*r4 -> 0.10*r4 (inCubic), a: 1 -> 0 (inCubic)
-						float offPerp  = (-1.5f + 3.0f * r1) * sprayUnit;
-						float offAlong = std::lerp(-1.2f * r2, (4.0f + 2.0f * r3) * starSprayDistScale, moveEase) * sprayUnit;
-						float halfSz   = std::lerp(0.25f, 0.10f, fadeEase) * r4 * stage.receptorRadius * particleSizeScale;
+						// Independent ballistic spray roughly aimed toward the center of the top portal sphere
+						// Base spray distance is 150% of previous (6.0 + 3.0*r3 vs 4.0 + 2.0*r3) at 100%
+						float starAngle = baseAngle + (-0.16f + 0.32f * r5);
+						float dirX = std::cos(starAngle);
+						float dirY = std::sin(starAngle);
+						float offPerp  = (-1.2f + 2.4f * r1) * sprayUnit;
+						float offAlong = std::lerp(-1.2f * r2, (6.0f + 3.0f * r3) * starSprayDistScale, moveEase) * sprayUnit;
+						float halfSz   = std::lerp(0.25f, 0.10f, fadeEase) * r4 * stage.particleBaseUnit * particleSizeScale;
 
 						ImVec2 starPos(
-							sp.pos.x + perpX * offPerp + dirX * offAlong,
-							sp.pos.y + perpY * offPerp + dirY * offAlong
+							spawnPos.x + basePerpX * offPerp + dirX * offAlong,
+							spawnPos.y + basePerpY * offPerp + dirY * offAlong
 						);
 						dl->AddImage(static_cast<ImTextureID>(texStar),
 						             ImVec2(starPos.x - halfSz, starPos.y - halfSz),
@@ -1651,14 +1711,7 @@ namespace MikuMikuWorld
 			}
 		}
 
-		// 9. Top-center spawn portal
-		dl->AddCircleFilled(stage.portal, stage.portalRadius * 1.42f, IM_COL32(200, 225, 255, 32), 40);
-		dl->AddCircle(stage.portal, stage.portalRadius * 1.24f, IM_COL32(215, 230, 250, 140), 40, 2.0f * pxScale);
-		dl->AddCircleFilled(stage.portal, stage.portalRadius, IM_COL32(5, 8, 16, 255), 40);
-		dl->AddCircle(stage.portal, stage.portalRadius, IM_COL32(245, 250, 255, 235), 40, 3.5f * pxScale);
-		dl->AddCircle(stage.portal, stage.portalRadius * 0.82f, IM_COL32(190, 220, 255, 120), 36, 1.8f * pxScale);
-
-		// 10. HUD: Current Segment Name (top-left) + Large Combo Display (upper-right)
+		// 9. HUD: Current Segment Name (top-left) + Large Combo Display (upper-right)
 		{
 			ImFont* font = ImGui::GetFont();
 
@@ -1749,7 +1802,14 @@ namespace MikuMikuWorld
 		videoExport.outputPath = saveDlg.outputFilename;
 		videoExport.width  = (videoExport.resolutionIndex == 1) ? 1920 : 1280;
 		videoExport.height = (videoExport.resolutionIndex == 1) ? 1080 : 720;
-		videoExport.fps    = (videoExport.fpsIndex == 0) ? 30 : 60;
+		if (videoExport.fpsIndex == 0)
+			videoExport.fps = 30;
+		else if (videoExport.fpsIndex == 1)
+			videoExport.fps = 60;
+		else if (videoExport.fpsIndex == 2)
+			videoExport.fps = 120;
+		else
+			videoExport.fps = std::clamp(videoExport.customFps, 1, 240);
 
 		float startT = videoExport.useCustomRange ? std::clamp(videoExport.rangeStart, 0.0f, totalDuration) : 0.0f;
 		float endT   = videoExport.useCustomRange ? std::clamp(videoExport.rangeEnd, startT + 0.1f, totalDuration) : totalDuration;
@@ -1790,8 +1850,16 @@ namespace MikuMikuWorld
 		{
 			cmd << " -map 1:a:0 -c:a aac -b:a 192k -shortest";
 		}
-		cmd << " -c:v libx264 -preset fast -crf 18 -pix_fmt yuv420p -movflags +faststart"
-		    << " \"" << videoExport.outputPath << "\"";
+		if (videoExport.codecIndex == 1)
+		{
+			cmd << " -c:v libx265 -preset fast -crf 20 -pix_fmt yuv420p -tag:v hvc1 -movflags +faststart"
+			    << " \"" << videoExport.outputPath << "\"";
+		}
+		else
+		{
+			cmd << " -c:v libx264 -preset fast -crf 18 -pix_fmt yuv420p -movflags +faststart"
+			    << " \"" << videoExport.outputPath << "\"";
+		}
 
 #ifdef _WIN32
 		SECURITY_ATTRIBUTES sa{};
@@ -2103,10 +2171,18 @@ namespace MikuMikuWorld
 			else
 			{
 				static const char* resItems[] = { "1280 x 720 (720p)", "1920 x 1080 (1080p)" };
-				static const char* fpsItems[] = { "30 FPS", "60 FPS" };
+				static const char* fpsItems[] = { "30 FPS", "60 FPS", "120 FPS", "Custom" };
+				static const char* codecItems[] = { "H.264 (MP4)", "H.265 / HEVC (MP4)" };
 
 				ImGui::Combo("Resolution", &videoExport.resolutionIndex, resItems, 2);
-				ImGui::Combo("Frame Rate", &videoExport.fpsIndex, fpsItems, 2);
+				ImGui::Combo("Frame Rate", &videoExport.fpsIndex, fpsItems, 4);
+				if (videoExport.fpsIndex == 3)
+				{
+					ImGui::SetNextItemWidth(120.0f);
+					ImGui::InputInt("Custom FPS", &videoExport.customFps, 1, 10);
+					videoExport.customFps = std::clamp(videoExport.customFps, 1, 240);
+				}
+				ImGui::Combo("Video Codec", &videoExport.codecIndex, codecItems, 2);
 
 				bool hasAudio = !context.workingData.musicFilename.empty() && IO::File::exists(context.workingData.musicFilename);
 				if (!hasAudio) ImGui::BeginDisabled();
@@ -2195,11 +2271,11 @@ namespace MikuMikuWorld
 		const bool canvasHovered = ImGui::IsItemHovered();
 		const bool windowFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
 
-		if (!videoExport.active)
+		if (!videoExport.active && !config.previewLockPlayback)
 		{
 			const ImGuiIO& io = ImGui::GetIO();
 
-			// 1. LMB drag on preview canvas to move time up/down
+			// 1. LMB drag on preview canvas to scrub time (pulling down advances time, matching note fall direction)
 			if (ImGui::IsItemActivated())
 			{
 				isCanvasDragging = true;
@@ -2218,7 +2294,7 @@ namespace MikuMikuWorld
 				if (std::abs(dy) > 0.01f)
 				{
 					float sensitivity = io.KeyShift ? 0.75f : 3.0f;
-					float deltaSec = -dy * (sensitivity / std::max(200.0f, stageAvail.y));
+					float deltaSec = dy * (sensitivity / std::max(200.0f, stageAvail.y));
 					float newTime = std::clamp(currentTime + deltaSec, 0.0f, totalDuration);
 					timeline.seekToTime(context, newTime);
 					currentTime = newTime;
@@ -2234,11 +2310,11 @@ namespace MikuMikuWorld
 				}
 			}
 
-			// 2. Mouse wheel scrolling over preview canvas (matches timeline scroll direction)
+			// 2. Mouse wheel scrolling over preview canvas (scrolling down advances time, matching note fall direction)
 			if (canvasHovered && std::abs(io.MouseWheel) > 0.01f)
 			{
 				float step = io.KeyShift ? 0.05f : (io.KeyCtrl ? 1.0f : 0.25f);
-				float newTime = std::clamp(currentTime + io.MouseWheel * step, 0.0f, totalDuration);
+				float newTime = std::clamp(currentTime - io.MouseWheel * step, 0.0f, totalDuration);
 				timeline.seekToTime(context, newTime);
 				currentTime = newTime;
 			}
@@ -2263,6 +2339,15 @@ namespace MikuMikuWorld
 					timeline.seekToTime(context, newTime);
 					currentTime = newTime;
 				}
+			}
+		}
+		else if (isCanvasDragging)
+		{
+			isCanvasDragging = false;
+			if (wasPlayingBeforeCanvasDrag)
+			{
+				timeline.setPlaying(context, true);
+				wasPlayingBeforeCanvasDrag = false;
 			}
 		}
 
@@ -2409,6 +2494,8 @@ namespace MikuMikuWorld
 		ImGui::SameLine();
 
 		ImGui::Checkbox("Guides", &config.previewShowGuides);
+		ImGui::SameLine();
+		ImGui::Checkbox("Lock Playback", &config.previewLockPlayback);
 		ImGui::SameLine();
 		ImGui::PushID("prev_export_video");
 		if (ImGui::Button(IO::concat(ICON_FA_VIDEO, " Export Video").c_str()))

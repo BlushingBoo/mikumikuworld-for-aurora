@@ -143,8 +143,9 @@ namespace MikuMikuWorld
 		float previewLaneBallSize{ 1.0f };
 		float previewStarSprayDistance{ 1.0f };
 		float previewConnectorWidth{ 1.0f };
-		float previewConnectorOpacity{ 0.60f };
+		float previewConnectorOpacity{ 0.50f };
 		bool previewShowGuides{ false };
+		bool previewLockPlayback{ false };
 		bool previewDrawBackground{ true };
 		std::string previewBackgroundImage{ "" };
 		float previewBackgroundBrightness{ 0.5f };

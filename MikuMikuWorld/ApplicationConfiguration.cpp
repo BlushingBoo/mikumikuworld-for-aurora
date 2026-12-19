@@ -132,8 +132,9 @@ namespace MikuMikuWorld
 			previewLaneBallSize = std::clamp(jsonIO::tryGetValue<float>(pCfg, "lane_ball_size", 1.0f), 0.25f, 2.0f);
 			previewStarSprayDistance = std::clamp(jsonIO::tryGetValue<float>(pCfg, "star_spray_distance", 1.0f), 0.25f, 2.0f);
 			previewConnectorWidth = std::clamp(jsonIO::tryGetValue<float>(pCfg, "connector_width", 1.0f), 0.25f, 2.0f);
-			previewConnectorOpacity = std::clamp(jsonIO::tryGetValue<float>(pCfg, "connector_opacity", 0.60f), 0.0f, 1.0f);
+			previewConnectorOpacity = std::clamp(jsonIO::tryGetValue<float>(pCfg, "connector_opacity", 0.50f), 0.0f, 1.0f);
 			previewShowGuides = jsonIO::tryGetValue<bool>(pCfg, "show_guides", false);
+			previewLockPlayback = jsonIO::tryGetValue<bool>(pCfg, "lock_playback", false);
 			previewDrawBackground = jsonIO::tryGetValue<bool>(pCfg, "draw_background", true);
 			previewBackgroundImage = jsonIO::tryGetValue<std::string>(pCfg, "background_image", "");
 			previewBackgroundBrightness = std::clamp(jsonIO::tryGetValue<float>(pCfg, "background_brightness", 0.5f), 0.0f, 1.0f);
@@ -409,6 +410,7 @@ namespace MikuMikuWorld
 			{ "connector_width", previewConnectorWidth },
 			{ "connector_opacity", previewConnectorOpacity },
 			{ "show_guides", previewShowGuides },
+			{ "lock_playback", previewLockPlayback },
 			{ "draw_background", previewDrawBackground },
 			{ "background_image", previewBackgroundImage },
 			{ "background_brightness", previewBackgroundBrightness },
@@ -508,8 +510,9 @@ namespace MikuMikuWorld
 		previewLaneBallSize = 1.0f;
 		previewStarSprayDistance = 1.0f;
 		previewConnectorWidth = 1.0f;
-		previewConnectorOpacity = 0.60f;
+		previewConnectorOpacity = 0.50f;
 		previewShowGuides = false;
+		previewLockPlayback = false;
 		previewDrawBackground = true;
 		previewBackgroundImage = "";
 		previewBackgroundBrightness = 0.5f;

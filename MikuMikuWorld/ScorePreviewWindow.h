@@ -93,7 +93,9 @@ namespace MikuMikuWorld
 			std::string statusMessage;
 			std::string outputPath;
 			int resolutionIndex{ 0 }; // 0 = 1280x720, 1 = 1920x1080
-			int fpsIndex{ 1 };        // 0 = 30, 1 = 60
+			int fpsIndex{ 1 };        // 0 = 30, 1 = 60, 2 = 120, 3 = Custom
+			int customFps{ 60 };
+			int codecIndex{ 0 };      // 0 = H.264 (libx264), 1 = H.265 / HEVC (libx265)
 			bool useCustomRange{ false };
 			float rangeStart{ 0.0f };
 			float rangeEnd{ 10.0f };

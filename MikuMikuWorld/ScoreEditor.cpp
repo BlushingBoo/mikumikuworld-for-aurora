@@ -514,6 +514,51 @@ namespace MikuMikuWorld
 		UI::setWindowTitle(windowUntitled);
 	}
 
+	namespace
+	{
+		std::string stripAutosaveSuffix(const std::string& filename)
+		{
+			if (filename.empty())
+				return filename;
+
+			std::filesystem::path p(filename);
+			std::string stem = p.stem().string();
+			bool changed = false;
+
+			while (true)
+			{
+				std::string lowerStem = stem;
+				std::transform(lowerStem.begin(), lowerStem.end(), lowerStem.begin(),
+				               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+
+				constexpr const char* suffix1 = "_autosave";
+				constexpr size_t len1 = 9;
+				constexpr const char* suffix2 = "autosave";
+				constexpr size_t len2 = 8;
+
+				if (lowerStem.size() > len1 && lowerStem.compare(lowerStem.size() - len1, len1, suffix1) == 0)
+				{
+					stem.erase(stem.size() - len1);
+					changed = true;
+				}
+				else if (lowerStem.size() > len2 && lowerStem.compare(lowerStem.size() - len2, len2, suffix2) == 0)
+				{
+					stem.erase(stem.size() - len2);
+					changed = true;
+				}
+				else
+				{
+					break;
+				}
+			}
+
+			if (!changed)
+				return filename;
+
+			return (p.parent_path() / (stem + p.extension().string())).string();
+		}
+	}
+
 	void ScoreEditor::loadScore(const std::string filename)
 	{
 		if (!IO::File::exists(filename))
@@ -535,13 +580,17 @@ namespace MikuMikuWorld
 			context.selectedLayer = 0;
 			context.history.clear();
 			context.score = deserializeScore(filename);
-			context.workingData = EditorScoreData(context.score.metadata, filename);
+
+			// If loading an autosave file (e.g. "Chart_autosave.gz"), target the non-autosave file on manual save
+			// so Save writes to "Chart.gz" and AutoSave continues writing to "Chart_autosave.gz"
+			const std::string targetFilename = stripAutosaveSuffix(filename);
+			context.workingData = EditorScoreData(context.score.metadata, targetFilename);
 			context.scoreStats.calculateStats(context.score, context.cursorTick);
 			timeline.calculateMaxOffsetFromScore(context.score);
 			context.audio.setMusicOffset(context.getTimeAtCurrentTick(), context.workingData.musicOffset);
 
-			// Just loaded an existing score; nothing to save yet
-			context.upToDate = true;
+			// Just loaded an existing score; mark dirty if loaded from an autosave so user knows to save back to main chart
+			context.upToDate = (targetFilename == filename);
 
 			UI::setWindowTitle((context.workingData.filename.size()
 								? IO::File::getFilename(context.workingData.filename)
@@ -1019,7 +1068,7 @@ namespace MikuMikuWorld
 		context.score.metadata = context.workingData.toScoreMetadata();
 		context.score.metadata.laneExtension = laneExtension;
 
-		std::filesystem::path p(context.workingData.filename);
+		std::filesystem::path p(stripAutosaveSuffix(context.workingData.filename));
 		std::filesystem::path parent = p.parent_path();
 		std::string stem = p.stem().string();
 		std::string ext = p.extension().string();
