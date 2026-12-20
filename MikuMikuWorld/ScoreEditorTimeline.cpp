@@ -2081,6 +2081,30 @@ namespace MikuMikuWorld
 						sublayerID = it->second.sublayer_id;
 				}
 
+				// If the hovered node is part of a hold and NOT in a sublayer, collect all notes in that hold
+				std::vector<int> holdNoteIds;
+				if (sublayerID == 0 && noteID != -1)
+				{
+					if (auto noteIt = context.score.notes.find(noteID); noteIt != context.score.notes.end())
+					{
+						const Note& n = noteIt->second;
+						const int holdKey = (n.parentID != -1) ? n.parentID : n.ID;
+						if (auto holdIt = context.score.holdNotes.find(holdKey); holdIt != context.score.holdNotes.end())
+						{
+							const HoldNote& hold = holdIt->second;
+							if (context.score.notes.contains(hold.hold_start.ID))
+								holdNoteIds.push_back(hold.hold_start.ID);
+							for (const auto& step : hold.steps)
+							{
+								if (context.score.notes.contains(step.ID))
+									holdNoteIds.push_back(step.ID);
+							}
+							if (context.score.notes.contains(hold.hold_end.ID))
+								holdNoteIds.push_back(hold.hold_end.ID);
+						}
+					}
+				}
+
 				if (!ctrlDown)
 				{
 					context.selectedNotes.clear();
@@ -2098,6 +2122,11 @@ namespace MikuMikuWorld
 							if (ts.sublayer_id == sublayerID) context.selectedTimeSkips.insert(id);
 						for (const auto& [id, h] : context.score.hiders)
 							if (h.sublayer_id == sublayerID) context.selectedHiders.insert(id);
+					}
+					else if (!holdNoteIds.empty())
+					{
+						for (int id : holdNoteIds)
+							context.selectedNotes.insert(id);
 					}
 					else
 					{
@@ -2151,6 +2180,29 @@ namespace MikuMikuWorld
 								if (ts.sublayer_id == sublayerID) context.selectedTimeSkips.insert(id);
 							for (const auto& [id, h] : context.score.hiders)
 								if (h.sublayer_id == sublayerID) context.selectedHiders.insert(id);
+						}
+					}
+					else if (!holdNoteIds.empty())
+					{
+						bool allSelected = true;
+						for (int id : holdNoteIds)
+						{
+							if (!context.selectedNotes.contains(id))
+							{
+								allSelected = false;
+								break;
+							}
+						}
+
+						if (allSelected)
+						{
+							for (int id : holdNoteIds)
+								context.selectedNotes.erase(id);
+						}
+						else
+						{
+							for (int id : holdNoteIds)
+								context.selectedNotes.insert(id);
 						}
 					}
 					else

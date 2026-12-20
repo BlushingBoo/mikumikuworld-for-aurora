@@ -31,10 +31,10 @@ namespace MikuMikuWorld
 	namespace
 	{
 		constexpr float PI = 3.14159265358979323846f;
-		constexpr float LANE_ANGLE_DEG = 16.0f; // 9 receptors: -4..+4 -> -64..+64 deg
+		constexpr float LANE_ANGLE_DEG = 15.40f; // 9 receptors: -4..+4 -> -61.6..+61.6 deg (calibrated to in-game bowl)
 		constexpr float LANE_ANGLE_RAD = LANE_ANGLE_DEG * PI / 180.0f;
-		constexpr float PORTAL_Y_RATIO = 0.115f;
-		constexpr float ARC_RADIUS_RATIO = 0.785f;
+		constexpr float PORTAL_Y_RATIO = 0.098f;
+		constexpr float ARC_RADIUS_RATIO = 0.822f;
 		constexpr float PORTAL_RADIUS_RATIO = 0.068f;
 		constexpr float RECEPTOR_RADIUS_RATIO = 0.051f; // 85% of previous 0.060f base receptor size (unaffected by Note Size)
 		constexpr float DEFAULT_PARTICLE_UNIT_RATIO = 0.084f; // 140% of previous 0.060f base particle unit (independent of Lane Balls Size)
@@ -182,7 +182,8 @@ namespace MikuMikuWorld
 					catch (...) {}
 				}
 			}
-			return std::max(0.15f, 7.5f / std::max(0.5f, spd));
+			// Calibrated +45% faster than previous 7.5/spd so Speed 10 matches in-game Speed 10
+			return std::max(0.10f, (7.5f / 1.45f) / std::max(0.5f, spd));
 		}
 
 		float hash01(uint32_t x)
@@ -1240,8 +1241,8 @@ namespace MikuMikuWorld
 		};
 		std::unordered_map<uint64_t, ConnectorGroupBatch> connectorBatches;
 
-		constexpr float SPRAY_INTERVAL = 0.085f; // 20 staggered slots per ~1.7s cycle
-		constexpr float SPRAY_LIFETIME = 0.42f;
+		constexpr float SPRAY_INTERVAL = 0.065f; // Lively continuous stream of spraying stars
+		constexpr float SPRAY_LIFETIME = 0.28f;  // Faster in-game spray travel speed
 
 		struct ActiveHoldSpray
 		{
@@ -1564,7 +1565,8 @@ namespace MikuMikuWorld
 					float baseAngle = std::atan2(baseDirY, baseDirX);
 
 					float u = age / SPRAY_LIFETIME;
-					float moveEase = easeOutQuad(u);
+					// Almost linear travel (subtle 20% easeOutQuad blend) so stars stay fast instead of stalling near the end
+					float moveEase = 0.80f * u + 0.20f * easeOutQuad(u);
 					float fadeEase = easeInCubic(u);
 					float alpha = 1.0f - fadeEase;
 
@@ -1578,13 +1580,12 @@ namespace MikuMikuWorld
 						float r4 = 0.35f + 0.65f * hash01(seed + 4999u);
 						float r5 = hash01(seed + 7103u);
 
-						// Independent ballistic spray roughly aimed toward the center of the top portal sphere
-						// Base spray distance is 150% of previous (6.0 + 3.0*r3 vs 4.0 + 2.0*r3) at 100%
-						float starAngle = baseAngle + (-0.16f + 0.32f * r5);
+						// Independent ballistic spray from a wider spawn area at the receptor, moving almost linearly toward top portal
+						float starAngle = baseAngle + (-0.14f + 0.28f * r5);
 						float dirX = std::cos(starAngle);
 						float dirY = std::sin(starAngle);
-						float offPerp  = (-1.2f + 2.4f * r1) * sprayUnit;
-						float offAlong = std::lerp(-1.2f * r2, (6.0f + 3.0f * r3) * starSprayDistScale, moveEase) * sprayUnit;
+						float offPerp  = (-2.2f + 4.4f * r1) * sprayUnit;
+						float offAlong = std::lerp(-1.5f * r2, (6.0f + 3.0f * r3) * starSprayDistScale, moveEase) * sprayUnit;
 						float halfSz   = std::lerp(0.25f, 0.10f, fadeEase) * r4 * stage.particleBaseUnit * particleSizeScale;
 
 						ImVec2 starPos(
