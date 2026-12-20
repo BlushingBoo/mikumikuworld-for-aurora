@@ -17,8 +17,10 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <sstream>
 #include <iomanip>
+#include <unordered_set>
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -943,6 +945,304 @@ namespace MikuMikuWorld
 #endif
 			return "";
 		}
+
+		float getBaseSeVolume(const std::string& seName)
+		{
+			if (seName.rfind("tick", 0) == 0)
+				return 0.90f;
+			if (seName.rfind("connect", 0) == 0)
+				return 0.70f;
+			return 0.75f; // perfect*, flick*
+		}
+
+		// Mixes music (aligned with musicOffset) + all chart note hit SFX & hold connector SFX
+		// into a 48kHz stereo 16-bit PCM WAV covering [startT, endT].
+		bool buildMixedExportAudioWav(
+			const ScoreContext& context,
+			float startT,
+			float endT,
+			bool includeMusic,
+			bool includeSfx,
+			const std::string& outWavPath)
+		{
+			constexpr uint32_t OUT_RATE = 48000;
+			constexpr uint16_t OUT_CH = 2;
+			const double dur = std::max(0.1, static_cast<double>(endT) - static_cast<double>(startT));
+			const size_t totalFrames = static_cast<size_t>(std::ceil(dur * static_cast<double>(OUT_RATE)));
+			if (totalFrames == 0)
+				return false;
+
+			std::vector<float> mix(totalFrames * OUT_CH, 0.0f);
+
+			auto sampleBufferStereo = [](const Audio::SoundBuffer& sb, double srcFrame, float& outL, float& outR) {
+				if (srcFrame < 0.0 || sb.frameCount == 0 || !sb.samples)
+				{
+					outL = outR = 0.0f;
+					return;
+				}
+				const size_t i0 = static_cast<size_t>(srcFrame);
+				if (i0 >= static_cast<size_t>(sb.frameCount))
+				{
+					outL = outR = 0.0f;
+					return;
+				}
+				const size_t i1 = std::min(i0 + 1, static_cast<size_t>(sb.frameCount - 1));
+				const float frac = static_cast<float>(srcFrame - static_cast<double>(i0));
+				constexpr float INV_S16 = 1.0f / 32768.0f;
+				const uint32_t ch = sb.channelCount;
+				if (ch == 1)
+				{
+					float v = std::lerp(static_cast<float>(sb.samples[i0]), static_cast<float>(sb.samples[i1]), frac) * INV_S16;
+					outL = outR = v;
+				}
+				else
+				{
+					outL = std::lerp(static_cast<float>(sb.samples[i0 * ch]),     static_cast<float>(sb.samples[i1 * ch]),     frac) * INV_S16;
+					outR = std::lerp(static_cast<float>(sb.samples[i0 * ch + 1]), static_cast<float>(sb.samples[i1 * ch + 1]), frac) * INV_S16;
+				}
+			};
+
+			const float masterVol = std::clamp(config.masterVolume, 0.0f, 1.0f);
+
+			// 1. Mix background music (already decoded in context.audio.musicBuffer)
+			if (includeMusic && context.audio.musicBuffer.isValid())
+			{
+				const Audio::SoundBuffer& mb = context.audio.musicBuffer;
+				const float bgmGain = std::clamp(config.bgmVolume, 0.0f, 1.0f) * masterVol;
+				if (bgmGain > 1e-4f)
+				{
+					const double musicOffsetSec = static_cast<double>(context.workingData.musicOffset) / 1000.0;
+					const double rateRatio = static_cast<double>(mb.sampleRate) / static_cast<double>(OUT_RATE);
+					for (size_t f = 0; f < totalFrames; ++f)
+					{
+						double chartT = static_cast<double>(startT) + static_cast<double>(f) / static_cast<double>(OUT_RATE);
+						double musicT = chartT - musicOffsetSec;
+						if (musicT < 0.0)
+							continue;
+						double srcF = musicT * static_cast<double>(mb.sampleRate);
+						if (srcF >= static_cast<double>(mb.frameCount))
+							break;
+						float sL = 0.0f, sR = 0.0f;
+						sampleBufferStereo(mb, srcF, sL, sR);
+						mix[f * 2 + 0] += sL * bgmGain;
+						mix[f * 2 + 1] += sR * bgmGain;
+					}
+					(void)rateRatio;
+				}
+			}
+
+			// 2. Mix chart sound effects (note hits + hold connector loops) matching ScoreEditorTimeline::updateNoteSE()
+			if (includeSfx)
+			{
+				const float seMasterGain = std::clamp(config.seVolume, 0.0f, 1.0f) * masterVol;
+				if (seMasterGain > 1e-4f)
+				{
+					std::string packName = "01";
+					size_t profIdx = context.audio.getSoundEffectsProfileIndex();
+					if (profIdx < Audio::soundEffectsProfileNames.size())
+						packName = Audio::soundEffectsProfileNames[profIdx];
+					else if (!Audio::soundEffectsProfileNames.empty())
+						packName = Audio::soundEffectsProfileNames[0];
+
+					const std::string seDir = Application::getAppDir() + "res\\sound\\" + packName + "\\";
+					std::unordered_map<std::string, std::unique_ptr<Audio::SoundBuffer>> seCache;
+					auto getSeBuffer = [&](const std::string& name) -> const Audio::SoundBuffer* {
+						if (name.empty())
+							return nullptr;
+						auto it = seCache.find(name);
+						if (it != seCache.end())
+							return (it->second && it->second->isValid()) ? it->second.get() : nullptr;
+
+						auto sb = std::make_unique<Audio::SoundBuffer>();
+						std::string file = seDir + name + ".mp3";
+						if (!IO::File::exists(file))
+							file = Application::getAppDir() + "res\\sound\\01\\" + name + ".mp3";
+						Audio::decodeAudioFile(file, *sb);
+						const Audio::SoundBuffer* ptr = sb->isValid() ? sb.get() : nullptr;
+						seCache.emplace(name, std::move(sb));
+						return ptr;
+					};
+
+					const Score& score = context.score;
+
+					// 2a. Single note hit SFX (deduplicated per tick + seName)
+					std::unordered_set<std::string> triggeredHits;
+					for (const auto& [id, note] : score.notes)
+					{
+						std::string_view seView = note.getSE(score);
+						if (seView.empty())
+							continue;
+						std::string seName(seView);
+						std::string dedupKey = std::to_string(note.tick) + "-" + seName;
+						if (!triggeredHits.insert(dedupKey).second)
+							continue;
+
+						double noteTime = static_cast<double>(accumulateDuration(note.tick, TICKS_PER_BEAT, score.tempoChanges));
+						double relStart = noteTime - static_cast<double>(startT);
+						const Audio::SoundBuffer* sb = getSeBuffer(seName);
+						if (!sb)
+							continue;
+
+						const double clipDur = static_cast<double>(sb->frameCount) / static_cast<double>(sb->sampleRate);
+						if (relStart >= dur || relStart + clipDur <= 0.0)
+							continue;
+
+						const float gain = getBaseSeVolume(seName) * seMasterGain;
+						const size_t outBegin = (relStart > 0.0) ? static_cast<size_t>(std::floor(relStart * OUT_RATE)) : 0;
+						const size_t outEnd = std::min(totalFrames, static_cast<size_t>(std::ceil((relStart + clipDur) * OUT_RATE)));
+						for (size_t f = outBegin; f < outEnd; ++f)
+						{
+							double localT = (static_cast<double>(f) / static_cast<double>(OUT_RATE)) - relStart;
+							if (localT < 0.0)
+								continue;
+							double srcF = localT * static_cast<double>(sb->sampleRate);
+							if (srcF >= static_cast<double>(sb->frameCount))
+								break;
+							float sL = 0.0f, sR = 0.0f;
+							sampleBufferStereo(*sb, srcF, sL, sR);
+							mix[f * 2 + 0] += sL * gain;
+							mix[f * 2 + 1] += sR * gain;
+						}
+					}
+
+					// 2b. Hold connector looping SFX (merge overlapping intervals per connectSE like EXTENDABLE pool)
+					std::unordered_map<std::string, std::vector<std::pair<double, double>>> connectIntervals;
+					for (const auto& [holdId, hold] : score.holdNotes)
+					{
+						auto startIt = score.notes.find(hold.hold_start.ID);
+						auto endIt = score.notes.find(hold.hold_end.ID);
+						if (startIt == score.notes.end() || endIt == score.notes.end())
+							continue;
+
+						std::vector<const Note*> chain;
+						chain.push_back(&startIt->second);
+						for (const auto& step : hold.steps)
+						{
+							if (step.step_type == HoldStepType::Skip)
+								continue;
+							auto sIt = score.notes.find(step.ID);
+							if (sIt != score.notes.end())
+								chain.push_back(&sIt->second);
+						}
+						chain.push_back(&endIt->second);
+
+						for (size_t i = 0; i + 1 < chain.size(); ++i)
+						{
+							const Note* n1 = chain[i];
+							const Note* n2 = chain[i + 1];
+							const char* connectSE = n2->connectorSfx == CustomSoundEffect::Alt2   ? SE_CONNECT2
+							                      : n2->connectorSfx == CustomSoundEffect::Alt3   ? SE_CONNECT3
+							                      : n2->connectorSfx == CustomSoundEffect::Alt4   ? SE_CONNECT4
+							                      : n2->connectorSfx == CustomSoundEffect::Mute   ? SE_NONE
+							                                                                      : SE_CONNECT;
+							if (!connectSE || connectSE[0] == '\0')
+								continue;
+
+							double t1 = static_cast<double>(accumulateDuration(n1->tick, TICKS_PER_BEAT, score.tempoChanges));
+							double t2 = static_cast<double>(accumulateDuration(n2->tick, TICKS_PER_BEAT, score.tempoChanges));
+							if (t2 <= t1 + 1e-4)
+								continue;
+							if (t2 <= static_cast<double>(startT) || t1 >= static_cast<double>(endT))
+								continue;
+							connectIntervals[connectSE].emplace_back(t1, t2);
+						}
+					}
+
+					for (auto& [seName, intervals] : connectIntervals)
+					{
+						const Audio::SoundBuffer* sb = getSeBuffer(seName);
+						if (!sb || sb->frameCount < 16)
+							continue;
+
+						std::sort(intervals.begin(), intervals.end());
+						std::vector<std::pair<double, double>> merged;
+						for (const auto& iv : intervals)
+						{
+							if (merged.empty() || iv.first > merged.back().second + 0.005)
+								merged.push_back(iv);
+							else
+								merged.back().second = std::max(merged.back().second, iv.second);
+						}
+
+						const double loopStart = (sb->frameCount > 8000) ? 3000.0 : 0.0;
+						const double loopEnd = (sb->frameCount > 8000) ? static_cast<double>(sb->frameCount - 3000) : static_cast<double>(sb->frameCount);
+						const double loopLen = std::max(1.0, loopEnd - loopStart);
+						const float gain = getBaseSeVolume(seName) * seMasterGain;
+
+						for (const auto& [t1, t2] : merged)
+						{
+							double rel1 = t1 - static_cast<double>(startT);
+							double rel2 = t2 - static_cast<double>(startT);
+							const size_t outBegin = (rel1 > 0.0) ? static_cast<size_t>(std::floor(rel1 * OUT_RATE)) : 0;
+							const size_t outEnd = std::min(totalFrames, static_cast<size_t>(std::ceil(rel2 * OUT_RATE)));
+							for (size_t f = outBegin; f < outEnd; ++f)
+							{
+								double outT = static_cast<double>(f) / static_cast<double>(OUT_RATE);
+								double localT = outT - rel1;
+								if (localT < 0.0)
+									continue;
+								double srcF = localT * static_cast<double>(sb->sampleRate);
+								if (srcF >= loopEnd)
+								{
+									srcF = loopStart + std::fmod(srcF - loopStart, loopLen);
+								}
+								// Short 5ms fade-out at release to prevent clicks
+								float env = 1.0f;
+								double remT = rel2 - outT;
+								if (remT < 0.005)
+									env = static_cast<float>(std::clamp(remT / 0.005, 0.0, 1.0));
+
+								float sL = 0.0f, sR = 0.0f;
+								sampleBufferStereo(*sb, srcF, sL, sR);
+								mix[f * 2 + 0] += sL * gain * env;
+								mix[f * 2 + 1] += sR * gain * env;
+							}
+						}
+					}
+				}
+			}
+
+			// 3. Write 16-bit PCM stereo WAV file
+			std::vector<int16_t> pcm(totalFrames * OUT_CH);
+			for (size_t i = 0; i < mix.size(); ++i)
+			{
+				float s = mix[i];
+				// Soft-clip peaks > 0.90 to avoid harsh digital clipping when many SFX stack
+				if (std::abs(s) > 0.90f)
+					s = std::copysign(0.90f + 0.10f * std::tanh((std::abs(s) - 0.90f) * 5.0f), s);
+				s = std::clamp(s, -1.0f, 1.0f);
+				pcm[i] = static_cast<int16_t>(std::lrintf(s * 32767.0f));
+			}
+
+			std::ofstream ofs(std::filesystem::path(IO::mbToWideStr(outWavPath)), std::ios::binary);
+			if (!ofs.is_open())
+				return false;
+
+			const uint32_t dataBytes = static_cast<uint32_t>(pcm.size() * sizeof(int16_t));
+			const uint32_t riffSize = 36 + dataBytes;
+			const uint32_t fmtSize = 16;
+			const uint16_t audioFmt = 1; // PCM
+			const uint16_t bitsPerSample = 16;
+			const uint32_t byteRate = OUT_RATE * OUT_CH * (bitsPerSample / 8);
+			const uint16_t blockAlign = OUT_CH * (bitsPerSample / 8);
+
+			ofs.write("RIFF", 4);
+			ofs.write(reinterpret_cast<const char*>(&riffSize), 4);
+			ofs.write("WAVE", 4);
+			ofs.write("fmt ", 4);
+			ofs.write(reinterpret_cast<const char*>(&fmtSize), 4);
+			ofs.write(reinterpret_cast<const char*>(&audioFmt), 2);
+			ofs.write(reinterpret_cast<const char*>(&OUT_CH), 2);
+			ofs.write(reinterpret_cast<const char*>(&OUT_RATE), 4);
+			ofs.write(reinterpret_cast<const char*>(&byteRate), 4);
+			ofs.write(reinterpret_cast<const char*>(&blockAlign), 2);
+			ofs.write(reinterpret_cast<const char*>(&bitsPerSample), 2);
+			ofs.write("data", 4);
+			ofs.write(reinterpret_cast<const char*>(&dataBytes), 4);
+			ofs.write(reinterpret_cast<const char*>(pcm.data()), static_cast<std::streamsize>(dataBytes));
+			ofs.flush();
+			return ofs.good();
+		}
 	}
 
 	void ScorePreviewWindow::renderStage(
@@ -1821,10 +2121,35 @@ namespace MikuMikuWorld
 		videoExport.totalFrames = std::max(1, static_cast<int>(std::ceil(dur * static_cast<float>(videoExport.fps))));
 		videoExport.currentFrame = 0;
 
-		const std::string& musicPath = context.workingData.musicFilename;
-		bool useAudio = videoExport.includeAudio && !musicPath.empty() && IO::File::exists(musicPath);
-		float musicOffsetSec = context.workingData.musicOffset / 1000.0f;
-		float audioStart = startT - musicOffsetSec;
+		const bool hasMusicLoaded = context.audio.musicBuffer.isValid();
+		const bool wantMusic = videoExport.includeAudio && hasMusicLoaded;
+		const bool wantSfx = videoExport.includeSfx;
+		bool useMixedAudio = false;
+		videoExport.tempAudioPath.clear();
+		videoExport.tempLogPath.clear();
+
+		std::string tempBase;
+		try
+		{
+			auto tmpDir = std::filesystem::temp_directory_path();
+			std::string stamp = std::to_string(static_cast<long long>(ImGui::GetTime() * 1000.0));
+			tempBase = IO::wideStringToMb((tmpDir / (L"mmw4a_export_" + IO::mbToWideStr(stamp))).wstring());
+		}
+		catch (...)
+		{
+			tempBase = videoExport.outputPath + ".tmp";
+		}
+
+		if (wantMusic || wantSfx)
+		{
+			videoExport.tempAudioPath = tempBase + ".wav";
+			useMixedAudio = buildMixedExportAudioWav(context, startT, endT, wantMusic, wantSfx, videoExport.tempAudioPath);
+			if (!useMixedAudio)
+			{
+				videoExport.tempAudioPath.clear();
+			}
+		}
+		videoExport.tempLogPath = tempBase + ".log";
 
 		std::ostringstream cmd;
 		cmd << std::fixed << std::setprecision(4);
@@ -1832,24 +2157,15 @@ namespace MikuMikuWorld
 		    << " -f rawvideo -pix_fmt rgb24 -s " << videoExport.width << "x" << videoExport.height
 		    << " -r " << videoExport.fps << " -i pipe:0";
 
-		if (useAudio)
+		if (useMixedAudio)
 		{
-			if (audioStart > 0.001f)
-				cmd << " -ss " << audioStart;
-			cmd << " -i \"" << musicPath << "\"";
+			cmd << " -i \"" << videoExport.tempAudioPath << "\"";
 		}
 
-		cmd << " -vf vflip";
-		if (useAudio && audioStart < -0.001f)
+		cmd << " -vf vflip -map 0:v:0";
+		if (useMixedAudio)
 		{
-			int delayMs = static_cast<int>(std::round(-audioStart * 1000.0f));
-			cmd << " -af \"adelay=" << delayMs << ":all=1\"";
-		}
-
-		cmd << " -map 0:v:0";
-		if (useAudio)
-		{
-			cmd << " -map 1:a:0 -c:a aac -b:a 192k -shortest";
+			cmd << " -map 1:a:0 -c:a aac -b:a 192k";
 		}
 		if (videoExport.codecIndex == 1)
 		{
@@ -1870,7 +2186,7 @@ namespace MikuMikuWorld
 
 		HANDLE hReadPipe = nullptr;
 		HANDLE hWritePipe = nullptr;
-		if (!CreatePipe(&hReadPipe, &hWritePipe, &sa, 4 * 1024 * 1024))
+		if (!CreatePipe(&hReadPipe, &hWritePipe, &sa, 16 * 1024 * 1024))
 		{
 			videoExport.finished = true;
 			videoExport.succeeded = false;
@@ -1880,13 +2196,16 @@ namespace MikuMikuWorld
 		SetHandleInformation(hWritePipe, HANDLE_FLAG_INHERIT, 0);
 
 		HANDLE hNul = CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_WRITE | FILE_SHARE_READ, &sa, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+		HANDLE hErrLog = CreateFileW(IO::mbToWideStr(videoExport.tempLogPath).c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+		if (hErrLog == INVALID_HANDLE_VALUE)
+			hErrLog = hNul;
 
 		STARTUPINFOW si{};
 		si.cb = sizeof(si);
 		si.dwFlags = STARTF_USESTDHANDLES;
 		si.hStdInput = hReadPipe;
 		si.hStdOutput = hNul;
-		si.hStdError = hNul;
+		si.hStdError = hErrLog;
 
 		PROCESS_INFORMATION pi{};
 		std::wstring wCmd = IO::mbToWideStr(cmd.str());
@@ -1907,6 +2226,8 @@ namespace MikuMikuWorld
 		);
 
 		CloseHandle(hReadPipe);
+		if (hErrLog != INVALID_HANDLE_VALUE && hErrLog != hNul)
+			CloseHandle(hErrLog);
 		if (hNul != INVALID_HANDLE_VALUE)
 			CloseHandle(hNul);
 
@@ -1952,18 +2273,32 @@ namespace MikuMikuWorld
 		if (!videoExport.active || !videoExport.exportFBO)
 			return;
 
-		// Render a bounded batch per UI tick (~30ms) so the window stays responsive
+		// Render a bounded batch per UI tick (~30ms) so the window stays responsive even at 1080p 120 FPS
 		const double batchStart = ImGui::GetTime();
-		const int maxFramesPerTick = 8;
+		const int maxFramesPerTick = (videoExport.width >= 1920) ? 2 : 4;
 		int framesThisTick = 0;
 
 		GLint prevFbo = 0;
 		GLint prevVp[4] = { 0, 0, 0, 0 };
 		GLint prevScissorBox[4] = { 0, 0, 0, 0 };
+		GLint prevPackAlign = 4;
+		GLint prevActiveTex = GL_TEXTURE0;
+		GLint prevTex2D = 0;
+		GLint prevProgram = 0;
+		GLint prevVao = 0;
+		GLint prevArrayBuf = 0;
+		GLint prevElemBuf = 0;
 		GLboolean prevScissor = glIsEnabled(GL_SCISSOR_TEST);
 		glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prevFbo);
 		glGetIntegerv(GL_VIEWPORT, prevVp);
 		glGetIntegerv(GL_SCISSOR_BOX, prevScissorBox);
+		glGetIntegerv(GL_PACK_ALIGNMENT, &prevPackAlign);
+		glGetIntegerv(GL_ACTIVE_TEXTURE, &prevActiveTex);
+		glGetIntegerv(GL_TEXTURE_BINDING_2D, &prevTex2D);
+		glGetIntegerv(GL_CURRENT_PROGRAM, &prevProgram);
+		glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &prevVao);
+		glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &prevArrayBuf);
+		glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING, &prevElemBuf);
 
 		ImDrawList exportDl(ImGui::GetDrawListSharedData());
 
@@ -1972,7 +2307,8 @@ namespace MikuMikuWorld
 			float frameTime = videoExport.rangeStart + static_cast<float>(videoExport.currentFrame) / static_cast<float>(videoExport.fps);
 
 			exportDl._ResetForNewFrame();
-			exportDl.PushTextureID(ImGui::GetIO().Fonts->TexID);
+			// ImGui 1.92+: use Fonts->TexRef (NOT TexID) and attach PlatformIO.Textures so dynamically baked font sizes upload safely!
+			exportDl.PushTexture(ImGui::GetIO().Fonts->TexRef);
 			exportDl.PushClipRect(ImVec2(0.0f, 0.0f), ImVec2(static_cast<float>(videoExport.width), static_cast<float>(videoExport.height)));
 
 			renderStage(
@@ -1988,20 +2324,21 @@ namespace MikuMikuWorld
 
 			ImDrawData drawData{};
 			drawData.Valid = true;
-			drawData.CmdLists.push_back(&exportDl);
-			drawData.CmdListsCount = 1;
-			drawData.TotalIdxCount = exportDl.IdxBuffer.Size;
-			drawData.TotalVtxCount = exportDl.VtxBuffer.Size;
 			drawData.DisplayPos = ImVec2(0.0f, 0.0f);
 			drawData.DisplaySize = ImVec2(static_cast<float>(videoExport.width), static_cast<float>(videoExport.height));
 			drawData.FramebufferScale = ImVec2(1.0f, 1.0f);
+			drawData.Textures = &ImGui::GetPlatformIO().Textures;
+			drawData.AddDrawList(&exportDl);
 
 			videoExport.exportFBO->bind();
 			glDisable(GL_SCISSOR_TEST);
 			glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
 			glClear(GL_COLOR_BUFFER_BIT);
 
-			ImGui_ImplOpenGL3_RenderDrawData(&drawData);
+			if (drawData.CmdListsCount > 0)
+			{
+				ImGui_ImplOpenGL3_RenderDrawData(&drawData);
+			}
 
 			videoExport.exportFBO->bind();
 			glPixelStorei(GL_PACK_ALIGNMENT, 1);
@@ -2011,10 +2348,11 @@ namespace MikuMikuWorld
 			bool writeOk = false;
 #ifdef _WIN32
 			HANDLE hWrite = static_cast<HANDLE>(videoExport.pipeWriteHandle);
+			HANDLE hProc = static_cast<HANDLE>(videoExport.processHandle);
 			const uint8_t* ptr = videoExport.frameBuffer.data();
 			size_t remaining = videoExport.frameBuffer.size();
-			writeOk = true;
-			while (remaining > 0)
+			writeOk = (hWrite != nullptr) && (hProc == nullptr || WaitForSingleObject(hProc, 0) != WAIT_OBJECT_0);
+			while (writeOk && remaining > 0)
 			{
 				DWORD written = 0;
 				DWORD chunk = static_cast<DWORD>(std::min<size_t>(remaining, 1024 * 1024));
@@ -2033,10 +2371,12 @@ namespace MikuMikuWorld
 
 			if (!writeOk)
 			{
+				std::string errMsg = "FFmpeg pipe closed unexpectedly during export.";
 				stopVideoExport(true);
 				videoExport.finished = true;
 				videoExport.succeeded = false;
-				videoExport.statusMessage = "FFmpeg pipe closed unexpectedly during export.";
+				if (videoExport.statusMessage == "Export cancelled.")
+					videoExport.statusMessage = errMsg;
 				break;
 			}
 
@@ -2047,10 +2387,17 @@ namespace MikuMikuWorld
 				break;
 		}
 
+		glPixelStorei(GL_PACK_ALIGNMENT, prevPackAlign);
 		glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(prevFbo));
 		glViewport(prevVp[0], prevVp[1], prevVp[2], prevVp[3]);
 		glScissor(prevScissorBox[0], prevScissorBox[1], prevScissorBox[2], prevScissorBox[3]);
 		if (prevScissor) glEnable(GL_SCISSOR_TEST); else glDisable(GL_SCISSOR_TEST);
+		glUseProgram(static_cast<GLuint>(prevProgram));
+		glBindVertexArray(static_cast<GLuint>(prevVao));
+		glBindBuffer(GL_ARRAY_BUFFER, static_cast<GLuint>(prevArrayBuf));
+		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLuint>(prevElemBuf));
+		glActiveTexture(static_cast<GLenum>(prevActiveTex));
+		glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(prevTex2D));
 
 		if (videoExport.active && videoExport.currentFrame >= videoExport.totalFrames)
 		{
@@ -2077,17 +2424,35 @@ namespace MikuMikuWorld
 			HANDLE hProc = static_cast<HANDLE>(videoExport.processHandle);
 			if (cancelled)
 			{
-				WaitForSingleObject(hProc, 2000);
-				TerminateProcess(hProc, 1);
+				if (WaitForSingleObject(hProc, 2000) == WAIT_TIMEOUT)
+					TerminateProcess(hProc, 1);
 			}
 			else
 			{
-				WaitForSingleObject(hProc, 30000);
+				WaitForSingleObject(hProc, 60000);
 			}
 			DWORD exitCode = 0;
 			GetExitCodeProcess(hProc, &exitCode);
 			CloseHandle(hProc);
 			videoExport.processHandle = nullptr;
+
+			std::string ffmpegErr;
+			if (!videoExport.tempLogPath.empty())
+			{
+				try
+				{
+					std::ifstream ifs(std::filesystem::path(IO::mbToWideStr(videoExport.tempLogPath)));
+					if (ifs.is_open())
+					{
+						std::ostringstream ss;
+						ss << ifs.rdbuf();
+						ffmpegErr = ss.str();
+						while (!ffmpegErr.empty() && (ffmpegErr.back() == '\n' || ffmpegErr.back() == '\r' || ffmpegErr.back() == ' '))
+							ffmpegErr.pop_back();
+					}
+				}
+				catch (...) {}
+			}
 
 			if (wasActive)
 			{
@@ -2095,7 +2460,7 @@ namespace MikuMikuWorld
 				if (cancelled)
 				{
 					videoExport.succeeded = false;
-					videoExport.statusMessage = "Export cancelled.";
+					videoExport.statusMessage = ffmpegErr.empty() ? "Export cancelled." : ("Export failed: " + ffmpegErr);
 					if (!videoExport.outputPath.empty())
 					{
 						try { std::filesystem::remove(IO::mbToWideStr(videoExport.outputPath)); } catch (...) {}
@@ -2109,7 +2474,9 @@ namespace MikuMikuWorld
 				else
 				{
 					videoExport.succeeded = false;
-					videoExport.statusMessage = "FFmpeg exited with code " + std::to_string(exitCode) + ".";
+					videoExport.statusMessage = ffmpegErr.empty()
+						? ("FFmpeg exited with code " + std::to_string(exitCode) + ".")
+						: ("FFmpeg error: " + ffmpegErr);
 				}
 			}
 		}
@@ -2126,6 +2493,17 @@ namespace MikuMikuWorld
 			}
 		}
 #endif
+
+		if (!videoExport.tempAudioPath.empty())
+		{
+			try { std::filesystem::remove(IO::mbToWideStr(videoExport.tempAudioPath)); } catch (...) {}
+			videoExport.tempAudioPath.clear();
+		}
+		if (!videoExport.tempLogPath.empty())
+		{
+			try { std::filesystem::remove(IO::mbToWideStr(videoExport.tempLogPath)); } catch (...) {}
+			videoExport.tempLogPath.clear();
+		}
 	}
 
 	void ScorePreviewWindow::drawExportVideoModal(ScoreContext& context, float currentTime, float totalDuration)
@@ -2146,8 +2524,12 @@ namespace MikuMikuWorld
 			}
 		}
 
-		ImGui::SetNextWindowSize(ImVec2(460.0f, 0.0f), ImGuiCond_Always);
-		if (ImGui::BeginPopupModal("Export Preview Video###preview_export_modal", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+		// Pin modal to main viewport (required when ImGuiConfigFlags_ViewportsEnable is active so controls work reliably)
+		ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetWorkCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+		ImGui::SetNextWindowSize(ImVec2(500.0f, 0.0f), ImGuiCond_Always);
+		ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
+
+		if (ImGui::BeginPopupModal("Export Preview Video###preview_export_modal", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoResize))
 		{
 			if (videoExport.active)
 			{
@@ -2157,7 +2539,8 @@ namespace MikuMikuWorld
 				double elapsed = std::max(0.01, ImGui::GetTime() - videoExport.startWallTime);
 				double eta = (pct > 0.005f) ? (elapsed * (1.0 - pct) / pct) : 0.0;
 
-				ImGui::Text("Rendering %dx%d @ %d FPS...", videoExport.width, videoExport.height, videoExport.fps);
+				const char* codecLabel = (videoExport.codecIndex == 1) ? "H.265" : "H.264";
+				ImGui::Text("Rendering %dx%d @ %d FPS (%s)...", videoExport.width, videoExport.height, videoExport.fps, codecLabel);
 				char overlay[96];
 				std::snprintf(overlay, sizeof(overlay), "Frame %d / %d (%.1f%%)",
 				              videoExport.currentFrame, videoExport.totalFrames, pct * 100.0f);
@@ -2171,21 +2554,38 @@ namespace MikuMikuWorld
 			}
 			else
 			{
-				static const char* resItems[] = { "1280 x 720 (720p)", "1920 x 1080 (1080p)" };
-				static const char* fpsItems[] = { "30 FPS", "60 FPS", "120 FPS", "Custom" };
-				static const char* codecItems[] = { "H.264 (MP4)", "H.265 / HEVC (MP4)" };
+				ImGui::TextUnformatted("Resolution");
+				ImGui::RadioButton("1280 x 720 (720p)", &videoExport.resolutionIndex, 0);
+				ImGui::SameLine(0.0f, 16.0f);
+				ImGui::RadioButton("1920 x 1080 (1080p)", &videoExport.resolutionIndex, 1);
 
-				ImGui::Combo("Resolution", &videoExport.resolutionIndex, resItems, 2);
-				ImGui::Combo("Frame Rate", &videoExport.fpsIndex, fpsItems, 4);
+				ImGui::Spacing();
+				ImGui::TextUnformatted("Frame Rate");
+				ImGui::RadioButton("30 FPS", &videoExport.fpsIndex, 0);
+				ImGui::SameLine(0.0f, 14.0f);
+				ImGui::RadioButton("60 FPS", &videoExport.fpsIndex, 1);
+				ImGui::SameLine(0.0f, 14.0f);
+				ImGui::RadioButton("120 FPS", &videoExport.fpsIndex, 2);
+				ImGui::SameLine(0.0f, 14.0f);
+				ImGui::RadioButton("Custom", &videoExport.fpsIndex, 3);
 				if (videoExport.fpsIndex == 3)
 				{
-					ImGui::SetNextItemWidth(120.0f);
-					ImGui::InputInt("Custom FPS", &videoExport.customFps, 1, 10);
+					ImGui::SetNextItemWidth(130.0f);
+					ImGui::InputInt("Custom FPS (1-240)", &videoExport.customFps, 1, 10);
 					videoExport.customFps = std::clamp(videoExport.customFps, 1, 240);
 				}
-				ImGui::Combo("Video Codec", &videoExport.codecIndex, codecItems, 2);
 
-				bool hasAudio = !context.workingData.musicFilename.empty() && IO::File::exists(context.workingData.musicFilename);
+				ImGui::Spacing();
+				ImGui::TextUnformatted("Video Codec");
+				ImGui::RadioButton("H.264 (MP4)", &videoExport.codecIndex, 0);
+				ImGui::SameLine(0.0f, 16.0f);
+				ImGui::RadioButton("H.265 / HEVC (MP4)", &videoExport.codecIndex, 1);
+
+				ImGui::Spacing();
+				ImGui::Separator();
+				ImGui::Spacing();
+
+				bool hasAudio = context.audio.musicBuffer.isValid();
 				if (!hasAudio) ImGui::BeginDisabled();
 				ImGui::Checkbox("Include Music Audio", &videoExport.includeAudio);
 				if (!hasAudio)
@@ -2194,6 +2594,7 @@ namespace MikuMikuWorld
 					ImGui::SameLine();
 					ImGui::TextDisabled("(No music file loaded)");
 				}
+				ImGui::Checkbox("Include Sound Effects", &videoExport.includeSfx);
 
 				ImGui::Checkbox("Custom Time Range", &videoExport.useCustomRange);
 				if (videoExport.useCustomRange)
@@ -2218,7 +2619,9 @@ namespace MikuMikuWorld
 				{
 					ImGui::Separator();
 					ImVec4 col = videoExport.succeeded ? ImVec4(0.45f, 0.95f, 0.55f, 1.0f) : ImVec4(1.0f, 0.45f, 0.45f, 1.0f);
+					ImGui::PushTextWrapPos(ImGui::GetCursorPos().x + 460.0f);
 					ImGui::TextColored(col, "%s", videoExport.statusMessage.c_str());
+					ImGui::PopTextWrapPos();
 				}
 
 				ImGui::Separator();

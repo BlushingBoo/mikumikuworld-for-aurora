@@ -92,6 +92,8 @@ namespace MikuMikuWorld
 			bool succeeded{ false };
 			std::string statusMessage;
 			std::string outputPath;
+			std::string tempAudioPath;
+			std::string tempLogPath;
 			int resolutionIndex{ 0 }; // 0 = 1280x720, 1 = 1920x1080
 			int fpsIndex{ 1 };        // 0 = 30, 1 = 60, 2 = 120, 3 = Custom
 			int customFps{ 60 };
@@ -100,6 +102,7 @@ namespace MikuMikuWorld
 			float rangeStart{ 0.0f };
 			float rangeEnd{ 10.0f };
 			bool includeAudio{ true };
+			bool includeSfx{ true };
 
 			int width{ 1280 };
 			int height{ 720 };

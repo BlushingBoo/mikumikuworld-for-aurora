@@ -13,6 +13,25 @@ namespace MikuMikuWorld
 		setup();
 	}
 
+	Framebuffer::~Framebuffer()
+	{
+		if (rbo != 0)
+		{
+			glDeleteRenderbuffers(1, &rbo);
+			rbo = 0;
+		}
+		if (buffer != 0)
+		{
+			glDeleteTextures(1, &buffer);
+			buffer = 0;
+		}
+		if (fbo != 0)
+		{
+			glDeleteFramebuffers(1, &fbo);
+			fbo = 0;
+		}
+	}
+
 	unsigned int Framebuffer::getWidth() const 
 	{
 		return width;
