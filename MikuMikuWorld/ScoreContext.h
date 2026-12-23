@@ -167,7 +167,7 @@ namespace MikuMikuWorld
 		/// @param noteList - A list of note IDs
 		/// @param highSpeedChangeList - A list of high speed change IDs
 		/// @param timeSkipList - A list of time skip IDs
-		void deleteSelection(const std::unordered_set<int> noteList, const std::unordered_set<int> highSpeedChangeList = {}, const std::unordered_set<int> timeSkipList = {}, const std::unordered_set<int> hiderList = {});
+		void deleteSelection(const std::unordered_set<int> noteList, const std::unordered_set<int> highSpeedChangeList = {}, const std::unordered_set<int> timeSkipList = {}, const std::unordered_set<int> hiderList = {}, bool pushToHistory = true);
 
 		/// @brief Flip a bunch of notes symmetrically over the score middle lane
 		void flipSelection();

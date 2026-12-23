@@ -10,6 +10,7 @@
 #include "UI.h"
 #include "ImGui/imgui.h"
 #include "ImGui/imgui_impl_opengl3.h"
+#include "ImGui/imgui_stdlib.h"
 #include <glad/glad.h>
 #include <stb_image.h>
 #include <algorithm>
@@ -138,21 +139,23 @@ namespace MikuMikuWorld
 			return note.lane;
 		}
 
-		// ESM engine approach position curve (x = progress - 1.0 in [-1, 0]):
+		// ESM engine approach position curve (x = progress - 1.0):
 		// y = 0.6444*x^3 + 1.6294*x^2 + 1.8924*x + 1 (R^2 = 0.9999)
+		// Supports progress > 1.0 (x > 0) for negative-speed / reverse notes flying in from behind the judgment arc!
 		float approachDistanceFactor(float progress)
 		{
-			float p = std::clamp(progress, 0.0f, 1.0f);
+			float p = std::clamp(progress, 0.0f, 1.85f);
 			float x = p - 1.0f;
 			float y = 0.6444f * x * x * x + 1.6294f * x * x + 1.8924f * x + 1.0f;
-			return std::clamp(y, 0.0f, 1.0f);
+			return std::max(0.0f, y);
 		}
 
-		// ESM engine approach size curve (x = progress - 1.0 in [-1, 0]):
+		// ESM engine approach size curve (x = progress - 1.0):
 		// size = exp(1.4125 * x) (R^2 = 0.9984)
+		// Naturally grows larger (> 1.0) when coming from behind the judgment arc (x > 0) and shrinks down to 1.0 at hit!
 		float approachNoteRadius(float progress, float baseNoteRadius, float noteSizeScale)
 		{
-			float p = std::clamp(progress, 0.0f, 1.0f);
+			float p = std::clamp(progress, 0.0f, 1.85f);
 			float x = p - 1.0f;
 			float sizeScale = std::exp(1.4125f * x);
 			return baseNoteRadius * sizeScale * noteSizeScale;
@@ -955,19 +958,102 @@ namespace MikuMikuWorld
 			return 0.75f; // perfect*, flick*
 		}
 
-		// Mixes music (aligned with musicOffset) + all chart note hit SFX & hold connector SFX
-		// into a 48kHz stereo 16-bit PCM WAV covering [startT, endT].
+		bool isVideoFileExtension(const std::string& path)
+		{
+			if (path.empty())
+				return false;
+			std::string ext = IO::File::getFileExtension(path);
+			std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+			return ext == ".mp4" || ext == ".mkv" || ext == ".webm" || ext == ".mov" ||
+			       ext == ".avi" || ext == ".m4v" || ext == ".flv" || ext == ".ts";
+		}
+
+		bool loadImageFileToTexture(const std::string& path, const std::string& texName, float blurFrac, int maxWidth, Texture& outTex)
+		{
+			if (path.empty() || !IO::File::exists(path))
+				return false;
+
+			int w = 0, h = 0, ch = 0;
+			stbi_set_flip_vertically_on_load(0);
+			unsigned char* data = stbi_load(path.c_str(), &w, &h, &ch, 4);
+			if (!data || w <= 0 || h <= 0)
+			{
+				if (data) stbi_image_free(data);
+				return false;
+			}
+
+			std::vector<uint8_t> pixels;
+			int dstW = w, dstH = h;
+			if (w > maxWidth)
+			{
+				dstW = maxWidth;
+				dstH = std::max(1, static_cast<int>(std::round(static_cast<double>(h) * dstW / w)));
+				pixels.resize(static_cast<size_t>(dstW) * static_cast<size_t>(dstH) * 4);
+				for (int dy = 0; dy < dstH; ++dy)
+				{
+					float sy = (static_cast<float>(dy) + 0.5f) * static_cast<float>(h) / static_cast<float>(dstH) - 0.5f;
+					int y0 = std::clamp(static_cast<int>(std::floor(sy)), 0, h - 1);
+					int y1 = std::min(h - 1, y0 + 1);
+					float fy = std::clamp(sy - static_cast<float>(y0), 0.0f, 1.0f);
+					for (int dx = 0; dx < dstW; ++dx)
+					{
+						float sx = (static_cast<float>(dx) + 0.5f) * static_cast<float>(w) / static_cast<float>(dstW) - 0.5f;
+						int x0 = std::clamp(static_cast<int>(std::floor(sx)), 0, w - 1);
+						int x1 = std::min(w - 1, x0 + 1);
+						float fx = std::clamp(sx - static_cast<float>(x0), 0.0f, 1.0f);
+
+						const size_t i00 = (static_cast<size_t>(y0) * w + x0) * 4;
+						const size_t i10 = (static_cast<size_t>(y0) * w + x1) * 4;
+						const size_t i01 = (static_cast<size_t>(y1) * w + x0) * 4;
+						const size_t i11 = (static_cast<size_t>(y1) * w + x1) * 4;
+						const size_t oIdx = (static_cast<size_t>(dy) * dstW + dx) * 4;
+						for (int c = 0; c < 4; ++c)
+						{
+							float top = std::lerp(static_cast<float>(data[i00 + c]), static_cast<float>(data[i10 + c]), fx);
+							float bot = std::lerp(static_cast<float>(data[i01 + c]), static_cast<float>(data[i11 + c]), fx);
+							pixels[oIdx + c] = static_cast<uint8_t>(std::clamp(std::round(std::lerp(top, bot, fy)), 0.0f, 255.0f));
+						}
+					}
+				}
+			}
+			else
+			{
+				pixels.assign(data, data + static_cast<size_t>(w) * static_cast<size_t>(h) * 4);
+			}
+			stbi_image_free(data);
+
+			float b = std::clamp(blurFrac, 0.0f, 1.0f);
+			if (b > 0.001f)
+			{
+				int radius = std::max(1, static_cast<int>(std::round(b * static_cast<float>(std::min(dstW, dstH)) * 0.10f)));
+				std::vector<uint8_t> blurred;
+				applySeparableGaussianBlurRGBA(pixels, blurred, dstW, dstH, radius);
+				outTex = Texture(texName, blurred.data(), dstW, dstH);
+			}
+			else
+			{
+				outTex = Texture(texName, pixels.data(), dstW, dstH);
+			}
+			return outTex.getID() != 0;
+		}
+
+		// Mixes music (aligned with musicOffset, with optional pre-start fade-in) + all chart note hit SFX & hold connector SFX
+		// into a 48kHz stereo 16-bit PCM WAV covering chart time [chartStartT, chartEndT].
+		// Notes/SFX with time < suppressBeforeTime are omitted (for pre-start delay / intro slide).
 		bool buildMixedExportAudioWav(
 			const ScoreContext& context,
-			float startT,
-			float endT,
+			float chartStartT,
+			float chartEndT,
+			float suppressBeforeTime,
+			float musicFadeStartChartT,
+			float musicFadeEndChartT,
 			bool includeMusic,
 			bool includeSfx,
 			const std::string& outWavPath)
 		{
 			constexpr uint32_t OUT_RATE = 48000;
 			constexpr uint16_t OUT_CH = 2;
-			const double dur = std::max(0.1, static_cast<double>(endT) - static_cast<double>(startT));
+			const double dur = std::max(0.1, static_cast<double>(chartEndT) - static_cast<double>(chartStartT));
 			const size_t totalFrames = static_cast<size_t>(std::ceil(dur * static_cast<double>(OUT_RATE)));
 			if (totalFrames == 0)
 				return false;
@@ -1012,10 +1098,23 @@ namespace MikuMikuWorld
 				if (bgmGain > 1e-4f)
 				{
 					const double musicOffsetSec = static_cast<double>(context.workingData.musicOffset) / 1000.0;
-					const double rateRatio = static_cast<double>(mb.sampleRate) / static_cast<double>(OUT_RATE);
+					const bool hasFadeWindow = (musicFadeEndChartT > musicFadeStartChartT + 1e-4f);
 					for (size_t f = 0; f < totalFrames; ++f)
 					{
-						double chartT = static_cast<double>(startT) + static_cast<double>(f) / static_cast<double>(OUT_RATE);
+						double chartT = static_cast<double>(chartStartT) + static_cast<double>(f) / static_cast<double>(OUT_RATE);
+						float fadeMul = 1.0f;
+						if (chartT < static_cast<double>(musicFadeStartChartT))
+						{
+							continue; // Silent before fade window (e.g. during intro slide before delay)
+						}
+						if (hasFadeWindow && chartT < static_cast<double>(musicFadeEndChartT))
+						{
+							fadeMul = static_cast<float>(std::clamp(
+								(chartT - static_cast<double>(musicFadeStartChartT)) /
+								static_cast<double>(musicFadeEndChartT - musicFadeStartChartT),
+								0.0, 1.0));
+						}
+
 						double musicT = chartT - musicOffsetSec;
 						if (musicT < 0.0)
 							continue;
@@ -1024,10 +1123,9 @@ namespace MikuMikuWorld
 							break;
 						float sL = 0.0f, sR = 0.0f;
 						sampleBufferStereo(mb, srcF, sL, sR);
-						mix[f * 2 + 0] += sL * bgmGain;
-						mix[f * 2 + 1] += sR * bgmGain;
+						mix[f * 2 + 0] += sL * bgmGain * fadeMul;
+						mix[f * 2 + 1] += sR * bgmGain * fadeMul;
 					}
-					(void)rateRatio;
 				}
 			}
 
@@ -1072,13 +1170,17 @@ namespace MikuMikuWorld
 						std::string_view seView = note.getSE(score);
 						if (seView.empty())
 							continue;
+
+						double noteTime = static_cast<double>(accumulateDuration(note.tick, TICKS_PER_BEAT, score.tempoChanges));
+						if (noteTime < static_cast<double>(suppressBeforeTime) - EPS)
+							continue;
+
 						std::string seName(seView);
 						std::string dedupKey = std::to_string(note.tick) + "-" + seName;
 						if (!triggeredHits.insert(dedupKey).second)
 							continue;
 
-						double noteTime = static_cast<double>(accumulateDuration(note.tick, TICKS_PER_BEAT, score.tempoChanges));
-						double relStart = noteTime - static_cast<double>(startT);
+						double relStart = noteTime - static_cast<double>(chartStartT);
 						const Audio::SoundBuffer* sb = getSeBuffer(seName);
 						if (!sb)
 							continue;
@@ -1142,7 +1244,10 @@ namespace MikuMikuWorld
 							double t2 = static_cast<double>(accumulateDuration(n2->tick, TICKS_PER_BEAT, score.tempoChanges));
 							if (t2 <= t1 + 1e-4)
 								continue;
-							if (t2 <= static_cast<double>(startT) || t1 >= static_cast<double>(endT))
+							if (t2 <= static_cast<double>(suppressBeforeTime) + EPS)
+								continue;
+							t1 = std::max(t1, static_cast<double>(suppressBeforeTime));
+							if (t2 <= static_cast<double>(chartStartT) || t1 >= static_cast<double>(chartEndT))
 								continue;
 							connectIntervals[connectSE].emplace_back(t1, t2);
 						}
@@ -1171,8 +1276,8 @@ namespace MikuMikuWorld
 
 						for (const auto& [t1, t2] : merged)
 						{
-							double rel1 = t1 - static_cast<double>(startT);
-							double rel2 = t2 - static_cast<double>(startT);
+							double rel1 = t1 - static_cast<double>(chartStartT);
+							double rel2 = t2 - static_cast<double>(chartStartT);
 							const size_t outBegin = (rel1 > 0.0) ? static_cast<size_t>(std::floor(rel1 * OUT_RATE)) : 0;
 							const size_t outEnd = std::min(totalFrames, static_cast<size_t>(std::ceil(rel2 * OUT_RATE)));
 							for (size_t f = outBegin; f < outEnd; ++f)
@@ -1186,7 +1291,6 @@ namespace MikuMikuWorld
 								{
 									srcF = loopStart + std::fmod(srcF - loopStart, loopLen);
 								}
-								// Short 5ms fade-out at release to prevent clicks
 								float env = 1.0f;
 								double remT = rel2 - outT;
 								if (remT < 0.005)
@@ -1253,7 +1357,8 @@ namespace MikuMikuWorld
 		const ImVec2& avail,
 		std::unique_ptr<Renderer>& renderer,
 		std::vector<std::unique_ptr<Framebuffer>>& fboPool,
-		std::unordered_map<uint64_t, GroupTimeline>* externalGroupCache)
+		std::unordered_map<uint64_t, GroupTimeline>* externalGroupCache,
+		const StageRenderOptions* opts)
 	{
 		float noteSpeed = std::clamp(config.previewNoteSpeed, 1.0f, 20.0f);
 		float noteSizeScale = std::clamp(config.previewNoteSize, 0.5f, 2.0f);
@@ -1261,40 +1366,57 @@ namespace MikuMikuWorld
 		float laneBallSizeScale = std::clamp(config.previewLaneBallSize, 0.25f, 2.0f);
 		float starSprayDistScale = std::clamp(config.previewStarSprayDistance, 0.25f, 2.0f);
 		float connBaseOpacity = std::clamp(config.previewConnectorOpacity, 0.0f, 1.0f);
+		const float suppressBefore = opts ? opts->suppressNotesBeforeTime : -1e9f;
 
 		StageLayout stage = computeStageLayout(origin, avail);
 		dl->PushClipRect(stage.canvasMin, stage.canvasMax, true);
 
-		// 1. Background (Default Aurora or custom image with Gaussian Blur + RGBA Mask, or Pure Black when disabled)
-		dl->AddRectFilled(stage.canvasMin, stage.canvasMax, IM_COL32(0, 0, 0, 255));
-		if (config.previewDrawBackground && hasLoadedBgTex && previewBgTex.getID() != 0 && previewBgTex.getWidth() > 0 && previewBgTex.getHeight() > 0)
+		// 1. Background (transparent when compositing over a video bg, override image for export, or editor default)
+		const bool transparentBg = opts && opts->transparentBg;
+		if (!transparentBg)
 		{
-			float imgAspect = static_cast<float>(previewBgTex.getWidth()) / static_cast<float>(previewBgTex.getHeight());
-			float canW = stage.canvasMax.x - stage.canvasMin.x;
-			float canH = stage.canvasMax.y - stage.canvasMin.y;
-			float canAspect = canW / std::max(1.0f, canH);
-
-			// Cover-fit image without stretching
-			float drawW = canW, drawH = canH;
-			if (canAspect > imgAspect)
+			dl->AddRectFilled(stage.canvasMin, stage.canvasMax, IM_COL32(0, 0, 0, 255));
+			const Texture* bgTex = nullptr;
+			Color bgMask = config.previewBackgroundMask;
+			if (opts && opts->useOverrideBg)
 			{
-				drawW = canW;
-				drawH = canW / imgAspect;
+				bgTex = opts->overrideBgTex;
+				bgMask = opts->overrideMask;
 			}
-			else
+			else if (config.previewDrawBackground && hasLoadedBgTex)
 			{
-				drawH = canH;
-				drawW = canH * imgAspect;
+				bgTex = &previewBgTex;
 			}
-			ImVec2 bgMin(stage.canvasMin.x + (canW - drawW) * 0.5f, stage.canvasMin.y + (canH - drawH) * 0.5f);
-			ImVec2 bgMax(bgMin.x + drawW, bgMin.y + drawH);
-			dl->AddImage(static_cast<ImTextureID>(previewBgTex.getID()), bgMin, bgMax,
-			             ImVec2(0, 0), ImVec2(1, 1), IM_COL32(255, 255, 255, 255));
 
-			if (config.previewBackgroundMask.a > 0.001f)
+			if (bgTex && bgTex->getID() != 0 && bgTex->getWidth() > 0 && bgTex->getHeight() > 0)
 			{
-				dl->AddRectFilled(stage.canvasMin, stage.canvasMax,
-				                  colorToImU32(config.previewBackgroundMask, config.previewBackgroundMask.a));
+				float imgAspect = static_cast<float>(bgTex->getWidth()) / static_cast<float>(bgTex->getHeight());
+				float canW = stage.canvasMax.x - stage.canvasMin.x;
+				float canH = stage.canvasMax.y - stage.canvasMin.y;
+				float canAspect = canW / std::max(1.0f, canH);
+
+				// Cover-fit image without stretching
+				float drawW = canW, drawH = canH;
+				if (canAspect > imgAspect)
+				{
+					drawW = canW;
+					drawH = canW / imgAspect;
+				}
+				else
+				{
+					drawH = canH;
+					drawW = canH * imgAspect;
+				}
+				ImVec2 bgMin(stage.canvasMin.x + (canW - drawW) * 0.5f, stage.canvasMin.y + (canH - drawH) * 0.5f);
+				ImVec2 bgMax(bgMin.x + drawW, bgMin.y + drawH);
+				dl->AddImage(static_cast<ImTextureID>(bgTex->getID()), bgMin, bgMax,
+				             ImVec2(0, 0), ImVec2(1, 1), IM_COL32(255, 255, 255, 255));
+
+				if (bgMask.a > 0.001f)
+				{
+					dl->AddRectFilled(stage.canvasMin, stage.canvasMax,
+					                  colorToImU32(bgMask, bgMask.a));
+				}
 			}
 		}
 
@@ -1379,6 +1501,9 @@ namespace MikuMikuWorld
 		{
 			const bool isHidden = (note.getStepType() == HoldStepType::Hidden);
 			float noteTime = accumulateDuration(note.tick, TICKS_PER_BEAT, score.tempoChanges);
+
+			if (noteTime < suppressBefore - EPS)
+				continue;
 
 			if (!isHidden)
 			{
@@ -1610,7 +1735,7 @@ namespace MikuMikuWorld
 					{
 						float currScaled1 = group1.evaluateScaledTime(currentTime, false);
 						float dScaled = c2->noteScaled - c1->noteScaled;
-						if (dScaled > EPS)
+						if (std::abs(dScaled) > EPS)
 						{
 							float scaledFrac = std::clamp((currScaled1 - c1->noteScaled) / dScaled, 0.0f, 1.0f);
 							lA = std::lerp(c1->sonolusLane, c2->sonolusLane, scaledFrac);
@@ -1620,7 +1745,7 @@ namespace MikuMikuWorld
 							lA = c1->sonolusLane;
 						}
 					}
-					else if (pA > pB + EPS)
+					else if (std::abs(pB - pA) > EPS)
 					{
 						float progFrac = std::clamp((1.0f - pA) / (pB - pA), 0.0f, 1.0f);
 						lA = std::lerp(c1->sonolusLane, c2->sonolusLane, progFrac);
@@ -1637,10 +1762,12 @@ namespace MikuMikuWorld
 				if (connAlpha <= 0.01f)
 					continue;
 
-				// Skip segments completely behind portal or completely past judgment arc
+				constexpr float MAX_CONN_PROGRESS = 1.80f;
+
+				// Skip segments completely behind portal or completely offscreen behind judgment arc (reverse notes)
 				if (pA <= 0.0f && pB <= 0.0f)
 					continue;
-				if (pA >= 1.0f && pB >= 1.0f)
+				if (pA >= MAX_CONN_PROGRESS && pB >= MAX_CONN_PROGRESS)
 					continue;
 
 				// Clip against portal (p = 0.0)
@@ -1657,22 +1784,22 @@ namespace MikuMikuWorld
 					lB = std::lerp(lB, lA, frac);
 				}
 
-				// Clip against judgment arc (p = 1.0)
-				if (pA > 1.0f && pB < 1.0f)
+				// Clip against far reverse boundary (p = MAX_CONN_PROGRESS) so reverse holds approach smoothly from behind
+				if (pA > MAX_CONN_PROGRESS && pB < MAX_CONN_PROGRESS)
 				{
-					float frac = (1.0f - pA) / (pB - pA);
-					pA = 1.0f;
+					float frac = (MAX_CONN_PROGRESS - pA) / (pB - pA);
+					pA = MAX_CONN_PROGRESS;
 					lA = std::lerp(lA, lB, frac);
 				}
-				else if (pB > 1.0f && pA < 1.0f)
+				else if (pB > MAX_CONN_PROGRESS && pA < MAX_CONN_PROGRESS)
 				{
-					float frac = (1.0f - pB) / (pA - pB);
-					pB = 1.0f;
+					float frac = (MAX_CONN_PROGRESS - pB) / (pA - pB);
+					pB = MAX_CONN_PROGRESS;
 					lB = std::lerp(lB, lA, frac);
 				}
 
-				pA = std::clamp(pA, 0.0f, 1.0f);
-				pB = std::clamp(pB, 0.0f, 1.0f);
+				pA = std::clamp(pA, 0.0f, MAX_CONN_PROGRESS);
+				pB = std::clamp(pB, 0.0f, MAX_CONN_PROGRESS);
 				if (std::abs(pA - pB) < 1e-4f && std::abs(lA - lB) < 1e-4f)
 					continue;
 
@@ -1835,7 +1962,7 @@ namespace MikuMikuWorld
 								const auto& grp = getGroup(c1->note->layer_id, c1->note->sublayer_id);
 								float emitScaled = grp.evaluateScaledTime(emitTime, false);
 								float dScaled = c2->noteScaled - c1->noteScaled;
-								if (dScaled > EPS)
+								if (std::abs(dScaled) > EPS)
 								{
 									float frac = std::clamp((emitScaled - c1->noteScaled) / dScaled, 0.0f, 1.0f);
 									spawnLane = std::lerp(c1->sonolusLane, c2->sonolusLane, frac);
@@ -1916,7 +2043,8 @@ namespace MikuMikuWorld
 				continue;
 			if (cn.noteTime < currentTime - 0.02f)
 				continue;
-			if (cn.progress < 0.0f || cn.progress > 1.02f)
+			// Allow progress up to 1.80 so negative-speed (reverse) notes fly smoothly in from behind the arc
+			if (cn.progress < 0.0f || cn.progress > 1.80f)
 				continue;
 			if (cn.alpha <= 0.01f)
 				continue;
@@ -2078,6 +2206,224 @@ namespace MikuMikuWorld
 		dl->PopClipRect();
 	}
 
+	void ScorePreviewWindow::renderIntroSlide(
+		ImDrawList* dl,
+		float videoTime,
+		float introDur,
+		const ImVec2& origin,
+		const ImVec2& avail) const
+	{
+		if (introDur <= 0.05f || videoTime < 0.0f || videoTime >= introDur)
+			return;
+
+		StageLayout stage = computeStageLayout(origin, avail);
+		const float pxScale = stage.stageH / 720.0f;
+
+		const float inDur = std::min(0.48f, introDur * 0.25f);
+		const float outDur = std::min(0.55f, introDur * 0.25f);
+		const float inT = std::clamp(videoTime / std::max(0.01f, inDur), 0.0f, 1.0f);
+		const float outT = std::clamp((videoTime - (introDur - outDur)) / std::max(0.01f, outDur), 0.0f, 1.0f);
+		const float eIn = easeOutCubic(inT);
+		const float eOut = easeInCubic(outT);
+		const float masterAlpha = std::clamp(eIn * (1.0f - eOut), 0.0f, 1.0f);
+		if (masterAlpha <= 0.005f)
+			return;
+
+		// Triangle pops out diagonally right after cover art starts landing
+		const float triInT = std::clamp((videoTime - 0.10f) / 0.42f, 0.0f, 1.0f);
+		const float triEase = easeOutCubic(triInT) * (1.0f - eOut);
+		const float textInT = std::clamp((videoTime - 0.08f) / 0.44f, 0.0f, 1.0f);
+		const float textEase = easeOutCubic(textInT);
+
+		dl->PushClipRect(stage.canvasMin, stage.canvasMax, true);
+
+		// 1. Sleek full-frame dark veil + Enstars horizontal center ribbon
+		dl->AddRectFilled(stage.canvasMin, stage.canvasMax, IM_COL32(6, 10, 18, static_cast<int>(145.0f * masterAlpha)));
+
+		const float bandHalfH = stage.stageH * 0.21f;
+		const float centerY = stage.stageMin.y + stage.stageH * 0.50f;
+		const float bandTop = centerY - bandHalfH;
+		const float bandBot = centerY + bandHalfH;
+		dl->AddRectFilled(
+			ImVec2(stage.canvasMin.x, bandTop),
+			ImVec2(stage.canvasMax.x, bandBot),
+			IM_COL32(10, 14, 24, static_cast<int>(210.0f * masterAlpha)));
+		dl->AddLine(
+			ImVec2(stage.canvasMin.x, bandTop),
+			ImVec2(stage.canvasMax.x, bandTop),
+			colorToImU32(videoExport.introAccentColor, 0.85f * masterAlpha), 2.5f * pxScale);
+		dl->AddLine(
+			ImVec2(stage.canvasMin.x, bandBot),
+			ImVec2(stage.canvasMax.x, bandBot),
+			colorToImU32(videoExport.introAccentColor, 0.85f * masterAlpha), 2.5f * pxScale);
+
+		// 2. Cover art anchor coordinates
+		const float coverSz = stage.stageH * 0.30f;
+		const float coverSlideX = (1.0f - eIn) * (-75.0f * pxScale) + eOut * (90.0f * pxScale);
+		const float coverX = stage.stageMin.x + stage.stageW * 0.145f + coverSlideX;
+		const float coverY = centerY - coverSz * 0.5f;
+
+		// 3. Colored triangle popping out from UNDER the cover art (Enstars signature accent wedge!)
+		if (triEase > 0.005f)
+		{
+			const float popOut = triEase * (coverSz * 0.44f);
+			// Lower-left / under-cover dramatic accent triangle popping downward & outward from behind cover art
+			ImVec2 triA(coverX + coverSz * 0.08f, coverY + coverSz * 0.22f);
+			ImVec2 triB(coverX - popOut * 0.72f, coverY + coverSz + popOut * 0.62f);
+			ImVec2 triC(coverX + coverSz + popOut * 0.92f, coverY + coverSz + popOut * 0.26f);
+			dl->AddTriangleFilled(triA, triB, triC, colorToImU32(videoExport.introAccentColor, 0.94f * masterAlpha));
+
+			// Subtle bright white edge accent along the popped-out triangle hypotenuse
+			dl->AddLine(triB, triC, IM_COL32(255, 255, 255, static_cast<int>(190.0f * masterAlpha)), 2.0f * pxScale);
+
+			// Upper-right secondary smaller accent shard peeking out from behind top-right of cover art
+			const float shardOut = triEase * (coverSz * 0.22f);
+			ImVec2 shA(coverX + coverSz * 0.55f, coverY + coverSz * 0.15f);
+			ImVec2 shB(coverX + coverSz + shardOut * 0.85f, coverY - shardOut * 0.52f);
+			ImVec2 shC(coverX + coverSz + shardOut * 0.35f, coverY + coverSz * 0.48f);
+			dl->AddTriangleFilled(shA, shB, shC, colorToImU32(videoExport.introAccentColor, 0.62f * masterAlpha));
+		}
+
+		// 4. Album Cover Art drawn ON TOP of the triangle's base (with drop shadow + crisp white frame)
+		const float shadowOff = 8.0f * pxScale;
+		dl->AddRectFilled(
+			ImVec2(coverX + shadowOff, coverY + shadowOff),
+			ImVec2(coverX + coverSz + shadowOff, coverY + coverSz + shadowOff),
+			IM_COL32(0, 0, 0, static_cast<int>(150.0f * masterAlpha)), 4.0f * pxScale);
+
+		const ImVec2 cMin(coverX, coverY);
+		const ImVec2 cMax(coverX + coverSz, coverY + coverSz);
+		if (videoExport.hasIntroCoverTex && videoExport.introCoverTex.getID() != 0 &&
+		    videoExport.introCoverTex.getWidth() > 0 && videoExport.introCoverTex.getHeight() > 0)
+		{
+			// Center-crop cover art to square UVs without stretching
+			const float iw = static_cast<float>(videoExport.introCoverTex.getWidth());
+			const float ih = static_cast<float>(videoExport.introCoverTex.getHeight());
+			ImVec2 uv0(0.0f, 0.0f), uv1(1.0f, 1.0f);
+			if (iw > ih)
+			{
+				float frac = ih / iw;
+				uv0.x = (1.0f - frac) * 0.5f;
+				uv1.x = 1.0f - uv0.x;
+			}
+			else if (ih > iw)
+			{
+				float frac = iw / ih;
+				uv0.y = (1.0f - frac) * 0.5f;
+				uv1.y = 1.0f - uv0.y;
+			}
+			dl->AddImage(static_cast<ImTextureID>(videoExport.introCoverTex.getID()), cMin, cMax, uv0, uv1,
+			             IM_COL32(255, 255, 255, static_cast<int>(255.0f * masterAlpha)));
+		}
+		else
+		{
+			// Clean fallback placeholder card when no thumbnail image is chosen
+			dl->AddRectFilled(cMin, cMax, IM_COL32(22, 28, 42, static_cast<int>(245.0f * masterAlpha)));
+			dl->AddTriangleFilled(
+				ImVec2(cMin.x, cMax.y),
+				ImVec2(cMax.x, cMax.y),
+				ImVec2(cMax.x, cMin.y + coverSz * 0.35f),
+				colorToImU32(videoExport.introAccentColor, 0.45f * masterAlpha));
+		}
+		dl->AddRect(cMin, cMax, IM_COL32(255, 255, 255, static_cast<int>(240.0f * masterAlpha)), 0.0f, 0, 3.0f * pxScale);
+
+		// 5. Text Block to the right of Cover Art:
+		//    - "Level: <N>" badge (between cover art & title, replacing Enstars' "Special")
+		//    - Song Title
+		//    - Animated accent bar
+		//    - Additional user text (supports multi-line)
+		ImFont* font = ImGui::GetFont();
+		const float textSlideX = (1.0f - textEase) * (65.0f * pxScale) + eOut * (90.0f * pxScale);
+		const float textX = coverX + coverSz + 42.0f * pxScale + textSlideX;
+		const float maxTextW = std::max(120.0f, (stage.stageMin.x + stage.stageW * 0.94f) - textX);
+
+		// "Level: <N>" slanted pill badge
+		char lvlBuf[48];
+		std::snprintf(lvlBuf, sizeof(lvlBuf), "Level: %d", videoExport.introLevel);
+		const float lvlFontSize = std::max(14.0f, 22.0f * pxScale);
+		ImVec2 lvlSz = font->CalcTextSizeA(lvlFontSize, FLT_MAX, 0.0f, lvlBuf);
+		const float badgePadX = 16.0f * pxScale;
+		const float badgePadY = 6.0f * pxScale;
+		const float badgeH = lvlSz.y + badgePadY * 2.0f;
+		const float badgeW = lvlSz.x + badgePadX * 2.0f;
+		const float skew = 10.0f * pxScale;
+		const float badgeY = coverY + 4.0f * pxScale;
+
+		ImVec2 bPts[4] = {
+			ImVec2(textX + skew, badgeY),
+			ImVec2(textX + badgeW + skew, badgeY),
+			ImVec2(textX + badgeW, badgeY + badgeH),
+			ImVec2(textX, badgeY + badgeH)
+		};
+		dl->AddConvexPolyFilled(bPts, 4, colorToImU32(videoExport.introAccentColor, 0.96f * masterAlpha));
+		dl->AddPolyline(bPts, 4, IM_COL32(255, 255, 255, static_cast<int>(215.0f * masterAlpha)), ImDrawFlags_Closed, 1.5f * pxScale);
+
+		// Auto-contrast label color on bright vs dark accent colors
+		const float accentLuma = 0.299f * videoExport.introAccentColor.r + 0.587f * videoExport.introAccentColor.g + 0.114f * videoExport.introAccentColor.b;
+		const ImU32 lvlTextCol = (accentLuma > 0.72f)
+			? IM_COL32(15, 20, 30, static_cast<int>(255.0f * masterAlpha))
+			: IM_COL32(255, 255, 255, static_cast<int>(255.0f * masterAlpha));
+		const ImVec2 lvlPos(textX + badgePadX + skew * 0.45f, badgeY + badgePadY);
+		if (accentLuma <= 0.72f)
+		{
+			dl->AddText(font, lvlFontSize, ImVec2(lvlPos.x + 1.5f * pxScale, lvlPos.y + 1.5f * pxScale),
+			            IM_COL32(0, 0, 0, static_cast<int>(150.0f * masterAlpha)), lvlBuf);
+		}
+		dl->AddText(font, lvlFontSize, lvlPos, lvlTextCol, lvlBuf);
+
+		// Song Title
+		const std::string& titleStr = videoExport.introTitle.empty() ? std::string("Untitled Chart") : videoExport.introTitle;
+		float titleFontSize = std::max(22.0f, 46.0f * pxScale);
+		ImVec2 titleSz = font->CalcTextSizeA(titleFontSize, FLT_MAX, 0.0f, titleStr.c_str());
+		if (titleSz.x > maxTextW && titleSz.x > 1.0f)
+		{
+			titleFontSize = std::max(18.0f, titleFontSize * (maxTextW / titleSz.x));
+			titleSz = font->CalcTextSizeA(titleFontSize, FLT_MAX, 0.0f, titleStr.c_str());
+		}
+		const float titleY = badgeY + badgeH + 14.0f * pxScale;
+		dl->AddText(font, titleFontSize, ImVec2(textX + 2.5f * pxScale, titleY + 2.5f * pxScale),
+		            IM_COL32(0, 0, 0, static_cast<int>(190.0f * masterAlpha)), titleStr.c_str());
+		dl->AddText(font, titleFontSize, ImVec2(textX, titleY),
+		            IM_COL32(255, 255, 255, static_cast<int>(255.0f * masterAlpha)), titleStr.c_str());
+
+		// Expanding horizontal accent bar under title
+		const float barY = titleY + titleSz.y + 12.0f * pxScale;
+		const float barW = std::min(maxTextW, std::max(titleSz.x, stage.stageW * 0.34f)) * textEase;
+		dl->AddRectFilled(
+			ImVec2(textX, barY),
+			ImVec2(textX + barW, barY + 3.5f * pxScale),
+			colorToImU32(videoExport.introAccentColor, 0.95f * masterAlpha));
+
+		// Additional user text (supports multi-line pasted info)
+		if (!videoExport.introExtraText.empty())
+		{
+			const float extraFontSize = std::max(14.0f, 22.0f * pxScale);
+			float curY = barY + 14.0f * pxScale;
+			std::istringstream iss(videoExport.introExtraText);
+			std::string line;
+			while (std::getline(iss, line))
+			{
+				if (!line.empty() && line.back() == '\r')
+					line.pop_back();
+				if (line.empty())
+				{
+					curY += extraFontSize * 0.7f;
+					continue;
+				}
+				dl->AddText(font, extraFontSize, ImVec2(textX + 1.5f * pxScale, curY + 1.5f * pxScale),
+				            IM_COL32(0, 0, 0, static_cast<int>(175.0f * masterAlpha)), line.c_str(), nullptr, maxTextW);
+				dl->AddText(font, extraFontSize, ImVec2(textX, curY),
+				            IM_COL32(232, 240, 252, static_cast<int>(240.0f * masterAlpha)), line.c_str(), nullptr, maxTextW);
+				ImVec2 lSz = font->CalcTextSizeA(extraFontSize, FLT_MAX, maxTextW, line.c_str());
+				curY += lSz.y + 5.0f * pxScale;
+				if (curY > bandBot - 8.0f * pxScale)
+					break;
+			}
+		}
+
+		dl->PopClipRect();
+	}
+
 	bool ScorePreviewWindow::startVideoExport(const ScoreContext& context, float totalDuration)
 	{
 		stopVideoExport(true);
@@ -2117,10 +2463,40 @@ namespace MikuMikuWorld
 		videoExport.rangeStart = startT;
 		videoExport.rangeEnd = endT;
 
-		float dur = std::max(0.1f, endT - startT);
-		videoExport.totalFrames = std::max(1, static_cast<int>(std::ceil(dur * static_cast<float>(videoExport.fps))));
+		const float introDur = videoExport.includeIntroSlide ? std::clamp(videoExport.introDurationSec, 1.0f, 10.0f) : 0.0f;
+		const float preDelay = videoExport.usePreStartDelay ? std::clamp(videoExport.preStartDelaySec, 0.0f, 15.0f) : 0.0f;
+		videoExport.activeIntroDurSec = introDur;
+		videoExport.effectiveLeadInSec = introDur + preDelay;
+		videoExport.suppressBeforeTime = (videoExport.effectiveLeadInSec > 0.001f) ? startT : -1e9f;
+
+		const float chartStartT = startT - videoExport.effectiveLeadInSec;
+		const float totalVideoDur = std::max(0.1f, endT - chartStartT);
+		videoExport.totalFrames = std::max(1, static_cast<int>(std::ceil(totalVideoDur * static_cast<float>(videoExport.fps))));
 		videoExport.currentFrame = 0;
 
+		// Prepare optional session-only Intro Cover texture
+		if (videoExport.includeIntroSlide && !videoExport.introCoverPath.empty() && IO::File::exists(videoExport.introCoverPath))
+		{
+			videoExport.hasIntroCoverTex = loadImageFileToTexture(
+				videoExport.introCoverPath, "export_intro_cover", 0.0f, 1024, videoExport.introCoverTex);
+		}
+
+		// Prepare optional session-only Custom Export Background (Image OR Video!)
+		videoExport.usingVideoBg = false;
+		if (videoExport.useCustomExportBg && !videoExport.customExportBgPath.empty() && IO::File::exists(videoExport.customExportBgPath))
+		{
+			if (isVideoFileExtension(videoExport.customExportBgPath))
+			{
+				videoExport.usingVideoBg = true;
+			}
+			else
+			{
+				videoExport.hasExportBgTex = loadImageFileToTexture(
+					videoExport.customExportBgPath, "export_custom_bg", videoExport.customExportBgBlur, videoExport.width, videoExport.exportBgTex);
+			}
+		}
+
+		// Mix music (with pre-start fade-in if preDelay > 0) + chart note/hold SFX into exact-duration WAV
 		const bool hasMusicLoaded = context.audio.musicBuffer.isValid();
 		const bool wantMusic = videoExport.includeAudio && hasMusicLoaded;
 		const bool wantSfx = videoExport.includeSfx;
@@ -2143,7 +2519,12 @@ namespace MikuMikuWorld
 		if (wantMusic || wantSfx)
 		{
 			videoExport.tempAudioPath = tempBase + ".wav";
-			useMixedAudio = buildMixedExportAudioWav(context, startT, endT, wantMusic, wantSfx, videoExport.tempAudioPath);
+			// During pre-start delay [startT - preDelay, startT), music fades in 0% -> 100%; before that (during intro slide), music is silent
+			const float fadeStartChartT = startT - preDelay;
+			const float fadeEndChartT = startT;
+			useMixedAudio = buildMixedExportAudioWav(
+				context, chartStartT, endT, videoExport.suppressBeforeTime,
+				fadeStartChartT, fadeEndChartT, wantMusic, wantSfx, videoExport.tempAudioPath);
 			if (!useMixedAudio)
 			{
 				videoExport.tempAudioPath.clear();
@@ -2153,19 +2534,59 @@ namespace MikuMikuWorld
 
 		std::ostringstream cmd;
 		cmd << std::fixed << std::setprecision(4);
+		const char* rawPixFmt = videoExport.usingVideoBg ? "rgba" : "rgb24";
 		cmd << "\"" << ffmpegPath << "\" -y -loglevel error"
-		    << " -f rawvideo -pix_fmt rgb24 -s " << videoExport.width << "x" << videoExport.height
+		    << " -f rawvideo -pix_fmt " << rawPixFmt << " -s " << videoExport.width << "x" << videoExport.height
 		    << " -r " << videoExport.fps << " -i pipe:0";
+
+		int audioInputIdx = 1;
+		if (videoExport.usingVideoBg)
+		{
+			cmd << " -stream_loop -1";
+			if (videoExport.customExportBgVideoOffset > 0.001f)
+				cmd << " -ss " << videoExport.customExportBgVideoOffset;
+			cmd << " -i \"" << videoExport.customExportBgPath << "\"";
+			audioInputIdx = 2;
+		}
 
 		if (useMixedAudio)
 		{
 			cmd << " -i \"" << videoExport.tempAudioPath << "\"";
 		}
 
-		cmd << " -vf vflip -map 0:v:0";
+		if (videoExport.usingVideoBg)
+		{
+			// Cover-fit background video + optional blur + optional RGBA mask, then composite premultiplied RGBA stage overlay
+			cmd << " -filter_complex \"[1:v]scale=" << videoExport.width << ":" << videoExport.height
+			    << ":force_original_aspect_ratio=increase,crop=" << videoExport.width << ":" << videoExport.height
+			    << ",fps=" << videoExport.fps;
+
+			if (videoExport.customExportBgBlur > 0.01f)
+			{
+				int blurRad = std::clamp(static_cast<int>(std::round(videoExport.customExportBgBlur * 28.0f)), 1, 28);
+				cmd << ",boxblur=" << blurRad << ":2";
+			}
+			if (videoExport.customExportBgMask.a > 0.005f)
+			{
+				int mr = std::clamp(static_cast<int>(std::round(videoExport.customExportBgMask.r * 255.0f)), 0, 255);
+				int mg = std::clamp(static_cast<int>(std::round(videoExport.customExportBgMask.g * 255.0f)), 0, 255);
+				int mb = std::clamp(static_cast<int>(std::round(videoExport.customExportBgMask.b * 255.0f)), 0, 255);
+				char hexBuf[16];
+				std::snprintf(hexBuf, sizeof(hexBuf), "0x%02X%02X%02X", mr, mg, mb);
+				cmd << ",drawbox=x=0:y=0:w=" << videoExport.width << ":h=" << videoExport.height
+				    << ":color=" << hexBuf << "@" << std::clamp(videoExport.customExportBgMask.a, 0.0f, 1.0f) << ":t=fill";
+			}
+			cmd << "[bg];[0:v]vflip[fg];[bg][fg]overlay=0:0:shortest=1:alpha=premultiplied,format=yuv420p[outv]\""
+			    << " -map \"[outv]\"";
+		}
+		else
+		{
+			cmd << " -vf vflip -map 0:v:0";
+		}
+
 		if (useMixedAudio)
 		{
-			cmd << " -map 1:a:0 -c:a aac -b:a 192k";
+			cmd << " -map " << audioInputIdx << ":a:0 -c:a aac -b:a 192k";
 		}
 		if (videoExport.codecIndex == 1)
 		{
@@ -2259,7 +2680,8 @@ namespace MikuMikuWorld
 		videoExport.exportFBO = std::make_unique<Framebuffer>(
 			static_cast<unsigned int>(videoExport.width),
 			static_cast<unsigned int>(videoExport.height));
-		videoExport.frameBuffer.resize(static_cast<size_t>(videoExport.width) * static_cast<size_t>(videoExport.height) * 3);
+		const size_t bytesPerPixel = videoExport.usingVideoBg ? 4 : 3;
+		videoExport.frameBuffer.resize(static_cast<size_t>(videoExport.width) * static_cast<size_t>(videoExport.height) * bytesPerPixel);
 		videoExport.active = true;
 		videoExport.finished = false;
 		videoExport.succeeded = false;
@@ -2302,37 +2724,52 @@ namespace MikuMikuWorld
 
 		ImDrawList exportDl(ImGui::GetDrawListSharedData());
 
+		StageRenderOptions stageOpts{};
+		stageOpts.transparentBg = videoExport.usingVideoBg;
+		stageOpts.useOverrideBg = (!videoExport.usingVideoBg && videoExport.useCustomExportBg && videoExport.hasExportBgTex);
+		stageOpts.overrideBgTex = stageOpts.useOverrideBg ? &videoExport.exportBgTex : nullptr;
+		stageOpts.overrideMask = videoExport.customExportBgMask;
+		stageOpts.suppressNotesBeforeTime = videoExport.suppressBeforeTime;
+
 		while (videoExport.active && videoExport.currentFrame < videoExport.totalFrames && framesThisTick < maxFramesPerTick)
 		{
-			float frameTime = videoExport.rangeStart + static_cast<float>(videoExport.currentFrame) / static_cast<float>(videoExport.fps);
+			const float videoTime = static_cast<float>(videoExport.currentFrame) / static_cast<float>(videoExport.fps);
+			const float chartTime = (videoExport.rangeStart - videoExport.effectiveLeadInSec) + videoTime;
+			const ImVec2 exportAvail(static_cast<float>(videoExport.width), static_cast<float>(videoExport.height));
 
 			exportDl._ResetForNewFrame();
 			// ImGui 1.92+: use Fonts->TexRef (NOT TexID) and attach PlatformIO.Textures so dynamically baked font sizes upload safely!
 			exportDl.PushTexture(ImGui::GetIO().Fonts->TexRef);
-			exportDl.PushClipRect(ImVec2(0.0f, 0.0f), ImVec2(static_cast<float>(videoExport.width), static_cast<float>(videoExport.height)));
+			exportDl.PushClipRect(ImVec2(0.0f, 0.0f), exportAvail);
 
 			renderStage(
 				&exportDl,
 				score,
-				frameTime,
+				chartTime,
 				ImVec2(0.0f, 0.0f),
-				ImVec2(static_cast<float>(videoExport.width), static_cast<float>(videoExport.height)),
+				exportAvail,
 				renderer,
 				exportConnectorFBOs,
-				&videoExport.groupCache
+				&videoExport.groupCache,
+				&stageOpts
 			);
+
+			if (videoExport.activeIntroDurSec > 0.05f && videoTime < videoExport.activeIntroDurSec)
+			{
+				renderIntroSlide(&exportDl, videoTime, videoExport.activeIntroDurSec, ImVec2(0.0f, 0.0f), exportAvail);
+			}
 
 			ImDrawData drawData{};
 			drawData.Valid = true;
 			drawData.DisplayPos = ImVec2(0.0f, 0.0f);
-			drawData.DisplaySize = ImVec2(static_cast<float>(videoExport.width), static_cast<float>(videoExport.height));
+			drawData.DisplaySize = exportAvail;
 			drawData.FramebufferScale = ImVec2(1.0f, 1.0f);
 			drawData.Textures = &ImGui::GetPlatformIO().Textures;
 			drawData.AddDrawList(&exportDl);
 
 			videoExport.exportFBO->bind();
 			glDisable(GL_SCISSOR_TEST);
-			glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+			glClearColor(0.0f, 0.0f, 0.0f, videoExport.usingVideoBg ? 0.0f : 1.0f);
 			glClear(GL_COLOR_BUFFER_BIT);
 
 			if (drawData.CmdListsCount > 0)
@@ -2342,9 +2779,11 @@ namespace MikuMikuWorld
 
 			videoExport.exportFBO->bind();
 			glPixelStorei(GL_PACK_ALIGNMENT, 1);
-			glReadPixels(0, 0, videoExport.width, videoExport.height, GL_RGB, GL_UNSIGNED_BYTE, videoExport.frameBuffer.data());
+			glReadPixels(0, 0, videoExport.width, videoExport.height,
+			             videoExport.usingVideoBg ? GL_RGBA : GL_RGB,
+			             GL_UNSIGNED_BYTE, videoExport.frameBuffer.data());
 
-			// Write raw RGB frame to FFmpeg stdin
+			// Write raw frame to FFmpeg stdin
 			bool writeOk = false;
 #ifdef _WIN32
 			HANDLE hWrite = static_cast<HANDLE>(videoExport.pipeWriteHandle);
@@ -2412,6 +2851,16 @@ namespace MikuMikuWorld
 		videoExport.groupCache.clear();
 		videoExport.exportFBO.reset();
 		videoExport.frameBuffer.clear();
+		if (videoExport.hasExportBgTex)
+		{
+			videoExport.exportBgTex.dispose();
+			videoExport.hasExportBgTex = false;
+		}
+		if (videoExport.hasIntroCoverTex)
+		{
+			videoExport.introCoverTex.dispose();
+			videoExport.hasIntroCoverTex = false;
+		}
 
 #ifdef _WIN32
 		if (videoExport.pipeWriteHandle)
@@ -2521,13 +2970,26 @@ namespace MikuMikuWorld
 					videoExport.rangeStart = 0.0f;
 					videoExport.rangeEnd = totalDuration;
 				}
+				if (!videoExport.introTitleInitialized)
+				{
+					if (!context.workingData.filename.empty())
+						videoExport.introTitle = IO::File::getFilenameWithoutExtension(context.workingData.filename);
+					videoExport.introTitleInitialized = true;
+				}
+				if (!videoExport.customBgDefaultsSynced)
+				{
+					videoExport.customExportBgBlur = config.previewBackgroundBlur;
+					videoExport.customExportBgMask = config.previewBackgroundMask;
+					videoExport.customBgDefaultsSynced = true;
+				}
 			}
 		}
 
 		// Pin modal to main viewport (required when ImGuiConfigFlags_ViewportsEnable is active so controls work reliably)
-		ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetWorkCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-		ImGui::SetNextWindowSize(ImVec2(500.0f, 0.0f), ImGuiCond_Always);
-		ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
+		const ImGuiViewport* mainVp = ImGui::GetMainViewport();
+		ImGui::SetNextWindowPos(mainVp->GetWorkCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+		ImGui::SetNextWindowSizeConstraints(ImVec2(540.0f, 0.0f), ImVec2(540.0f, std::max(420.0f, mainVp->WorkSize.y * 0.88f)));
+		ImGui::SetNextWindowViewport(mainVp->ID);
 
 		if (ImGui::BeginPopupModal("Export Preview Video###preview_export_modal", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoResize))
 		{
@@ -2596,9 +3058,137 @@ namespace MikuMikuWorld
 				}
 				ImGui::Checkbox("Include Sound Effects", &videoExport.includeSfx);
 
+				// Optional Pre-Start Delay
+				ImGui::Checkbox("Pre-Start Delay", &videoExport.usePreStartDelay);
+				if (videoExport.usePreStartDelay)
+				{
+					ImGui::Indent(18.0f);
+					ImGui::SetNextItemWidth(130.0f);
+					ImGui::InputFloat("Delay (s)", &videoExport.preStartDelaySec, 0.5f, 1.0f, "%.2f");
+					videoExport.preStartDelaySec = std::clamp(videoExport.preStartDelaySec, 0.0f, 15.0f);
+					ImGui::TextDisabled("Hides notes/SFX before start and fades in music during delay.");
+					ImGui::Unindent(18.0f);
+				}
+
+				// Optional Enstars-style Intro Slide
+				ImGui::Spacing();
+				ImGui::Checkbox("Include Intro Slide", &videoExport.includeIntroSlide);
+				if (videoExport.includeIntroSlide)
+				{
+					ImGui::Indent(18.0f);
+
+					// Album Cover picker
+					ImGui::SetNextItemWidth(340.0f);
+					ImGui::InputText("##intro_cover_path", &videoExport.introCoverPath, ImGuiInputTextFlags_ReadOnly);
+					ImGui::SameLine();
+					if (ImGui::Button("Browse##intro_cover"))
+					{
+						IO::FileDialog dlg("Open Image File", Application::windowState.windowHandle);
+						dlg.title = "Select Album Cover";
+						dlg.filters = { { "Image Files", "*.png;*.jpg;*.jpeg;*.webp;*.bmp" }, { "All Files", "*.*" } };
+						if (dlg.openFile() == IO::FileDialogResult::OK && !dlg.outputFilename.empty())
+							videoExport.introCoverPath = dlg.outputFilename;
+					}
+					ImGui::SameLine();
+					if (ImGui::Button("Clear##intro_cover"))
+						videoExport.introCoverPath.clear();
+					ImGui::SameLine();
+					ImGui::TextDisabled("Cover");
+
+					ImGui::SetNextItemWidth(340.0f);
+					ImGui::InputText("Title##intro_title", &videoExport.introTitle);
+
+					ImGui::SetNextItemWidth(110.0f);
+					ImGui::InputInt("Level##intro_level", &videoExport.introLevel, 1, 5);
+					videoExport.introLevel = std::clamp(videoExport.introLevel, 1, 999);
+					ImGui::SameLine(0.0f, 16.0f);
+					ImGui::SetNextItemWidth(110.0f);
+					ImGui::InputFloat("Duration (s)##intro_dur", &videoExport.introDurationSec, 0.25f, 1.0f, "%.2f");
+					videoExport.introDurationSec = std::clamp(videoExport.introDurationSec, 1.0f, 10.0f);
+
+					float accentCol[3] = { videoExport.introAccentColor.r, videoExport.introAccentColor.g, videoExport.introAccentColor.b };
+					ImGui::SetNextItemWidth(200.0f);
+					if (ImGui::ColorEdit3("Triangle Color##intro_accent", accentCol, ImGuiColorEditFlags_DisplayHex | ImGuiColorEditFlags_InputRGB))
+					{
+						videoExport.introAccentColor.r = accentCol[0];
+						videoExport.introAccentColor.g = accentCol[1];
+						videoExport.introAccentColor.b = accentCol[2];
+						videoExport.introAccentColor.a = 1.0f;
+					}
+
+					ImGui::TextUnformatted("Additional Text (Artist / Charter / Credits)");
+					ImGui::InputTextMultiline("##intro_extra_text", &videoExport.introExtraText, ImVec2(480.0f, 54.0f));
+
+					ImGui::Unindent(18.0f);
+				}
+
+				// Optional Session-Only Temporary Export Background (Image OR Video) + Blur + Mask
+				ImGui::Spacing();
+				ImGui::Checkbox("Custom Export Background (Image / Video)", &videoExport.useCustomExportBg);
+				if (videoExport.useCustomExportBg)
+				{
+					ImGui::Indent(18.0f);
+					ImGui::SetNextItemWidth(320.0f);
+					ImGui::InputText("##export_bg_path", &videoExport.customExportBgPath, ImGuiInputTextFlags_ReadOnly);
+					ImGui::SameLine();
+					if (ImGui::Button("Browse##export_bg"))
+					{
+						IO::FileDialog dlg("Open Image File", Application::windowState.windowHandle);
+						dlg.title = "Select Export Background (Image or Video)";
+						dlg.filters = {
+							{ "Images & Videos", "*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.mp4;*.mkv;*.webm;*.mov;*.avi;*.m4v" },
+							{ "Videos", "*.mp4;*.mkv;*.webm;*.mov;*.avi;*.m4v" },
+							{ "Images", "*.png;*.jpg;*.jpeg;*.webp;*.bmp" },
+							{ "All Files", "*.*" }
+						};
+						if (dlg.openFile() == IO::FileDialogResult::OK && !dlg.outputFilename.empty())
+							videoExport.customExportBgPath = dlg.outputFilename;
+					}
+					ImGui::SameLine();
+					if (ImGui::Button("Clear##export_bg"))
+						videoExport.customExportBgPath.clear();
+
+					const bool isVidBg = isVideoFileExtension(videoExport.customExportBgPath);
+					if (!videoExport.customExportBgPath.empty())
+					{
+						ImGui::SameLine();
+						ImGui::TextDisabled(isVidBg ? "[Video]" : "[Image]");
+					}
+
+					float blurPct = videoExport.customExportBgBlur * 100.0f;
+					ImGui::SetNextItemWidth(200.0f);
+					if (ImGui::SliderFloat("Background Blur##export_bg_blur", &blurPct, 0.0f, 100.0f, "%.0f%%"))
+					{
+						videoExport.customExportBgBlur = std::clamp(blurPct / 100.0f, 0.0f, 1.0f);
+					}
+
+					float maskCol[4] = {
+						videoExport.customExportBgMask.r,
+						videoExport.customExportBgMask.g,
+						videoExport.customExportBgMask.b,
+						videoExport.customExportBgMask.a
+					};
+					ImGui::SetNextItemWidth(240.0f);
+					if (ImGui::ColorEdit4("Background Mask##export_bg_mask", maskCol, ImGuiColorEditFlags_DisplayHex | ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_AlphaPreviewHalf))
+					{
+						videoExport.customExportBgMask = Color{ maskCol[0], maskCol[1], maskCol[2], maskCol[3] };
+					}
+
+					if (isVidBg)
+					{
+						ImGui::SetNextItemWidth(130.0f);
+						ImGui::InputFloat("Video Offset (s)##export_vid_off", &videoExport.customExportBgVideoOffset, 0.5f, 5.0f, "%.2f");
+						videoExport.customExportBgVideoOffset = std::max(0.0f, videoExport.customExportBgVideoOffset);
+					}
+
+					ImGui::Unindent(18.0f);
+				}
+
+				ImGui::Spacing();
 				ImGui::Checkbox("Custom Time Range", &videoExport.useCustomRange);
 				if (videoExport.useCustomRange)
 				{
+					ImGui::Indent(18.0f);
 					ImGui::SetNextItemWidth(120.0f);
 					ImGui::InputFloat("Start (s)", &videoExport.rangeStart, 0.5f, 5.0f, "%.2f");
 					ImGui::SameLine();
@@ -2613,13 +3203,14 @@ namespace MikuMikuWorld
 
 					videoExport.rangeStart = std::clamp(videoExport.rangeStart, 0.0f, totalDuration);
 					videoExport.rangeEnd = std::clamp(videoExport.rangeEnd, videoExport.rangeStart + 0.1f, totalDuration);
+					ImGui::Unindent(18.0f);
 				}
 
 				if (videoExport.finished && !videoExport.statusMessage.empty())
 				{
 					ImGui::Separator();
 					ImVec4 col = videoExport.succeeded ? ImVec4(0.45f, 0.95f, 0.55f, 1.0f) : ImVec4(1.0f, 0.45f, 0.45f, 1.0f);
-					ImGui::PushTextWrapPos(ImGui::GetCursorPos().x + 460.0f);
+					ImGui::PushTextWrapPos(ImGui::GetCursorPos().x + 500.0f);
 					ImGui::TextColored(col, "%s", videoExport.statusMessage.c_str());
 					ImGui::PopTextWrapPos();
 				}

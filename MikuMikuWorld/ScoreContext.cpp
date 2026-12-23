@@ -97,7 +97,7 @@ namespace MikuMikuWorld
 		}
 	}
 
-	void ScoreContext::deleteSelection(const std::unordered_set<int> noteList, const std::unordered_set<int> highSpeedChangeList, const std::unordered_set<int> timeSkipList, const std::unordered_set<int> hiderList)
+	void ScoreContext::deleteSelection(const std::unordered_set<int> noteList, const std::unordered_set<int> highSpeedChangeList, const std::unordered_set<int> timeSkipList, const std::unordered_set<int> hiderList, bool pushToHistory)
 	{
 		if (noteList.empty() && highSpeedChangeList.empty() && timeSkipList.empty() && hiderList.empty())
 		{
@@ -248,7 +248,7 @@ namespace MikuMikuWorld
 			return true;
 		});
 
-		if (edited)
+		if (edited && pushToHistory)
 		{
 			pushHistory("Delete notes/speed changes/time skips/hiders", prev, score);
 		}

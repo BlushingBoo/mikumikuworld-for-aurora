@@ -104,6 +104,36 @@ namespace MikuMikuWorld
 			bool includeAudio{ true };
 			bool includeSfx{ true };
 
+			// Session-only YouTube-ready export options (intentionally not persisted to config)
+			bool usePreStartDelay{ false };
+			float preStartDelaySec{ 2.0f };
+
+			bool includeIntroSlide{ false };
+			float introDurationSec{ 3.0f };
+			std::string introCoverPath;
+			std::string introTitle;
+			int introLevel{ 28 };
+			Color introAccentColor{ 0x26 / 255.f, 0x90 / 255.f, 0xFF / 255.f, 1.0f };
+			std::string introExtraText;
+			bool introTitleInitialized{ false };
+
+			bool useCustomExportBg{ false };
+			std::string customExportBgPath;
+			float customExportBgBlur{ 0.20f };
+			Color customExportBgMask{ 0.0f, 0.0f, 0.0f, 0x50 / 255.f };
+			float customExportBgVideoOffset{ 0.0f };
+			bool customBgDefaultsSynced{ false };
+
+			// Active export runtime state
+			bool usingVideoBg{ false };
+			float effectiveLeadInSec{ 0.0f };
+			float activeIntroDurSec{ 0.0f };
+			float suppressBeforeTime{ -1e9f };
+			Texture exportBgTex{};
+			bool hasExportBgTex{ false };
+			Texture introCoverTex{};
+			bool hasIntroCoverTex{ false };
+
 			int width{ 1280 };
 			int height{ 720 };
 			int fps{ 60 };
@@ -125,6 +155,15 @@ namespace MikuMikuWorld
 		GroupTimeline buildGroupTimeline(const Score& score, int layerId, int sublayerId) const;
 		float getCurrentTime(const ScoreContext& context, const ScoreEditorTimeline& timeline) const;
 
+		struct StageRenderOptions
+		{
+			bool transparentBg{ false };
+			const Texture* overrideBgTex{ nullptr };
+			bool useOverrideBg{ false };
+			Color overrideMask{ 0.0f, 0.0f, 0.0f, 0.0f };
+			float suppressNotesBeforeTime{ -1e9f };
+		};
+
 		void renderStage(
 			ImDrawList* dl,
 			const Score& score,
@@ -133,7 +172,15 @@ namespace MikuMikuWorld
 			const ImVec2& avail,
 			std::unique_ptr<Renderer>& renderer,
 			std::vector<std::unique_ptr<Framebuffer>>& fboPool,
-			std::unordered_map<uint64_t, GroupTimeline>* externalGroupCache = nullptr);
+			std::unordered_map<uint64_t, GroupTimeline>* externalGroupCache = nullptr,
+			const StageRenderOptions* opts = nullptr);
+
+		void renderIntroSlide(
+			ImDrawList* dl,
+			float videoTime,
+			float introDur,
+			const ImVec2& origin,
+			const ImVec2& avail) const;
 
 		bool startVideoExport(const ScoreContext& context, float totalDuration);
 		void stepVideoExport(const Score& score, std::unique_ptr<Renderer>& renderer);

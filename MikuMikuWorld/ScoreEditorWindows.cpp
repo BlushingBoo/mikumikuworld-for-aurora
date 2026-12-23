@@ -3101,6 +3101,7 @@ namespace MikuMikuWorld
 			int movedUpLayerIndex = -1;
 			int movedDownLayerIndex = -1;
 			int mergedLayerIndex = -1;
+			int deletedLayerIndex = -1;
 			int toggledLayerIndex = -1;
 
 			ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
@@ -3144,7 +3145,7 @@ namespace MikuMikuWorld
 						ImGui::PushStyleColor(ImGuiCol_ButtonHovered,
 											  ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
 					}
-					if (ImGui::Button(layer.layer_name.c_str(), ImVec2(ImGui::GetContentRegionAvail().x - UI::btnSmall.x * 5 - 12.f,
+					if (ImGui::Button(layer.layer_name.c_str(), ImVec2(std::max(40.f, ImGui::GetContentRegionAvail().x - UI::btnSmall.x * 6 - 16.f),
 																	   layersButtonHeight)))
 					{
 						context.selectedLayer = index;
@@ -3211,6 +3212,18 @@ namespace MikuMikuWorld
 					}
 
 					UI::tooltip(getString("layer_merge"));
+
+					const bool canDeleteLayer = context.score.layers.size() > 1;
+					ImGui::SameLine();
+					if (UI::transparentButton(ICON_FA_TRASH,
+											  ImVec2(UI::btnSmall.x, layersButtonHeight),
+											  false,
+											  canDeleteLayer))
+					{
+						deletedLayerIndex = index;
+					}
+
+					UI::tooltip(getString("layer_delete"));
 
 					ImGui::PopID();
 				}
@@ -3374,8 +3387,7 @@ namespace MikuMikuWorld
 				context.pushHistory("Merge layer", prev, context.score);
 			}
 
-			int deletedLayerIndex = -1; // Added missing variable to support the logic provided in instructions
-			if (deletedLayerIndex != -1)
+			if (deletedLayerIndex != -1 && context.score.layers.size() > 1)
 			{
 				Score prev = context.score;
 				std::unordered_set<int> notesToDelete;
@@ -3415,7 +3427,8 @@ namespace MikuMikuWorld
 					}
 				}
 
-				context.deleteSelection(notesToDelete, speedChangesToDelete, timeSkipsToDelete, hidersToDelete);
+				context.deleteSelection(notesToDelete, speedChangesToDelete, timeSkipsToDelete, hidersToDelete, false);
+				context.clearSelection();
 
 				for (auto &[id, sc] : context.score.speedChanges)
 				{
@@ -3450,11 +3463,16 @@ namespace MikuMikuWorld
 				}
 
 				context.score.layers.erase(context.score.layers.begin() + deletedLayerIndex);
-				if (context.selectedLayer >= context.score.layers.size())
+				if (context.selectedLayer >= static_cast<int>(context.score.layers.size()))
 				{
 					context.selectedLayer = static_cast<int>(context.score.layers.size()) - 1;
 				}
+				else if (context.selectedLayer > deletedLayerIndex)
+				{
+					context.selectedLayer--;
+				}
 
+				context.scoreStats.calculateStats(context.score, context.cursorTick);
 				context.pushHistory("Delete layer", prev, context.score);
 			}
 
@@ -3515,7 +3533,11 @@ namespace MikuMikuWorld
 		{
 			ImGui::Text("%s", getString("name"));
 			ImGui::SetNextItemWidth(-1);
-			ImGui::InputText("##layer_name", &layerName);
+			if (ImGui::IsWindowAppearing())
+			{
+				ImGui::SetKeyboardFocusHere();
+			}
+			bool submittedByEnter = ImGui::InputText("##layer_name", &layerName, ImGuiInputTextFlags_EnterReturnsTrue);
 
 
 
@@ -3578,7 +3600,8 @@ namespace MikuMikuWorld
 			ImGui::SameLine();
 			ImGui::PushItemFlag(ImGuiItemFlags_Disabled, !layerName.size() && !layerNoteSpeed.size());
 			ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 1 - (.5f * (!layerName.size() && !layerNoteSpeed.size())));
-			if (ImGui::Button(getString("confirm"), btnSz))
+			if (ImGui::Button(getString("confirm"), btnSz) ||
+				(submittedByEnter && (layerName.size() || layerNoteSpeed.size())))
 			{
 				result = DialogResult::Ok;
 				ImGui::CloseCurrentPopup();
