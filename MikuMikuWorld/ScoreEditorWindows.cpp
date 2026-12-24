@@ -2912,6 +2912,14 @@ namespace MikuMikuWorld
 							config.previewNoteskinIndex = std::clamp(config.previewNoteskinIndex, 0, (int)ResourceManager::noteskinCount - 1);
 							ResourceManager::loadPreviewNoteskin(Application::getAppDir(), ResourceManager::noteskinNames[config.previewNoteskinIndex]);
 						}
+						if (UI::addSelectProperty(getString("preview_stageskin"),
+												  config.previewStageskinIndex,
+												  ResourceManager::stageskinNamesPtrs.data(),
+												  (int)ResourceManager::stageskinCount))
+						{
+							config.previewStageskinIndex = std::clamp(config.previewStageskinIndex, 0, (int)ResourceManager::stageskinCount - 1);
+							ResourceManager::loadStageskin(Application::getAppDir(), ResourceManager::stageskinNames[config.previewStageskinIndex]);
+						}
 						UI::endPropertyColumns();
 					}
 

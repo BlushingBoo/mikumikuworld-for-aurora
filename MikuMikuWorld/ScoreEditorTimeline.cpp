@@ -1763,15 +1763,15 @@ namespace MikuMikuWorld
 			}
 			else
 			{
-				// Dividers
-				int deltaTicks = std::abs(tick - lowerBeatTick);
-				int gcdVal = (deltaTicks > 0) ? std::gcd(deltaTicks, beatTicks) : beatTicks;
-				const float denominator = static_cast<float>(beatTicks) / std::max(1, gcdVal);
-				float alpha = std::clamp(1.2f / sqrtf(denominator), 0.5f, 1.0f);
-				lineExtensionWidth = std::max(15.0f, 30.0f / sqrtf(denominator));
-				
+				// Dividers: scale ruler extension width & opacity inversely by sqrt(beat fraction denominator)
+				// so 1/2, 1/3, 1/4, 1/6, 1/8, 1/12, 1/16, ... of a beat are visually distinct.
+				int beatOffset = ((tick - measureTicks) % beatTicks + beatTicks) % beatTicks;
+				int gcdVal = (beatOffset > 0) ? std::gcd(beatOffset, beatTicks) : beatTicks;
+				const float denominator = static_cast<float>(beatTicks) / static_cast<float>(std::max(1, gcdVal));
+				const float invSqrt = 1.0f / std::sqrt(denominator);
 				Color divColor = config.dividerColor;
-				divColor.a = alpha;
+				divColor.a = std::clamp(1.2f * invSqrt, 0.0f, 1.0f);
+				lineExtensionWidth = static_cast<uint8_t>(std::clamp(std::lround(30.0f * invSqrt), 0L, 255L));
 				color = ImGui::ColorConvertFloat4ToU32(divColor.toImVec4());
 				thickness = secondaryLineThickness;
 			}

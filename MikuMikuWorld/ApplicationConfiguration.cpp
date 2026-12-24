@@ -126,6 +126,7 @@ namespace MikuMikuWorld
 		{
 			const auto& pCfg = config["preview"];
 			previewNoteskinIndex = jsonIO::tryGetValue<int>(pCfg, "noteskin", 0);
+			previewStageskinIndex = jsonIO::tryGetValue<int>(pCfg, "stageskin", 0);
 			previewNoteSpeed = std::clamp(jsonIO::tryGetValue<float>(pCfg, "note_speed", 10.0f), 1.0f, 20.0f);
 			previewNoteSize = std::clamp(jsonIO::tryGetValue<float>(pCfg, "note_size", 1.0f), 0.5f, 2.0f);
 			previewParticleSize = std::clamp(jsonIO::tryGetValue<float>(pCfg, "particle_size", 1.0f), 0.25f, 2.0f);
@@ -402,6 +403,7 @@ namespace MikuMikuWorld
 		config["preview"] =
 		{
 			{ "noteskin", previewNoteskinIndex },
+			{ "stageskin", previewStageskinIndex },
 			{ "note_speed", previewNoteSpeed },
 			{ "note_size", previewNoteSize },
 			{ "particle_size", previewParticleSize },

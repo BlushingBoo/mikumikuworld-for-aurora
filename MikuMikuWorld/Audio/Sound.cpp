@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cstring>
 
 #include "../IO.h"
 #include "../File.h"
@@ -77,7 +78,36 @@ namespace Audio
 		std::vector<uint8_t> bytes = f.readAllBytes();
 		f.close();
 
-		if (fileExtension == ".mp3")
+		// Detect actual container format by magic bytes (handles e.g. WAV/OGG/FLAC files named .mp3)
+		std::string detectedFormat = fileExtension;
+		if (bytes.size() >= 12 &&
+			bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F' &&
+			bytes[8] == 'W' && bytes[9] == 'A' && bytes[10] == 'V' && bytes[11] == 'E')
+		{
+			detectedFormat = ".wav";
+		}
+		else if (bytes.size() >= 4 &&
+			bytes[0] == 'f' && bytes[1] == 'L' && bytes[2] == 'a' && bytes[3] == 'C')
+		{
+			detectedFormat = ".flac";
+		}
+		else if (bytes.size() >= 4 &&
+			bytes[0] == 'O' && bytes[1] == 'g' && bytes[2] == 'g' && bytes[3] == 'S')
+		{
+			bool isOpus = false;
+			const size_t scanLimit = std::min<size_t>(bytes.size(), 96);
+			for (size_t i = 0; i + 8 <= scanLimit; ++i)
+			{
+				if (std::memcmp(bytes.data() + i, "OpusHead", 8) == 0)
+				{
+					isOpus = true;
+					break;
+				}
+			}
+			detectedFormat = isOpus ? ".opus" : ".ogg";
+		}
+
+		if (detectedFormat == ".mp3")
 		{
 			ma_dr_mp3_config mp3Config{};
 			uint64_t frameCount{};
@@ -96,7 +126,7 @@ namespace Audio
 							 samples);
 			return mmw::Result::Ok();
 		}
-		else if (fileExtension == ".wav")
+		else if (detectedFormat == ".wav")
 		{
 			uint32_t channels{};
 			uint32_t sampleRate{};
@@ -117,7 +147,7 @@ namespace Audio
 							 samples);
 			return mmw::Result::Ok();
 		}
-		else if (fileExtension == ".flac")
+		else if (detectedFormat == ".flac")
 		{
 			uint32_t channels{};
 			uint32_t sampleRate{};
@@ -138,7 +168,7 @@ namespace Audio
 							 samples);
 			return mmw::Result::Ok();
 		}
-		else if (fileExtension == ".ogg")
+		else if (detectedFormat == ".ogg")
 		{
 			int32_t channels{};
 			int32_t sampleRate{};
@@ -158,7 +188,7 @@ namespace Audio
 							 samples);
 			return mmw::Result::Ok();
 		}
-		else if (fileExtension == ".opus")
+		else if (detectedFormat == ".opus")
 		{
 			int error;
 			OggOpusFile* of = op_open_memory(bytes.data(), bytes.size(), &error);

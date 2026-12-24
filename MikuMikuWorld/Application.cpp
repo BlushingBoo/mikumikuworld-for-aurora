@@ -349,6 +349,7 @@ namespace MikuMikuWorld
 		ResourceManager::loadShader(appDir + R"(res\shaders\basic2d)");
 
 		ResourceManager::discoverNoteskins(appDir);
+		ResourceManager::discoverStageskins(appDir);
 
 		const auto toolbarTexturesDir = appDir + R"(res\textures\toolbar\)";
 		const auto timelineTexturesDir = appDir + R"(res\textures\timeline\)";
@@ -409,6 +410,9 @@ namespace MikuMikuWorld
 
 		config.previewNoteskinIndex = std::clamp(config.previewNoteskinIndex, 0, (int)ResourceManager::noteskinCount - 1);
 		ResourceManager::loadPreviewNoteskin(appDir, ResourceManager::noteskinNames[config.previewNoteskinIndex]);
+
+		config.previewStageskinIndex = std::clamp(config.previewStageskinIndex, 0, (int)ResourceManager::stageskinCount - 1);
+		ResourceManager::loadStageskin(appDir, ResourceManager::stageskinNames[config.previewStageskinIndex]);
 
 		std::string previewTexturesDir = appDir + R"(res\textures\preview\)";
 		ResourceManager::loadTexture(previewTexturesDir + "particle_star.png");

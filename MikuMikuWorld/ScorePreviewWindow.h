@@ -112,7 +112,7 @@ namespace MikuMikuWorld
 			float introDurationSec{ 3.0f };
 			std::string introCoverPath;
 			std::string introTitle;
-			int introLevel{ 28 };
+			std::string introLevel{ "28" };
 			Color introAccentColor{ 0x26 / 255.f, 0x90 / 255.f, 0xFF / 255.f, 1.0f };
 			std::string introExtraText;
 			bool introTitleInitialized{ false };
@@ -121,7 +121,10 @@ namespace MikuMikuWorld
 			std::string customExportBgPath;
 			float customExportBgBlur{ 0.20f };
 			Color customExportBgMask{ 0.0f, 0.0f, 0.0f, 0x50 / 255.f };
+			bool syncVideoWithMusicOffset{ true };
 			float customExportBgVideoOffset{ 0.0f };
+			float customExportBgFadeIn{ 0.0f };
+			float customExportBgFadeOut{ 0.0f };
 			bool customBgDefaultsSynced{ false };
 
 			// Active export runtime state

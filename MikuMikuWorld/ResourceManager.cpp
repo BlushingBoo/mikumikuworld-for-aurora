@@ -6,11 +6,16 @@ namespace MikuMikuWorld
 {
 	std::vector<Texture> ResourceManager::app_textures;
 	std::vector<Texture> ResourceManager::preview_textures;
+	std::vector<Texture> ResourceManager::stageskin_textures;
 	std::vector<Shader *> ResourceManager::app_shaders;
 
 	std::vector<std::string> ResourceManager::noteskinNames = { "Aurora" };
 	std::vector<const char *> ResourceManager::noteskinNamesPtrs = { "Aurora" };
 	size_t ResourceManager::noteskinCount = 1;
+
+	std::vector<std::string> ResourceManager::stageskinNames = { "Default" };
+	std::vector<const char *> ResourceManager::stageskinNamesPtrs = { "Default" };
+	size_t ResourceManager::stageskinCount = 1;
 
 	void ResourceManager::discoverNoteskins(const std::string &appDir)
 	{
@@ -170,6 +175,81 @@ namespace MikuMikuWorld
 		for (int i = 0; i < static_cast<int>(preview_textures.size()); ++i)
 		{
 			if (preview_textures[i].getName() == name)
+				return i;
+		}
+		return -1;
+	}
+
+	void ResourceManager::discoverStageskins(const std::string &appDir)
+	{
+		stageskinNames.clear();
+		stageskinNamesPtrs.clear();
+
+		std::vector<std::string> customSkins;
+		std::string stageskinBaseDir = appDir + R"(res\textures\stageskins)";
+		if (std::filesystem::exists(stageskinBaseDir))
+		{
+			for (const auto &entry : std::filesystem::directory_iterator(stageskinBaseDir))
+			{
+				if (entry.is_directory())
+				{
+					std::string folderName = entry.path().filename().string();
+					if (folderName != "Default")
+						customSkins.push_back(folderName);
+				}
+			}
+		}
+
+		std::sort(customSkins.begin(), customSkins.end());
+
+		stageskinNames.push_back("Default");
+		for (const auto &name : customSkins)
+			stageskinNames.push_back(name);
+
+		stageskinCount = stageskinNames.size();
+		for (const auto &name : stageskinNames)
+			stageskinNamesPtrs.push_back(name.c_str());
+	}
+
+	void ResourceManager::loadStageskin(const std::string &appDir, const std::string &stageskinName)
+	{
+		static const std::vector<std::string> stageskinFiles = {
+			"stage.png",
+			"stage_cover.png",
+			"arc.png",
+			"judgment_line.png",
+			"judgeline.png",
+			"portal.png",
+			"spawn.png",
+			"note_spawn.png",
+			"receptor.png",
+			"lane_ball.png",
+			"judgment.png"
+		};
+
+		for (auto &tex : stageskin_textures)
+			tex.dispose();
+		stageskin_textures.clear();
+
+		std::string selectedDir = appDir + R"(res\textures\stageskins\)" + stageskinName + "\\";
+		if (!std::filesystem::exists(selectedDir))
+			return;
+
+		for (const auto &texFile : stageskinFiles)
+		{
+			std::string path = selectedDir + texFile;
+			if (IO::File::exists(path))
+			{
+				stageskin_textures.emplace_back(path, TextureFilterMode::Linear, TextureFilterMode::Linear);
+			}
+		}
+	}
+
+	int ResourceManager::getStageskinTexture(const std::string &name)
+	{
+		for (int i = 0; i < static_cast<int>(stageskin_textures.size()); ++i)
+		{
+			if (stageskin_textures[i].getName() == name)
 				return i;
 		}
 		return -1;

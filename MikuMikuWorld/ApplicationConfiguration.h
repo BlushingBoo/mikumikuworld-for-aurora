@@ -137,6 +137,7 @@ namespace MikuMikuWorld
 		int notesHeight;
 		int noteskinIndex;
 		int previewNoteskinIndex{ 0 };
+		int previewStageskinIndex{ 0 };
 		float previewNoteSpeed{ 10.0f };
 		float previewNoteSize{ 1.0f };
 		float previewParticleSize{ 1.0f };
