@@ -2634,11 +2634,18 @@ namespace MikuMikuWorld
 		    << " -r " << videoExport.fps << " -i pipe:0";
 
 		// Compute effective background video start position at frame 0 (negative = delay with black frames, positive = seek)
-		const double musicOffsetSec = static_cast<double>(context.workingData.musicOffset) / 1000.0;
-		const double vidStartPos = videoExport.syncVideoWithMusicOffset
-			? (static_cast<double>(chartStartT) - musicOffsetSec + static_cast<double>(videoExport.customExportBgVideoOffset))
-			: (-static_cast<double>(videoExport.effectiveLeadInSec) + static_cast<double>(videoExport.customExportBgVideoOffset));
-		const double vidDelaySec = (vidStartPos < -0.0005) ? (-vidStartPos) : 0.0;
+		const double rangeStartForVideo = (videoExport.useCustomRange && videoExport.applyCustomRangeToVideo)
+			? static_cast<double>(startT) : 0.0;
+		const double musicOffsetForVideo = videoExport.syncVideoWithMusicOffset
+			? (static_cast<double>(context.workingData.musicOffset) / 1000.0) : 0.0;
+		const double vidStartPos = rangeStartForVideo
+			- static_cast<double>(videoExport.effectiveLeadInSec)
+			- musicOffsetForVideo
+			+ static_cast<double>(videoExport.customExportBgVideoOffset);
+		const int vidPadFrames = (vidStartPos < -0.0005)
+			? std::max(0, static_cast<int>(std::llround((-vidStartPos) * static_cast<double>(videoExport.fps))))
+			: 0;
+		const double actualVidDelaySec = static_cast<double>(vidPadFrames) / static_cast<double>(videoExport.fps);
 
 		int audioInputIdx = 1;
 		if (videoExport.usingVideoBg)
@@ -2658,10 +2665,17 @@ namespace MikuMikuWorld
 		if (videoExport.usingVideoBg)
 		{
 			// Cover-fit background video + optional blur + optional RGBA mask + optional delay (tpad) + optional fade-in/out,
-			// then composite premultiplied RGBA stage overlay
+			// then composite premultiplied RGBA stage overlay.
+			// IMPORTANT: setpts=PTS-STARTPTS must NEVER follow fps=<fps> because setpts clears frame_rate to 0/1,
+			// which causes tpad to compute 0 padded frames and 0 frame duration!
+			// Place setpts BEFORE fps (only when not using -ss) so fps sets a valid frame_rate & time_base for tpad.
 			cmd << " -filter_complex \"[1:v]scale=" << videoExport.width << ":" << videoExport.height
-			    << ":force_original_aspect_ratio=increase,crop=" << videoExport.width << ":" << videoExport.height
-			    << ",fps=" << videoExport.fps << ",setpts=PTS-STARTPTS";
+			    << ":force_original_aspect_ratio=increase,crop=" << videoExport.width << ":" << videoExport.height;
+			if (vidStartPos <= 0.0005)
+			{
+				cmd << ",setpts=PTS-STARTPTS";
+			}
+			cmd << ",fps=" << videoExport.fps;
 
 			if (videoExport.customExportBgBlur > 0.01f)
 			{
@@ -2678,17 +2692,17 @@ namespace MikuMikuWorld
 				cmd << ",drawbox=x=0:y=0:w=" << videoExport.width << ":h=" << videoExport.height
 				    << ":color=" << hexBuf << "@" << std::clamp(videoExport.customExportBgMask.a, 0.0f, 1.0f) << ":t=fill";
 			}
-			if (vidDelaySec > 0.0005)
+			if (vidPadFrames > 0)
 			{
-				cmd << ",tpad=start_duration=" << vidDelaySec << ":start_mode=add:color=black";
+				cmd << ",tpad=start=" << vidPadFrames << ":start_mode=add:color=black";
 			}
 			if (videoExport.customExportBgFadeIn > 0.0005f)
 			{
-				cmd << ",fade=t=in:st=" << vidDelaySec << ":d=" << videoExport.customExportBgFadeIn << ":color=black";
+				cmd << ",fade=t=in:st=" << actualVidDelaySec << ":d=" << videoExport.customExportBgFadeIn << ":color=black";
 			}
 			if (videoExport.customExportBgFadeOut > 0.0005f)
 			{
-				const double fadeOutStart = std::max(vidDelaySec, static_cast<double>(totalVideoDur) - static_cast<double>(videoExport.customExportBgFadeOut));
+				const double fadeOutStart = std::max(actualVidDelaySec, static_cast<double>(totalVideoDur) - static_cast<double>(videoExport.customExportBgFadeOut));
 				cmd << ",fade=t=out:st=" << fadeOutStart << ":d=" << videoExport.customExportBgFadeOut << ":color=black";
 			}
 			cmd << "[bg];[0:v]vflip[fg];[bg][fg]overlay=0:0:shortest=1:alpha=premultiplied,format=yuv420p[outv]\""
@@ -3100,10 +3114,12 @@ namespace MikuMikuWorld
 			}
 		}
 
-		// Pin modal to main viewport (required when ImGuiConfigFlags_ViewportsEnable is active so controls work reliably)
+		// Pin modal to main viewport with fixed 2-column layout so all fields are visible from open (greyed out when disabled)
+		// and the popup stays cleanly centered without growing off-screen as checkboxes are toggled.
 		const ImGuiViewport* mainVp = ImGui::GetMainViewport();
 		ImGui::SetNextWindowPos(mainVp->GetWorkCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-		ImGui::SetNextWindowSizeConstraints(ImVec2(540.0f, 0.0f), ImVec2(540.0f, std::max(420.0f, mainVp->WorkSize.y * 0.88f)));
+		const float modalW = videoExport.active ? 520.0f : std::min(920.0f, mainVp->WorkSize.x * 0.92f);
+		ImGui::SetNextWindowSizeConstraints(ImVec2(modalW, 0.0f), ImVec2(modalW, std::max(440.0f, mainVp->WorkSize.y * 0.90f)));
 		ImGui::SetNextWindowViewport(mainVp->ID);
 
 		if (ImGui::BeginPopupModal("Export Preview Video###preview_export_modal", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoResize))
@@ -3131,69 +3147,108 @@ namespace MikuMikuWorld
 			}
 			else
 			{
-				ImGui::TextUnformatted("Resolution");
-				ImGui::RadioButton("1280 x 720 (720p)", &videoExport.resolutionIndex, 0);
-				ImGui::SameLine(0.0f, 16.0f);
-				ImGui::RadioButton("1920 x 1080 (1080p)", &videoExport.resolutionIndex, 1);
-
-				ImGui::Spacing();
-				ImGui::TextUnformatted("Frame Rate");
-				ImGui::RadioButton("30 FPS", &videoExport.fpsIndex, 0);
-				ImGui::SameLine(0.0f, 14.0f);
-				ImGui::RadioButton("60 FPS", &videoExport.fpsIndex, 1);
-				ImGui::SameLine(0.0f, 14.0f);
-				ImGui::RadioButton("120 FPS", &videoExport.fpsIndex, 2);
-				ImGui::SameLine(0.0f, 14.0f);
-				ImGui::RadioButton("Custom", &videoExport.fpsIndex, 3);
-				if (videoExport.fpsIndex == 3)
+				if (ImGui::BeginTable("##export_layout_table", 2, ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchProp))
 				{
+					ImGui::TableSetupColumn("Left", ImGuiTableColumnFlags_WidthStretch, 0.44f);
+					ImGui::TableSetupColumn("Right", ImGuiTableColumnFlags_WidthStretch, 0.56f);
+					ImGui::TableNextRow();
+
+					// ==================== LEFT COLUMN: Video/Audio/Timing ====================
+					ImGui::TableSetColumnIndex(0);
+
+					ImGui::TextUnformatted("Resolution");
+					ImGui::RadioButton("1280 x 720 (720p)", &videoExport.resolutionIndex, 0);
+					ImGui::SameLine(0.0f, 14.0f);
+					ImGui::RadioButton("1920 x 1080 (1080p)", &videoExport.resolutionIndex, 1);
+
+					ImGui::Spacing();
+					ImGui::TextUnformatted("Frame Rate");
+					ImGui::RadioButton("30", &videoExport.fpsIndex, 0);
+					ImGui::SameLine(0.0f, 12.0f);
+					ImGui::RadioButton("60", &videoExport.fpsIndex, 1);
+					ImGui::SameLine(0.0f, 12.0f);
+					ImGui::RadioButton("120", &videoExport.fpsIndex, 2);
+					ImGui::SameLine(0.0f, 12.0f);
+					ImGui::RadioButton("Custom", &videoExport.fpsIndex, 3);
+
+					ImGui::BeginDisabled(videoExport.fpsIndex != 3);
 					ImGui::SetNextItemWidth(130.0f);
 					ImGui::InputInt("Custom FPS (1-240)", &videoExport.customFps, 1, 10);
 					videoExport.customFps = std::clamp(videoExport.customFps, 1, 240);
-				}
-
-				ImGui::Spacing();
-				ImGui::TextUnformatted("Video Codec");
-				ImGui::RadioButton("H.264 (MP4)", &videoExport.codecIndex, 0);
-				ImGui::SameLine(0.0f, 16.0f);
-				ImGui::RadioButton("H.265 / HEVC (MP4)", &videoExport.codecIndex, 1);
-
-				ImGui::Spacing();
-				ImGui::Separator();
-				ImGui::Spacing();
-
-				bool hasAudio = context.audio.musicBuffer.isValid();
-				if (!hasAudio) ImGui::BeginDisabled();
-				ImGui::Checkbox("Include Music Audio", &videoExport.includeAudio);
-				if (!hasAudio)
-				{
 					ImGui::EndDisabled();
-					ImGui::SameLine();
-					ImGui::TextDisabled("(No music file loaded)");
-				}
-				ImGui::Checkbox("Include Sound Effects", &videoExport.includeSfx);
 
-				// Optional Pre-Start Delay
-				ImGui::Checkbox("Pre-Start Delay", &videoExport.usePreStartDelay);
-				if (videoExport.usePreStartDelay)
-				{
-					ImGui::Indent(18.0f);
-					ImGui::SetNextItemWidth(140.0f);
+					ImGui::Spacing();
+					ImGui::TextUnformatted("Video Codec");
+					ImGui::RadioButton("H.264 (MP4)", &videoExport.codecIndex, 0);
+					ImGui::SameLine(0.0f, 14.0f);
+					ImGui::RadioButton("H.265 / HEVC (MP4)", &videoExport.codecIndex, 1);
+
+					ImGui::Spacing();
+					ImGui::Separator();
+					ImGui::Spacing();
+
+					bool hasAudio = context.audio.musicBuffer.isValid();
+					ImGui::BeginDisabled(!hasAudio);
+					ImGui::Checkbox("Include Music Audio", &videoExport.includeAudio);
+					ImGui::EndDisabled();
+					if (!hasAudio)
+					{
+						ImGui::SameLine();
+						ImGui::TextDisabled("(No music)");
+					}
+					ImGui::Checkbox("Include Sound Effects", &videoExport.includeSfx);
+
+					ImGui::Spacing();
+					ImGui::Separator();
+					ImGui::Spacing();
+
+					// Pre-Start Delay (always visible, greyed out when unchecked)
+					ImGui::Checkbox("Pre-Start Delay", &videoExport.usePreStartDelay);
+					ImGui::BeginDisabled(!videoExport.usePreStartDelay);
+					ImGui::Indent(16.0f);
+					ImGui::SetNextItemWidth(135.0f);
 					ImGui::InputFloat("Delay (s)", &videoExport.preStartDelaySec, 0.1f, 1.0f, "%.3f");
 					videoExport.preStartDelaySec = std::clamp(videoExport.preStartDelaySec, 0.0f, 15.0f);
-					ImGui::TextDisabled("Hides notes/SFX before start and fades in music during delay.");
-					ImGui::Unindent(18.0f);
-				}
+					ImGui::TextDisabled("Hides early notes/SFX and fades music in.");
+					ImGui::Unindent(16.0f);
+					ImGui::EndDisabled();
 
-				// Optional Enstars-style Intro Slide
-				ImGui::Spacing();
-				ImGui::Checkbox("Include Intro Slide", &videoExport.includeIntroSlide);
-				if (videoExport.includeIntroSlide)
-				{
-					ImGui::Indent(18.0f);
+					ImGui::Spacing();
+					ImGui::Separator();
+					ImGui::Spacing();
 
-					// Album Cover picker
-					ImGui::SetNextItemWidth(340.0f);
+					// Custom Time Range (always visible, greyed out when unchecked)
+					ImGui::Checkbox("Custom Time Range", &videoExport.useCustomRange);
+					ImGui::BeginDisabled(!videoExport.useCustomRange);
+					ImGui::SameLine(0.0f, 12.0f);
+					ImGui::Checkbox("Also applies to video", &videoExport.applyCustomRangeToVideo);
+					ImGui::Indent(16.0f);
+					ImGui::SetNextItemWidth(125.0f);
+					ImGui::InputFloat("Start (s)", &videoExport.rangeStart, 0.5f, 5.0f, "%.3f");
+					ImGui::SameLine();
+					if (ImGui::Button("Use Current##start"))
+						videoExport.rangeStart = currentTime;
+
+					ImGui::SetNextItemWidth(125.0f);
+					ImGui::InputFloat("End (s)", &videoExport.rangeEnd, 0.5f, 5.0f, "%.3f");
+					ImGui::SameLine();
+					if (ImGui::Button("Use Current##end"))
+						videoExport.rangeEnd = currentTime;
+
+					videoExport.rangeStart = std::clamp(videoExport.rangeStart, 0.0f, totalDuration);
+					videoExport.rangeEnd = std::clamp(videoExport.rangeEnd, videoExport.rangeStart + 0.1f, totalDuration);
+					ImGui::Unindent(16.0f);
+					ImGui::EndDisabled();
+
+					// ==================== RIGHT COLUMN: Intro Slide & Background ====================
+					ImGui::TableSetColumnIndex(1);
+
+					// Intro Slide (always visible, greyed out when unchecked)
+					ImGui::Checkbox("Include Intro Slide", &videoExport.includeIntroSlide);
+					ImGui::BeginDisabled(!videoExport.includeIntroSlide);
+					ImGui::Indent(16.0f);
+
+					ImGui::SetNextItemWidth(275.0f);
 					ImGui::InputText("##intro_cover_path", &videoExport.introCoverPath, ImGuiInputTextFlags_ReadOnly);
 					ImGui::SameLine();
 					if (ImGui::Button("Browse##intro_cover"))
@@ -3210,18 +3265,18 @@ namespace MikuMikuWorld
 					ImGui::SameLine();
 					ImGui::TextDisabled("Cover");
 
-					ImGui::SetNextItemWidth(340.0f);
+					ImGui::SetNextItemWidth(335.0f);
 					ImGui::InputText("Title##intro_title", &videoExport.introTitle);
 
-					ImGui::SetNextItemWidth(110.0f);
+					ImGui::SetNextItemWidth(100.0f);
 					ImGui::InputText("Level##intro_level", &videoExport.introLevel);
-					ImGui::SameLine(0.0f, 16.0f);
-					ImGui::SetNextItemWidth(120.0f);
+					ImGui::SameLine(0.0f, 14.0f);
+					ImGui::SetNextItemWidth(115.0f);
 					ImGui::InputFloat("Duration (s)##intro_dur", &videoExport.introDurationSec, 0.25f, 1.0f, "%.3f");
 					videoExport.introDurationSec = std::clamp(videoExport.introDurationSec, 1.0f, 10.0f);
 
 					float accentCol[3] = { videoExport.introAccentColor.r, videoExport.introAccentColor.g, videoExport.introAccentColor.b };
-					ImGui::SetNextItemWidth(200.0f);
+					ImGui::SetNextItemWidth(190.0f);
 					if (ImGui::ColorEdit3("Triangle Color##intro_accent", accentCol, ImGuiColorEditFlags_DisplayHex | ImGuiColorEditFlags_InputRGB))
 					{
 						videoExport.introAccentColor.r = accentCol[0];
@@ -3231,18 +3286,21 @@ namespace MikuMikuWorld
 					}
 
 					ImGui::TextUnformatted("Additional Text (Artist / Charter / Credits)");
-					ImGui::InputTextMultiline("##intro_extra_text", &videoExport.introExtraText, ImVec2(480.0f, 54.0f));
+					ImGui::InputTextMultiline("##intro_extra_text", &videoExport.introExtraText, ImVec2(-1.0f, 46.0f));
 
-					ImGui::Unindent(18.0f);
-				}
+					ImGui::Unindent(16.0f);
+					ImGui::EndDisabled();
 
-				// Optional Session-Only Temporary Export Background (Image OR Video) + Blur + Mask
-				ImGui::Spacing();
-				ImGui::Checkbox("Custom Export Background (Image / Video)", &videoExport.useCustomExportBg);
-				if (videoExport.useCustomExportBg)
-				{
-					ImGui::Indent(18.0f);
-					ImGui::SetNextItemWidth(320.0f);
+					ImGui::Spacing();
+					ImGui::Separator();
+					ImGui::Spacing();
+
+					// Custom Export Background (Image / Video) — always visible, greyed out when unchecked
+					ImGui::Checkbox("Custom Export Background (Image / Video)", &videoExport.useCustomExportBg);
+					ImGui::BeginDisabled(!videoExport.useCustomExportBg);
+					ImGui::Indent(16.0f);
+
+					ImGui::SetNextItemWidth(275.0f);
 					ImGui::InputText("##export_bg_path", &videoExport.customExportBgPath, ImGuiInputTextFlags_ReadOnly);
 					ImGui::SameLine();
 					if (ImGui::Button("Browse##export_bg"))
@@ -3263,11 +3321,8 @@ namespace MikuMikuWorld
 						videoExport.customExportBgPath.clear();
 
 					const bool isVidBg = isVideoFileExtension(videoExport.customExportBgPath);
-					if (!videoExport.customExportBgPath.empty())
-					{
-						ImGui::SameLine();
-						ImGui::TextDisabled(isVidBg ? "[Video]" : "[Image]");
-					}
+					ImGui::SameLine();
+					ImGui::TextDisabled(videoExport.customExportBgPath.empty() ? "[None]" : (isVidBg ? "[Video]" : "[Image]"));
 
 					float blurPct = videoExport.customExportBgBlur * 100.0f;
 					ImGui::SetNextItemWidth(200.0f);
@@ -3288,67 +3343,48 @@ namespace MikuMikuWorld
 						videoExport.customExportBgMask = Color{ maskCol[0], maskCol[1], maskCol[2], maskCol[3] };
 					}
 
-					if (isVidBg)
-					{
-						ImGui::Checkbox("Sync Video with Chart Music Offset", &videoExport.syncVideoWithMusicOffset);
-						ImGui::SetNextItemWidth(140.0f);
-						ImGui::InputFloat("Video Offset (s)##export_vid_off", &videoExport.customExportBgVideoOffset, 0.1f, 1.0f, "%.3f");
-						videoExport.customExportBgVideoOffset = std::clamp(videoExport.customExportBgVideoOffset, -600.0f, 3600.0f);
+					// Video-only background controls (always visible, greyed out unless a video file is selected)
+					ImGui::BeginDisabled(!isVidBg);
+					ImGui::Checkbox("Sync Video with Chart Music Offset", &videoExport.syncVideoWithMusicOffset);
+					ImGui::SetNextItemWidth(135.0f);
+					ImGui::InputFloat("Video Offset (s)##export_vid_off", &videoExport.customExportBgVideoOffset, 0.1f, 1.0f, "%.3f");
+					videoExport.customExportBgVideoOffset = std::clamp(videoExport.customExportBgVideoOffset, -600.0f, 3600.0f);
 
-						// Show exact computed start behavior including intro slide, pre-start delay, and music offset
-						const float previewStartT = videoExport.useCustomRange ? videoExport.rangeStart : 0.0f;
-						const float previewLeadIn = (videoExport.includeIntroSlide ? std::clamp(videoExport.introDurationSec, 1.0f, 10.0f) : 0.0f)
-						                          + (videoExport.usePreStartDelay ? std::clamp(videoExport.preStartDelaySec, 0.0f, 15.0f) : 0.0f);
-						const double mOff = static_cast<double>(context.workingData.musicOffset) / 1000.0;
-						const double effPos = videoExport.syncVideoWithMusicOffset
-							? (static_cast<double>(previewStartT - previewLeadIn) - mOff + static_cast<double>(videoExport.customExportBgVideoOffset))
-							: (-static_cast<double>(previewLeadIn) + static_cast<double>(videoExport.customExportBgVideoOffset));
-						if (effPos < -0.0005)
-							ImGui::TextDisabled("Music offset: %.3fs | Video starts after %.3fs delay (black)", mOff, -effPos);
-						else if (effPos > 0.0005)
-							ImGui::TextDisabled("Music offset: %.3fs | Video seeks to %.3fs at frame 0", mOff, effPos);
-						else
-							ImGui::TextDisabled("Music offset: %.3fs | Video starts at 0.000s", mOff);
+					// Show exact computed start behavior including custom range, intro slide, pre-start delay, and music offset
+					const float previewStartT = videoExport.useCustomRange ? videoExport.rangeStart : 0.0f;
+					const float previewLeadIn = (videoExport.includeIntroSlide ? std::clamp(videoExport.introDurationSec, 1.0f, 10.0f) : 0.0f)
+					                          + (videoExport.usePreStartDelay ? std::clamp(videoExport.preStartDelaySec, 0.0f, 15.0f) : 0.0f);
+					const double rangeForVid = (videoExport.useCustomRange && videoExport.applyCustomRangeToVideo) ? static_cast<double>(previewStartT) : 0.0;
+					const double mOff = static_cast<double>(context.workingData.musicOffset) / 1000.0;
+					const double mOffForVid = videoExport.syncVideoWithMusicOffset ? mOff : 0.0;
+					const double effPos = rangeForVid - static_cast<double>(previewLeadIn) - mOffForVid + static_cast<double>(videoExport.customExportBgVideoOffset);
+					if (effPos < -0.0005)
+						ImGui::TextDisabled("Music offset: %.3fs | Video starts after %.3fs delay (black)", mOff, -effPos);
+					else if (effPos > 0.0005)
+						ImGui::TextDisabled("Music offset: %.3fs | Video seeks to %.3fs at frame 0", mOff, effPos);
+					else
+						ImGui::TextDisabled("Music offset: %.3fs | Video starts at 0.000s", mOff);
 
-						ImGui::SetNextItemWidth(120.0f);
-						ImGui::InputFloat("Fade In (s)##export_vid_fi", &videoExport.customExportBgFadeIn, 0.1f, 0.5f, "%.3f");
-						videoExport.customExportBgFadeIn = std::clamp(videoExport.customExportBgFadeIn, 0.0f, 30.0f);
-						ImGui::SameLine(0.0f, 12.0f);
-						ImGui::SetNextItemWidth(120.0f);
-						ImGui::InputFloat("Fade Out (s)##export_vid_fo", &videoExport.customExportBgFadeOut, 0.1f, 0.5f, "%.3f");
-						videoExport.customExportBgFadeOut = std::clamp(videoExport.customExportBgFadeOut, 0.0f, 30.0f);
-					}
+					ImGui::SetNextItemWidth(115.0f);
+					ImGui::InputFloat("Fade In (s)##export_vid_fi", &videoExport.customExportBgFadeIn, 0.1f, 0.5f, "%.3f");
+					videoExport.customExportBgFadeIn = std::clamp(videoExport.customExportBgFadeIn, 0.0f, 30.0f);
+					ImGui::SameLine(0.0f, 10.0f);
+					ImGui::SetNextItemWidth(115.0f);
+					ImGui::InputFloat("Fade Out (s)##export_vid_fo", &videoExport.customExportBgFadeOut, 0.1f, 0.5f, "%.3f");
+					videoExport.customExportBgFadeOut = std::clamp(videoExport.customExportBgFadeOut, 0.0f, 30.0f);
+					ImGui::EndDisabled();
 
-					ImGui::Unindent(18.0f);
-				}
+					ImGui::Unindent(16.0f);
+					ImGui::EndDisabled();
 
-				ImGui::Spacing();
-				ImGui::Checkbox("Custom Time Range", &videoExport.useCustomRange);
-				if (videoExport.useCustomRange)
-				{
-					ImGui::Indent(18.0f);
-					ImGui::SetNextItemWidth(130.0f);
-					ImGui::InputFloat("Start (s)", &videoExport.rangeStart, 0.5f, 5.0f, "%.3f");
-					ImGui::SameLine();
-					if (ImGui::Button("Use Current##start"))
-						videoExport.rangeStart = currentTime;
-
-					ImGui::SetNextItemWidth(130.0f);
-					ImGui::InputFloat("End (s)", &videoExport.rangeEnd, 0.5f, 5.0f, "%.3f");
-					ImGui::SameLine();
-					if (ImGui::Button("Use Current##end"))
-						videoExport.rangeEnd = currentTime;
-
-					videoExport.rangeStart = std::clamp(videoExport.rangeStart, 0.0f, totalDuration);
-					videoExport.rangeEnd = std::clamp(videoExport.rangeEnd, videoExport.rangeStart + 0.1f, totalDuration);
-					ImGui::Unindent(18.0f);
+					ImGui::EndTable();
 				}
 
 				if (videoExport.finished && !videoExport.statusMessage.empty())
 				{
 					ImGui::Separator();
 					ImVec4 col = videoExport.succeeded ? ImVec4(0.45f, 0.95f, 0.55f, 1.0f) : ImVec4(1.0f, 0.45f, 0.45f, 1.0f);
-					ImGui::PushTextWrapPos(ImGui::GetCursorPos().x + 500.0f);
+					ImGui::PushTextWrapPos(ImGui::GetCursorPos().x + modalW - 40.0f);
 					ImGui::TextColored(col, "%s", videoExport.statusMessage.c_str());
 					ImGui::PopTextWrapPos();
 				}

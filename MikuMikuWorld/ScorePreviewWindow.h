@@ -99,6 +99,7 @@ namespace MikuMikuWorld
 			int customFps{ 60 };
 			int codecIndex{ 0 };      // 0 = H.264 (libx264), 1 = H.265 / HEVC (libx265)
 			bool useCustomRange{ false };
+			bool applyCustomRangeToVideo{ true };
 			float rangeStart{ 0.0f };
 			float rangeEnd{ 10.0f };
 			bool includeAudio{ true };

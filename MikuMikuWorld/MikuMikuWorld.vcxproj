@@ -164,6 +164,7 @@ copy /Y "$(SolutionDir)readme.html" "$(OutDir)readme.html"</Command>
 copy /Y "$(SolutionDir)readme.html" "$(OutDir)readme.html"
 if not exist "$(SolutionDir)..\MMW4A_v4.3.1_Output\" mkdir "$(SolutionDir)..\MMW4A_v4.3.1_Output\"
 copy /Y "$(OutDir)$(TargetName)$(TargetExt)" "$(SolutionDir)..\MMW4A_v4.3.1_Output\$(TargetName)$(TargetExt)"
+if exist "$(OutDir)ffmpeg.exe" copy /Y "$(OutDir)ffmpeg.exe" "$(SolutionDir)..\MMW4A_v4.3.1_Output\ffmpeg.exe"
 copy /Y "$(SolutionDir)readme.html" "$(SolutionDir)..\MMW4A_v4.3.1_Output\readme.html"
 xcopy "$(OutDir)res\" "$(SolutionDir)..\MMW4A_v4.3.1_Output\res\" /E /Y /Q</Command>
     </PostBuildEvent>
