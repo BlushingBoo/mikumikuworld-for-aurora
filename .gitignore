@@ -1,6 +1,8 @@
 x64/
 Output/
 MikuMikuWorld/x64/
+build/
+__pycache__/
 .vs/
 *.zip
 *.user
