@@ -127,6 +127,7 @@ namespace MikuMikuWorld
 				Special = 5
 			};
 
+			bool includeWaypointTitles{ false };
 			bool includeIntroSlide{ false };
 			IntroSlideType introSlideType{ IntroSlideType::Classic };
 			EnstarsDifficultyTier introDifficultyTier{ EnstarsDifficultyTier::Expert };
@@ -197,6 +198,7 @@ namespace MikuMikuWorld
 			bool useOverrideBg{ false };
 			Color overrideMask{ 0.0f, 0.0f, 0.0f, 0.0f };
 			float suppressNotesBeforeTime{ -1e9f };
+			bool showWaypointTitles{ true };
 		};
 
 		void renderStage(

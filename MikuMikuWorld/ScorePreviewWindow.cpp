@@ -2925,7 +2925,8 @@ namespace MikuMikuWorld
 			ImFont* font = ImGui::GetFont();
 
 			// Current segment name at top-left (where HP used to be)
-			if (!score.waypoints.empty())
+			const bool showWaypoints = opts ? opts->showWaypointTitles : true;
+			if (showWaypoints && !score.waypoints.empty())
 			{
 				const Waypoint* activeWp = nullptr;
 				for (const auto& wp : score.waypoints)
@@ -3810,6 +3811,7 @@ namespace MikuMikuWorld
 		stageOpts.overrideBgTex = stageOpts.useOverrideBg ? &videoExport.exportBgTex : nullptr;
 		stageOpts.overrideMask = videoExport.customExportBgMask;
 		stageOpts.suppressNotesBeforeTime = videoExport.suppressBeforeTime;
+		stageOpts.showWaypointTitles = videoExport.includeWaypointTitles;
 
 		while (videoExport.active && videoExport.currentFrame < videoExport.totalFrames && framesThisTick < maxFramesPerTick)
 		{
@@ -4260,6 +4262,9 @@ namespace MikuMikuWorld
 
 					// ==================== RIGHT COLUMN: Intro Slide & Background ====================
 					ImGui::TableSetColumnIndex(1);
+
+					// Waypoint Titles (disabled by default for clean social-media exports)
+					ImGui::Checkbox("Include Waypoint Titles", &videoExport.includeWaypointTitles);
 
 					// Intro Slide (always visible, greyed out when unchecked)
 					ImGui::Checkbox("Include Intro Slide", &videoExport.includeIntroSlide);
