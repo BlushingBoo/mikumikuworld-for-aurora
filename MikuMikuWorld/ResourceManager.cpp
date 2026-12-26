@@ -241,6 +241,11 @@ namespace MikuMikuWorld
 			if (IO::File::exists(path))
 			{
 				stageskin_textures.emplace_back(path, TextureFilterMode::Linear, TextureFilterMode::Linear);
+				// Clamp to edge so thin glow sprites (e.g. 1x32 arc.png, portal.png, receptor.png) never wrap-bleed
+				stageskin_textures.back().bind();
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+				glBindTexture(GL_TEXTURE_2D, 0);
 			}
 		}
 	}

@@ -17,6 +17,7 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -1037,6 +1038,258 @@ namespace MikuMikuWorld
 			return outTex.getID() != 0;
 		}
 
+#ifdef _WIN32
+		// Renders antialiased white-on-transparent RGBA text into an OpenGL Texture via Win32 GDI.
+		// Baked once before video export so the intro slide renders 100% in OpenGL with zero Dear ImGui font atlas allocations.
+		bool bakeTextToTexture(
+			const std::string& utf8Text,
+			int fontPixelHeight,
+			int fontWeight,
+			int maxWidthPx,
+			bool multiLine,
+			bool centerAlign,
+			const std::string& texName,
+			Texture& outTex)
+		{
+			if (utf8Text.empty() || fontPixelHeight <= 0 || maxWidthPx <= 0)
+				return false;
+
+			std::wstring wText = IO::mbToWideStr(utf8Text);
+			if (wText.empty())
+				return false;
+
+			HDC hdc = CreateCompatibleDC(nullptr);
+			if (!hdc)
+				return false;
+
+			int curHeight = std::max(8, fontPixelHeight);
+			auto createIntroFont = [&](int pxH) -> HFONT {
+				return CreateFontW(
+					-pxH, 0, 0, 0, fontWeight, FALSE, FALSE, FALSE,
+					DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
+					ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
+			};
+
+			HFONT hFont = createIntroFont(curHeight);
+			if (!hFont)
+			{
+				DeleteDC(hdc);
+				return false;
+			}
+			HGDIOBJ oldFont = SelectObject(hdc, hFont);
+
+			UINT fmtFlags = DT_NOPREFIX | (centerAlign ? DT_CENTER : DT_LEFT)
+				| (multiLine ? DT_WORDBREAK : DT_SINGLELINE);
+
+			RECT rc = { 0, 0, maxWidthPx, 0 };
+			DrawTextW(hdc, wText.c_str(), static_cast<int>(wText.size()), &rc, fmtFlags | DT_CALCRECT);
+
+			// Auto-shrink single-line text to fit inside maxWidthPx
+			if (!multiLine && rc.right > maxWidthPx && rc.right > 0)
+			{
+				int shrunkH = std::max(12, static_cast<int>(std::floor(static_cast<double>(curHeight) * maxWidthPx / rc.right)));
+				SelectObject(hdc, oldFont);
+				DeleteObject(hFont);
+				curHeight = shrunkH;
+				hFont = createIntroFont(curHeight);
+				oldFont = SelectObject(hdc, hFont);
+				rc = { 0, 0, maxWidthPx, 0 };
+				DrawTextW(hdc, wText.c_str(), static_cast<int>(wText.size()), &rc, fmtFlags | DT_CALCRECT);
+			}
+
+			const int pad = std::max(4, curHeight / 8);
+			const int bmpW = std::clamp(static_cast<int>(rc.right - rc.left) + pad * 2, 4, std::max(4, maxWidthPx + pad * 2));
+			const int bmpH = std::clamp(static_cast<int>(rc.bottom - rc.top) + pad * 2, 4, 2048);
+
+			BITMAPINFO bmi{};
+			bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+			bmi.bmiHeader.biWidth = bmpW;
+			bmi.bmiHeader.biHeight = -bmpH; // Negative = top-down (matches Texture row 0 = top)
+			bmi.bmiHeader.biPlanes = 1;
+			bmi.bmiHeader.biBitCount = 32;
+			bmi.bmiHeader.biCompression = BI_RGB;
+
+			void* bits = nullptr;
+			HBITMAP hBmp = CreateDIBSection(hdc, &bmi, DIB_RGB_COLORS, &bits, nullptr, 0);
+			if (!hBmp || !bits)
+			{
+				SelectObject(hdc, oldFont);
+				DeleteObject(hFont);
+				DeleteDC(hdc);
+				return false;
+			}
+
+			HGDIOBJ oldBmp = SelectObject(hdc, hBmp);
+			std::memset(bits, 0, static_cast<size_t>(bmpW) * static_cast<size_t>(bmpH) * 4);
+			SetBkMode(hdc, TRANSPARENT);
+			SetTextColor(hdc, RGB(255, 255, 255));
+
+			RECT drawRc = { pad, pad, bmpW - pad, bmpH - pad };
+			DrawTextW(hdc, wText.c_str(), static_cast<int>(wText.size()), &drawRc, fmtFlags);
+			GdiFlush();
+
+			// Convert grayscale antialiased pixels on black into crisp white-with-alpha RGBA
+			std::vector<uint8_t> rgba(static_cast<size_t>(bmpW) * static_cast<size_t>(bmpH) * 4);
+			const uint8_t* src = static_cast<const uint8_t*>(bits);
+			for (size_t i = 0; i < static_cast<size_t>(bmpW) * static_cast<size_t>(bmpH); ++i)
+			{
+				uint8_t lum = std::max({ src[i * 4 + 0], src[i * 4 + 1], src[i * 4 + 2] });
+				rgba[i * 4 + 0] = 255;
+				rgba[i * 4 + 1] = 255;
+				rgba[i * 4 + 2] = 255;
+				rgba[i * 4 + 3] = lum;
+			}
+
+			SelectObject(hdc, oldBmp);
+			SelectObject(hdc, oldFont);
+			DeleteObject(hBmp);
+			DeleteObject(hFont);
+			DeleteDC(hdc);
+
+			outTex = Texture(texName, rgba.data(), bmpW, bmpH);
+			return outTex.getID() != 0;
+		}
+
+		// Bakes the two-line Enstars-style "LEVEL" + "<levelText>" stamp text into a single centered RGBA texture
+		bool bakeIntroStampTextTexture(
+			const std::string& levelText,
+			float pxScale,
+			Texture& outTex)
+		{
+			std::wstring wVal = IO::mbToWideStr(levelText.empty() ? std::string("-") : levelText);
+			std::wstring wLbl = L"LEVEL";
+
+			HDC hdc = CreateCompatibleDC(nullptr);
+			if (!hdc)
+				return false;
+
+			auto makeFont = [](int pxH, int weight) -> HFONT {
+				return CreateFontW(
+					-pxH, 0, 0, 0, weight, FALSE, FALSE, FALSE,
+					DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
+					ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
+			};
+
+			const int lblH = std::max(12, static_cast<int>(std::round(16.0f * pxScale)));
+			int valH = std::max(24, static_cast<int>(std::round(44.0f * pxScale)));
+			const int maxInnerW = std::max(80, static_cast<int>(std::round(156.0f * pxScale)));
+
+			HFONT fLbl = makeFont(lblH, FW_BOLD);
+			HFONT fVal = makeFont(valH, FW_EXTRABOLD);
+			if (!fLbl || !fVal)
+			{
+				if (fLbl) DeleteObject(fLbl);
+				if (fVal) DeleteObject(fVal);
+				DeleteDC(hdc);
+				return false;
+			}
+
+			HGDIOBJ oldFont = SelectObject(hdc, fLbl);
+			RECT rcLbl = { 0, 0, maxInnerW, 0 };
+			DrawTextW(hdc, wLbl.c_str(), static_cast<int>(wLbl.size()), &rcLbl, DT_SINGLELINE | DT_NOPREFIX | DT_CALCRECT);
+
+			SelectObject(hdc, fVal);
+			RECT rcVal = { 0, 0, maxInnerW, 0 };
+			DrawTextW(hdc, wVal.c_str(), static_cast<int>(wVal.size()), &rcVal, DT_SINGLELINE | DT_NOPREFIX | DT_CALCRECT);
+			if (rcVal.right > maxInnerW && rcVal.right > 0)
+			{
+				valH = std::max(16, static_cast<int>(std::floor(static_cast<double>(valH) * maxInnerW / rcVal.right)));
+				SelectObject(hdc, oldFont);
+				DeleteObject(fVal);
+				fVal = makeFont(valH, FW_EXTRABOLD);
+				SelectObject(hdc, fVal);
+				rcVal = { 0, 0, maxInnerW, 0 };
+				DrawTextW(hdc, wVal.c_str(), static_cast<int>(wVal.size()), &rcVal, DT_SINGLELINE | DT_NOPREFIX | DT_CALCRECT);
+			}
+
+			const int padX = std::max(8, static_cast<int>(std::round(10.0f * pxScale)));
+			const int padY = std::max(6, static_cast<int>(std::round(6.0f * pxScale)));
+			const int gapY = -std::max(1, static_cast<int>(std::round(2.0f * pxScale)));
+			const int lblDrawH = static_cast<int>(rcLbl.bottom - rcLbl.top);
+			const int valDrawH = static_cast<int>(rcVal.bottom - rcVal.top);
+			const int bmpW = std::max(static_cast<int>(rcLbl.right), static_cast<int>(rcVal.right)) + padX * 2;
+			const int bmpH = lblDrawH + gapY + valDrawH + padY * 2;
+
+			BITMAPINFO bmi{};
+			bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+			bmi.bmiHeader.biWidth = bmpW;
+			bmi.bmiHeader.biHeight = -bmpH;
+			bmi.bmiHeader.biPlanes = 1;
+			bmi.bmiHeader.biBitCount = 32;
+			bmi.bmiHeader.biCompression = BI_RGB;
+
+			void* bits = nullptr;
+			HBITMAP hBmp = CreateDIBSection(hdc, &bmi, DIB_RGB_COLORS, &bits, nullptr, 0);
+			if (!hBmp || !bits)
+			{
+				SelectObject(hdc, oldFont);
+				DeleteObject(fLbl);
+				DeleteObject(fVal);
+				DeleteDC(hdc);
+				return false;
+			}
+
+			HGDIOBJ oldBmp = SelectObject(hdc, hBmp);
+			std::memset(bits, 0, static_cast<size_t>(bmpW) * static_cast<size_t>(bmpH) * 4);
+			SetBkMode(hdc, TRANSPARENT);
+			SetTextColor(hdc, RGB(255, 255, 255));
+
+			SelectObject(hdc, fLbl);
+			RECT dLbl = { 0, padY, bmpW, padY + lblDrawH };
+			DrawTextW(hdc, wLbl.c_str(), static_cast<int>(wLbl.size()), &dLbl, DT_SINGLELINE | DT_CENTER | DT_NOPREFIX);
+
+			SelectObject(hdc, fVal);
+			RECT dVal = { 0, padY + lblDrawH + gapY, bmpW, bmpH - padY };
+			DrawTextW(hdc, wVal.c_str(), static_cast<int>(wVal.size()), &dVal, DT_SINGLELINE | DT_CENTER | DT_NOPREFIX);
+			GdiFlush();
+
+			std::vector<uint8_t> rgba(static_cast<size_t>(bmpW) * static_cast<size_t>(bmpH) * 4);
+			const uint8_t* src = static_cast<const uint8_t*>(bits);
+			for (size_t i = 0; i < static_cast<size_t>(bmpW) * static_cast<size_t>(bmpH); ++i)
+			{
+				uint8_t lum = std::max({ src[i * 4 + 0], src[i * 4 + 1], src[i * 4 + 2] });
+				rgba[i * 4 + 0] = 255;
+				rgba[i * 4 + 1] = 255;
+				rgba[i * 4 + 2] = 255;
+				rgba[i * 4 + 3] = lum;
+			}
+
+			SelectObject(hdc, oldBmp);
+			SelectObject(hdc, oldFont);
+			DeleteObject(hBmp);
+			DeleteObject(fLbl);
+			DeleteObject(fVal);
+			DeleteDC(hdc);
+
+			outTex = Texture("export_intro_stamp_text", rgba.data(), bmpW, bmpH);
+			return outTex.getID() != 0;
+		}
+#else
+		bool bakeTextToTexture(const std::string&, int, int, int, bool, bool, const std::string&, Texture&) { return false; }
+		bool bakeIntroStampTextTexture(const std::string&, float, Texture&) { return false; }
+#endif
+
+		void drawGLTriangle(Renderer& r, const Texture& whiteTex, const Vector2& a, const Vector2& b, const Vector2& c, const Color& col, int z)
+		{
+			r.drawQuad(a, b, c, c, whiteTex, 0.0f, 1.0f, 0.0f, 1.0f, col, z);
+		}
+
+		void drawGLLine(Renderer& r, const Texture& whiteTex, const Vector2& a, const Vector2& b, float thickness, const Color& col, int z)
+		{
+			float dx = b.x - a.x;
+			float dy = b.y - a.y;
+			float len = std::sqrt(dx * dx + dy * dy);
+			if (len <= 1e-4f || thickness <= 0.0f)
+				return;
+			float nx = (-dy / len) * (thickness * 0.5f);
+			float ny = ( dx / len) * (thickness * 0.5f);
+			Vector2 bl{ a.x + nx, a.y + ny };
+			Vector2 br{ b.x + nx, b.y + ny };
+			Vector2 tl{ a.x - nx, a.y - ny };
+			Vector2 tr{ b.x - nx, b.y - ny };
+			r.drawQuad(bl, br, tl, tr, whiteTex, 0.0f, 1.0f, 0.0f, 1.0f, col, z);
+		}
+
 		// Mixes music (aligned with musicOffset, with optional pre-start fade-in) + all chart note hit SFX & hold connector SFX
 		// into a 48kHz stereo 16-bit PCM WAV covering chart time [chartStartT, chartEndT].
 		// Notes/SFX with time < suppressBeforeTime are omitted (for pre-start delay / intro slide).
@@ -1458,11 +1711,35 @@ namespace MikuMikuWorld
 		}
 		else if (stageArcTex)
 		{
-			dl->AddImage(
-				static_cast<ImTextureID>(stageArcTex->getID()),
-				stage.stageMin,
-				ImVec2(stage.stageMin.x + stage.stageW, stage.stageMin.y + stage.stageH),
-				ImVec2(0, 0), ImVec2(1, 1), IM_COL32(255, 255, 255, 255));
+			// Sonolus-style bent ribbon: stretch a single vertical cross-section sprite (e.g. 1x32)
+			// smoothly along the entire curved judgment arc (-4..+4)
+			constexpr int ARC_SEGMENTS = 64;
+			const float arcTexH = static_cast<float>(std::max(1, stageArcTex->getHeight()));
+			const float halfThick = 0.5f * arcTexH * pxScale;
+			ImVec2 prevIn{}, prevOut{};
+			float prevU = 0.0f;
+			for (int i = 0; i <= ARC_SEGMENTS; ++i)
+			{
+				float u = static_cast<float>(i) / static_cast<float>(ARC_SEGMENTS);
+				float lane = -4.0f + 8.0f * u;
+				float angle = lane * LANE_ANGLE_RAD;
+				float nx = std::sin(angle);
+				float ny = std::cos(angle);
+				ImVec2 center = stage.receptorPos(lane);
+				ImVec2 ptIn(center.x - nx * halfThick, center.y - ny * halfThick);
+				ImVec2 ptOut(center.x + nx * halfThick, center.y + ny * halfThick);
+				if (i > 0)
+				{
+					dl->AddImageQuad(
+						static_cast<ImTextureID>(stageArcTex->getID()),
+						prevIn, ptIn, ptOut, prevOut,
+						ImVec2(prevU, 0.0f), ImVec2(u, 0.0f), ImVec2(u, 1.0f), ImVec2(prevU, 1.0f),
+						IM_COL32(255, 255, 255, 255));
+				}
+				prevIn = ptIn;
+				prevOut = ptOut;
+				prevU = u;
+			}
 		}
 		else
 		{
@@ -1489,11 +1766,15 @@ namespace MikuMikuWorld
 			}
 			if (stageReceptorTex)
 			{
-				float halfSz = laneBallR * 1.25f;
+				// 50% bigger than previous 1.25x (1.875x) and scaled proportionally by resolution (200x200 = 1.0x)
+				const float resScaleX = static_cast<float>(std::max(1, stageReceptorTex->getWidth())) / 200.0f;
+				const float resScaleY = static_cast<float>(std::max(1, stageReceptorTex->getHeight())) / 200.0f;
+				const float halfW = laneBallR * 1.875f * resScaleX;
+				const float halfH = laneBallR * 1.875f * resScaleY;
 				dl->AddImage(
 					static_cast<ImTextureID>(stageReceptorTex->getID()),
-					ImVec2(pt.x - halfSz, pt.y - halfSz),
-					ImVec2(pt.x + halfSz, pt.y + halfSz),
+					ImVec2(pt.x - halfW, pt.y - halfH),
+					ImVec2(pt.x + halfW, pt.y + halfH),
 					ImVec2(0, 0), ImVec2(1, 1), IM_COL32(255, 255, 255, 255));
 			}
 			else
@@ -1976,11 +2257,15 @@ namespace MikuMikuWorld
 		// 6b. Top-center spawn portal (drawn ABOVE hold connectors, BELOW notes & simlines)
 		if (stagePortalTex)
 		{
-			float portalHalf = stage.portalRadius * 1.42f;
+			// Scale proportionally by resolution treating 200x200 as default (e.g. 450x450 = 2.25x for outer glow)
+			const float resScaleX = static_cast<float>(std::max(1, stagePortalTex->getWidth())) / 200.0f;
+			const float resScaleY = static_cast<float>(std::max(1, stagePortalTex->getHeight())) / 200.0f;
+			const float halfW = stage.portalRadius * 1.42f * resScaleX;
+			const float halfH = stage.portalRadius * 1.42f * resScaleY;
 			dl->AddImage(
 				static_cast<ImTextureID>(stagePortalTex->getID()),
-				ImVec2(stage.portal.x - portalHalf, stage.portal.y - portalHalf),
-				ImVec2(stage.portal.x + portalHalf, stage.portal.y + portalHalf),
+				ImVec2(stage.portal.x - halfW, stage.portal.y - halfH),
+				ImVec2(stage.portal.x + halfW, stage.portal.y + halfH),
 				ImVec2(0, 0), ImVec2(1, 1), IM_COL32(255, 255, 255, 255));
 		}
 		else
@@ -2275,17 +2560,22 @@ namespace MikuMikuWorld
 		dl->PopClipRect();
 	}
 
-	void ScorePreviewWindow::renderIntroSlide(
-		ImDrawList* dl,
+	void ScorePreviewWindow::renderIntroSlideGL(
+		std::unique_ptr<Renderer>& renderer,
 		float videoTime,
 		float introDur,
-		const ImVec2& origin,
-		const ImVec2& avail) const
+		float width,
+		float height)
 	{
-		if (introDur <= 0.05f || videoTime < 0.0f || videoTime >= introDur)
+		if (!renderer || ResourceManager::app_shaders.empty() || introDur <= 0.05f || videoTime < 0.0f || videoTime >= introDur)
 			return;
 
-		StageLayout stage = computeStageLayout(origin, avail);
+		const int whiteTexIdx = ResourceManager::getTexture("white");
+		if (whiteTexIdx == -1)
+			return;
+		const Texture& whiteTex = ResourceManager::app_textures[whiteTexIdx];
+
+		StageLayout stage = computeStageLayout(ImVec2(0.0f, 0.0f), ImVec2(width, height));
 		const float pxScale = stage.stageH / 720.0f;
 
 		const float inDur = std::min(0.48f, introDur * 0.25f);
@@ -2298,224 +2588,223 @@ namespace MikuMikuWorld
 		if (masterAlpha <= 0.005f)
 			return;
 
-		// Triangle pops out diagonally right after cover art starts landing
 		const float triInT = std::clamp((videoTime - 0.10f) / 0.42f, 0.0f, 1.0f);
 		const float triEase = easeOutCubic(triInT) * (1.0f - eOut);
 		const float textInT = std::clamp((videoTime - 0.08f) / 0.44f, 0.0f, 1.0f);
 		const float textEase = easeOutCubic(textInT);
+		const float stampInT = std::clamp((videoTime - 0.05f) / 0.38f, 0.0f, 1.0f);
+		const float stampEase = easeOutCubic(stampInT);
+		const float stampScale = 1.0f + (1.0f - stampEase) * 0.28f;
 
-		dl->PushClipRect(stage.canvasMin, stage.canvasMax, true);
+		// Save GL state and configure pure-OpenGL 2D orthographic rendering onto the currently bound exportFBO
+		GLboolean prevBlend = glIsEnabled(GL_BLEND);
+		GLboolean prevSrgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
+		GLboolean prevDepth = glIsEnabled(GL_DEPTH_TEST);
+		GLboolean prevScissor = glIsEnabled(GL_SCISSOR_TEST);
+		GLboolean prevCull = glIsEnabled(GL_CULL_FACE);
 
-		// 1. Sleek full-frame dark veil + Enstars horizontal center ribbon
-		dl->AddRectFilled(stage.canvasMin, stage.canvasMax, IM_COL32(6, 10, 18, static_cast<int>(145.0f * masterAlpha)));
+		glDisable(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_DEPTH_TEST);
+		glDisable(GL_SCISSOR_TEST);
+		glDisable(GL_CULL_FACE);
+		glEnable(GL_BLEND);
+		glBlendEquation(GL_FUNC_ADD);
+		glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+		glActiveTexture(GL_TEXTURE0);
+		glViewport(0, 0, static_cast<GLsizei>(width), static_cast<GLsizei>(height));
+
+		Shader* const shader = ResourceManager::app_shaders[0];
+		shader->use();
+		shader->setMatrix4("projection", previewCamera.getOffCenterOrthographicProjection(0.0f, width, 0.0f, height));
+
+		Renderer& r = *renderer;
+		r.beginBatch();
+
+		const Color accent = videoExport.introAccentColor;
+
+		// 1. Sleek full-frame dark veil + horizontal center ribbon
+		r.drawRectangle({ 0.0f, 0.0f }, { width, height }, whiteTex, 0.0f, 1.0f, 0.0f, 1.0f,
+		                Color{ 6.0f / 255.0f, 10.0f / 255.0f, 18.0f / 255.0f, (145.0f / 255.0f) * masterAlpha }, 0);
 
 		const float bandHalfH = stage.stageH * 0.21f;
 		const float centerY = stage.stageMin.y + stage.stageH * 0.50f;
 		const float bandTop = centerY - bandHalfH;
 		const float bandBot = centerY + bandHalfH;
-		dl->AddRectFilled(
-			ImVec2(stage.canvasMin.x, bandTop),
-			ImVec2(stage.canvasMax.x, bandBot),
-			IM_COL32(10, 14, 24, static_cast<int>(210.0f * masterAlpha)));
-		dl->AddLine(
-			ImVec2(stage.canvasMin.x, bandTop),
-			ImVec2(stage.canvasMax.x, bandTop),
-			colorToImU32(videoExport.introAccentColor, 0.85f * masterAlpha), 2.5f * pxScale);
-		dl->AddLine(
-			ImVec2(stage.canvasMin.x, bandBot),
-			ImVec2(stage.canvasMax.x, bandBot),
-			colorToImU32(videoExport.introAccentColor, 0.85f * masterAlpha), 2.5f * pxScale);
+		r.drawRectangle({ 0.0f, bandTop }, { width, bandBot - bandTop }, whiteTex, 0.0f, 1.0f, 0.0f, 1.0f,
+		                Color{ 10.0f / 255.0f, 14.0f / 255.0f, 24.0f / 255.0f, (210.0f / 255.0f) * masterAlpha }, 1);
+		drawGLLine(r, whiteTex, { 0.0f, bandTop }, { width, bandTop }, 2.5f * pxScale,
+		           Color{ accent.r, accent.g, accent.b, 0.85f * masterAlpha }, 2);
+		drawGLLine(r, whiteTex, { 0.0f, bandBot }, { width, bandBot }, 2.5f * pxScale,
+		           Color{ accent.r, accent.g, accent.b, 0.85f * masterAlpha }, 2);
 
-		// 2. Cover art anchor coordinates (left side of Enstars intro ribbon)
+		// 2. Cover art anchor coordinates
 		const float coverSz = stage.stageH * 0.29f;
 		const float coverSlideX = (1.0f - eIn) * (-75.0f * pxScale) + eOut * (90.0f * pxScale);
 		const float coverX = stage.stageMin.x + stage.stageW * 0.115f + coverSlideX;
 		const float coverY = centerY - coverSz * 0.5f;
 
-		// 3. Colored triangle popping out from UNDER the cover art (Enstars signature accent wedge!)
+		// 3. Colored triangle popping out from UNDER the cover art
 		if (triEase > 0.005f)
 		{
 			const float popOut = triEase * (coverSz * 0.44f);
-			// Lower-left / under-cover dramatic accent triangle popping downward & outward from behind cover art
-			ImVec2 triA(coverX + coverSz * 0.08f, coverY + coverSz * 0.22f);
-			ImVec2 triB(coverX - popOut * 0.72f, coverY + coverSz + popOut * 0.62f);
-			ImVec2 triC(coverX + coverSz + popOut * 0.92f, coverY + coverSz + popOut * 0.26f);
-			dl->AddTriangleFilled(triA, triB, triC, colorToImU32(videoExport.introAccentColor, 0.94f * masterAlpha));
+			Vector2 triA{ coverX + coverSz * 0.08f, coverY + coverSz * 0.22f };
+			Vector2 triB{ coverX - popOut * 0.72f, coverY + coverSz + popOut * 0.62f };
+			Vector2 triC{ coverX + coverSz + popOut * 0.92f, coverY + coverSz + popOut * 0.26f };
+			drawGLTriangle(r, whiteTex, triA, triB, triC, Color{ accent.r, accent.g, accent.b, 0.94f * masterAlpha }, 3);
+			drawGLLine(r, whiteTex, triB, triC, 2.0f * pxScale, Color{ 1.0f, 1.0f, 1.0f, (190.0f / 255.0f) * masterAlpha }, 4);
 
-			// Subtle bright white edge accent along the popped-out triangle hypotenuse
-			dl->AddLine(triB, triC, IM_COL32(255, 255, 255, static_cast<int>(190.0f * masterAlpha)), 2.0f * pxScale);
-
-			// Upper-right secondary smaller accent shard peeking out from behind top-right of cover art
 			const float shardOut = triEase * (coverSz * 0.22f);
-			ImVec2 shA(coverX + coverSz * 0.55f, coverY + coverSz * 0.15f);
-			ImVec2 shB(coverX + coverSz + shardOut * 0.85f, coverY - shardOut * 0.52f);
-			ImVec2 shC(coverX + coverSz + shardOut * 0.35f, coverY + coverSz * 0.48f);
-			dl->AddTriangleFilled(shA, shB, shC, colorToImU32(videoExport.introAccentColor, 0.62f * masterAlpha));
+			Vector2 shA{ coverX + coverSz * 0.55f, coverY + coverSz * 0.15f };
+			Vector2 shB{ coverX + coverSz + shardOut * 0.85f, coverY - shardOut * 0.52f };
+			Vector2 shC{ coverX + coverSz + shardOut * 0.35f, coverY + coverSz * 0.48f };
+			drawGLTriangle(r, whiteTex, shA, shB, shC, Color{ accent.r, accent.g, accent.b, 0.62f * masterAlpha }, 3);
 		}
 
-		// 4. Album Cover Art drawn ON TOP of the triangle's base (with drop shadow + crisp white frame)
+		// 4. Album Cover Art drawn ON TOP of the triangle's base (drop shadow + image + crisp white border)
 		const float shadowOff = 8.0f * pxScale;
-		dl->AddRectFilled(
-			ImVec2(coverX + shadowOff, coverY + shadowOff),
-			ImVec2(coverX + coverSz + shadowOff, coverY + coverSz + shadowOff),
-			IM_COL32(0, 0, 0, static_cast<int>(150.0f * masterAlpha)), 4.0f * pxScale);
+		r.drawRectangle({ coverX + shadowOff, coverY + shadowOff }, { coverSz, coverSz }, whiteTex, 0.0f, 1.0f, 0.0f, 1.0f,
+		                Color{ 0.0f, 0.0f, 0.0f, (150.0f / 255.0f) * masterAlpha }, 5);
 
-		const ImVec2 cMin(coverX, coverY);
-		const ImVec2 cMax(coverX + coverSz, coverY + coverSz);
 		if (videoExport.hasIntroCoverTex && videoExport.introCoverTex.getID() != 0 &&
 		    videoExport.introCoverTex.getWidth() > 0 && videoExport.introCoverTex.getHeight() > 0)
 		{
-			// Center-crop cover art to square UVs without stretching
 			const float iw = static_cast<float>(videoExport.introCoverTex.getWidth());
 			const float ih = static_cast<float>(videoExport.introCoverTex.getHeight());
-			ImVec2 uv0(0.0f, 0.0f), uv1(1.0f, 1.0f);
+			float sx1 = 0.0f, sx2 = iw, sy1 = 0.0f, sy2 = ih;
 			if (iw > ih)
 			{
-				float frac = ih / iw;
-				uv0.x = (1.0f - frac) * 0.5f;
-				uv1.x = 1.0f - uv0.x;
+				float margin = (iw - ih) * 0.5f;
+				sx1 = margin;
+				sx2 = iw - margin;
 			}
 			else if (ih > iw)
 			{
-				float frac = iw / ih;
-				uv0.y = (1.0f - frac) * 0.5f;
-				uv1.y = 1.0f - uv0.y;
+				float margin = (ih - iw) * 0.5f;
+				sy1 = margin;
+				sy2 = ih - margin;
 			}
-			dl->AddImage(static_cast<ImTextureID>(videoExport.introCoverTex.getID()), cMin, cMax, uv0, uv1,
-			             IM_COL32(255, 255, 255, static_cast<int>(255.0f * masterAlpha)));
+			r.drawRectangle({ coverX, coverY }, { coverSz, coverSz }, videoExport.introCoverTex,
+			                sx1, sx2, sy1, sy2, Color{ 1.0f, 1.0f, 1.0f, masterAlpha }, 6);
 		}
 		else
 		{
-			// Clean fallback placeholder card when no thumbnail image is chosen
-			dl->AddRectFilled(cMin, cMax, IM_COL32(22, 28, 42, static_cast<int>(245.0f * masterAlpha)));
-			dl->AddTriangleFilled(
-				ImVec2(cMin.x, cMax.y),
-				ImVec2(cMax.x, cMax.y),
-				ImVec2(cMax.x, cMin.y + coverSz * 0.35f),
-				colorToImU32(videoExport.introAccentColor, 0.45f * masterAlpha));
+			r.drawRectangle({ coverX, coverY }, { coverSz, coverSz }, whiteTex, 0.0f, 1.0f, 0.0f, 1.0f,
+			                Color{ 22.0f / 255.0f, 28.0f / 255.0f, 42.0f / 255.0f, (245.0f / 255.0f) * masterAlpha }, 6);
+			drawGLTriangle(r, whiteTex,
+			               { coverX, coverY + coverSz },
+			               { coverX + coverSz, coverY + coverSz },
+			               { coverX + coverSz, coverY + coverSz * 0.35f },
+			               Color{ accent.r, accent.g, accent.b, 0.45f * masterAlpha }, 6);
 		}
-		dl->AddRect(cMin, cMax, IM_COL32(255, 255, 255, static_cast<int>(240.0f * masterAlpha)), 0.0f, 0, 3.0f * pxScale);
+		const Color borderCol{ 1.0f, 1.0f, 1.0f, (240.0f / 255.0f) * masterAlpha };
+		const float borderW = 3.0f * pxScale;
+		drawGLLine(r, whiteTex, { coverX, coverY }, { coverX + coverSz, coverY }, borderW, borderCol, 7);
+		drawGLLine(r, whiteTex, { coverX + coverSz, coverY }, { coverX + coverSz, coverY + coverSz }, borderW, borderCol, 7);
+		drawGLLine(r, whiteTex, { coverX + coverSz, coverY + coverSz }, { coverX, coverY + coverSz }, borderW, borderCol, 7);
+		drawGLLine(r, whiteTex, { coverX, coverY + coverSz }, { coverX, coverY }, borderW, borderCol, 7);
 
-		// 5. Middle Stamp (between Cover Art and Title — replaces Enstars' difficulty tier stamp like "Special")
-		//    + Right Text Block (Song Title, animated accent bar, Additional User Text)
-		ImFont* font = ImGui::GetFont();
-		const float textSlideX = (1.0f - textEase) * (65.0f * pxScale) + eOut * (90.0f * pxScale);
-		const float stampInT = std::clamp((videoTime - 0.05f) / 0.38f, 0.0f, 1.0f);
-		const float stampScale = 1.0f + (1.0f - easeOutCubic(stampInT)) * 0.28f;
-
-		const std::string levelText = videoExport.introLevel.empty() ? std::string("-") : videoExport.introLevel;
-		const float lvlLblSize = std::max(11.0f, 15.0f * pxScale) * stampScale;
-		float lvlValSize = std::max(22.0f, 40.0f * pxScale) * stampScale;
-		ImVec2 lvlLblSz = font->CalcTextSizeA(lvlLblSize, FLT_MAX, 0.0f, "LEVEL");
-		ImVec2 lvlValSz = font->CalcTextSizeA(lvlValSize, FLT_MAX, 0.0f, levelText.c_str());
-		const float maxStampInnerW = 148.0f * pxScale;
-		if (lvlValSz.x > maxStampInnerW && lvlValSz.x > 1.0f)
-		{
-			lvlValSize *= (maxStampInnerW / lvlValSz.x);
-			lvlValSz = font->CalcTextSizeA(lvlValSize, FLT_MAX, 0.0f, levelText.c_str());
-		}
-
-		const float stampW = std::max(106.0f * pxScale, std::max(lvlLblSz.x, lvlValSz.x) + 34.0f * pxScale);
-		const float stampH = std::max(84.0f * pxScale, (lvlLblSz.y + lvlValSz.y + 24.0f * pxScale));
-		const float stampSkew = 14.0f * pxScale;
-		const float stampX = coverX + coverSz + 30.0f * pxScale + (1.0f - easeOutCubic(stampInT)) * (25.0f * pxScale);
+		// 5. Middle Slanted Level Stamp (pure OpenGL quad + GPU-scaled baked text texture — zero dynamic font baking!)
+		const float baseStampTextW = videoExport.hasIntroStampTextTex ? static_cast<float>(videoExport.introStampTextTex.getWidth()) : (80.0f * pxScale);
+		const float baseStampTextH = videoExport.hasIntroStampTextTex ? static_cast<float>(videoExport.introStampTextTex.getHeight()) : (60.0f * pxScale);
+		const float stampW = std::max(106.0f * pxScale, baseStampTextW + 26.0f * pxScale) * stampScale;
+		const float stampH = std::max(84.0f * pxScale, baseStampTextH + 18.0f * pxScale) * stampScale;
+		const float stampSkew = 14.0f * pxScale * stampScale;
+		const float stampBaseX = coverX + coverSz + 30.0f * pxScale + (1.0f - stampEase) * (25.0f * pxScale);
 		const float stampY = centerY - stampH * 0.5f;
 
-		// Slanted Enstars-style Level Stamp directly between thumbnail and title
-		ImVec2 stPts[4] = {
-			ImVec2(stampX + stampSkew, stampY),
-			ImVec2(stampX + stampW + stampSkew, stampY),
-			ImVec2(stampX + stampW, stampY + stampH),
-			ImVec2(stampX, stampY + stampH)
-		};
-		ImVec2 stShadow[4] = {
-			ImVec2(stPts[0].x + 5.0f * pxScale, stPts[0].y + 5.0f * pxScale),
-			ImVec2(stPts[1].x + 5.0f * pxScale, stPts[1].y + 5.0f * pxScale),
-			ImVec2(stPts[2].x + 5.0f * pxScale, stPts[2].y + 5.0f * pxScale),
-			ImVec2(stPts[3].x + 5.0f * pxScale, stPts[3].y + 5.0f * pxScale)
-		};
-		dl->AddConvexPolyFilled(stShadow, 4, IM_COL32(0, 0, 0, static_cast<int>(130.0f * masterAlpha)));
-		dl->AddConvexPolyFilled(stPts, 4, colorToImU32(videoExport.introAccentColor, 0.96f * masterAlpha));
-		dl->AddPolyline(stPts, 4, IM_COL32(255, 255, 255, static_cast<int>(235.0f * masterAlpha)), ImDrawFlags_Closed, 2.2f * pxScale);
+		Vector2 stTL{ stampBaseX + stampSkew, stampY };
+		Vector2 stTR{ stampBaseX + stampW + stampSkew, stampY };
+		Vector2 stBR{ stampBaseX + stampW, stampY + stampH };
+		Vector2 stBL{ stampBaseX, stampY + stampH };
+		const float stSh = 5.0f * pxScale;
+		r.drawQuad({ stBL.x + stSh, stBL.y + stSh }, { stBR.x + stSh, stBR.y + stSh },
+		           { stTL.x + stSh, stTL.y + stSh }, { stTR.x + stSh, stTR.y + stSh },
+		           whiteTex, 0.0f, 1.0f, 0.0f, 1.0f, Color{ 0.0f, 0.0f, 0.0f, (130.0f / 255.0f) * masterAlpha }, 8);
+		r.drawQuad(stBL, stBR, stTL, stTR, whiteTex, 0.0f, 1.0f, 0.0f, 1.0f,
+		           Color{ accent.r, accent.g, accent.b, 0.96f * masterAlpha }, 9);
 
-		// Auto-contrast label color on bright vs dark accent colors
-		const float accentLuma = 0.299f * videoExport.introAccentColor.r + 0.587f * videoExport.introAccentColor.g + 0.114f * videoExport.introAccentColor.b;
-		const ImU32 lvlTextCol = (accentLuma > 0.72f)
-			? IM_COL32(15, 20, 30, static_cast<int>(255.0f * masterAlpha))
-			: IM_COL32(255, 255, 255, static_cast<int>(255.0f * masterAlpha));
-		const float stampCenterX = stampX + (stampW + stampSkew) * 0.5f;
-		const float totalLblH = lvlLblSz.y + lvlValSz.y - 2.0f * pxScale;
-		const float lblTopY = centerY - totalLblH * 0.5f;
-		const ImVec2 lblPos(stampCenterX - lvlLblSz.x * 0.5f + 2.0f * pxScale, lblTopY);
-		const ImVec2 valPos(stampCenterX - lvlValSz.x * 0.5f - 2.0f * pxScale, lblTopY + lvlLblSz.y - 2.0f * pxScale);
-		if (accentLuma <= 0.72f)
+		const Color stBorderCol{ 1.0f, 1.0f, 1.0f, (235.0f / 255.0f) * masterAlpha };
+		const float stBorderW = 2.2f * pxScale;
+		drawGLLine(r, whiteTex, stTL, stTR, stBorderW, stBorderCol, 10);
+		drawGLLine(r, whiteTex, stTR, stBR, stBorderW, stBorderCol, 10);
+		drawGLLine(r, whiteTex, stBR, stBL, stBorderW, stBorderCol, 10);
+		drawGLLine(r, whiteTex, stBL, stTL, stBorderW, stBorderCol, 10);
+
+		const float accentLuma = 0.299f * accent.r + 0.587f * accent.g + 0.114f * accent.b;
+		const Color lvlTextCol = (accentLuma > 0.72f)
+			? Color{ 15.0f / 255.0f, 20.0f / 255.0f, 30.0f / 255.0f, masterAlpha }
+			: Color{ 1.0f, 1.0f, 1.0f, masterAlpha };
+
+		if (videoExport.hasIntroStampTextTex && videoExport.introStampTextTex.getID() != 0)
 		{
-			dl->AddText(font, lvlLblSize, ImVec2(lblPos.x + 1.2f * pxScale, lblPos.y + 1.2f * pxScale),
-			            IM_COL32(0, 0, 0, static_cast<int>(140.0f * masterAlpha)), "LEVEL");
-			dl->AddText(font, lvlValSize, ImVec2(valPos.x + 2.0f * pxScale, valPos.y + 2.0f * pxScale),
-			            IM_COL32(0, 0, 0, static_cast<int>(165.0f * masterAlpha)), levelText.c_str());
+			const float tw = static_cast<float>(videoExport.introStampTextTex.getWidth());
+			const float th = static_cast<float>(videoExport.introStampTextTex.getHeight());
+			const float drawW = tw * stampScale;
+			const float drawH = th * stampScale;
+			const float cx = stampBaseX + (stampW + stampSkew) * 0.5f;
+			const float tx = cx - drawW * 0.5f;
+			const float ty = centerY - drawH * 0.5f;
+			if (accentLuma <= 0.72f)
+			{
+				r.drawRectangle({ tx + 2.0f * pxScale, ty + 2.0f * pxScale }, { drawW, drawH },
+				                videoExport.introStampTextTex, 0.0f, tw, 0.0f, th,
+				                Color{ 0.0f, 0.0f, 0.0f, (160.0f / 255.0f) * masterAlpha }, 11);
+			}
+			r.drawRectangle({ tx, ty }, { drawW, drawH }, videoExport.introStampTextTex,
+			                0.0f, tw, 0.0f, th, lvlTextCol, 12);
 		}
-		dl->AddText(font, lvlLblSize, lblPos, lvlTextCol, "LEVEL");
-		dl->AddText(font, lvlValSize, valPos, lvlTextCol, levelText.c_str());
 
-		// Song Title & Additional Text to the right of the Level Stamp
-		const float textX = stampX + stampW + stampSkew + 28.0f * pxScale + textSlideX;
+		// 6. Right Text Block (Song Title + Accent Bar + Additional User Text — all baked textures!)
+		const float textSlideX = (1.0f - textEase) * (65.0f * pxScale) + eOut * (90.0f * pxScale);
+		const float settledStampW = std::max(106.0f * pxScale, baseStampTextW + 26.0f * pxScale);
+		const float textX = coverX + coverSz + 30.0f * pxScale + settledStampW + 14.0f * pxScale + 28.0f * pxScale + textSlideX;
 		const float maxTextW = std::max(140.0f, (stage.stageMin.x + stage.stageW * 0.94f) - textX);
 
-		const std::string& titleStr = videoExport.introTitle.empty() ? std::string("Untitled Chart") : videoExport.introTitle;
-		float titleFontSize = std::max(22.0f, 46.0f * pxScale);
-		ImVec2 titleSz = font->CalcTextSizeA(titleFontSize, FLT_MAX, 0.0f, titleStr.c_str());
-		if (titleSz.x > maxTextW && titleSz.x > 1.0f)
+		const float titleW = videoExport.hasIntroTitleTex ? static_cast<float>(videoExport.introTitleTex.getWidth()) : (240.0f * pxScale);
+		const float titleH = videoExport.hasIntroTitleTex ? static_cast<float>(videoExport.introTitleTex.getHeight()) : (52.0f * pxScale);
+		const float titleBlockTop = (!videoExport.hasIntroExtraTex)
+			? (centerY - (titleH + 16.0f * pxScale) * 0.5f)
+			: (coverY + 8.0f * pxScale);
+
+		if (videoExport.hasIntroTitleTex && videoExport.introTitleTex.getID() != 0)
 		{
-			titleFontSize = std::max(18.0f, titleFontSize * (maxTextW / titleSz.x));
-			titleSz = font->CalcTextSizeA(titleFontSize, FLT_MAX, 0.0f, titleStr.c_str());
+			r.drawRectangle({ textX + 2.5f * pxScale, titleBlockTop + 2.5f * pxScale }, { titleW, titleH },
+			                videoExport.introTitleTex, 0.0f, titleW, 0.0f, titleH,
+			                Color{ 0.0f, 0.0f, 0.0f, (190.0f / 255.0f) * masterAlpha }, 13);
+			r.drawRectangle({ textX, titleBlockTop }, { titleW, titleH },
+			                videoExport.introTitleTex, 0.0f, titleW, 0.0f, titleH,
+			                Color{ 1.0f, 1.0f, 1.0f, masterAlpha }, 14);
 		}
 
-		// Vertically center Title + Bar + Optional Extra Text inside the center ribbon
-		const float titleBlockTop = videoExport.introExtraText.empty()
-			? (centerY - (titleSz.y + 16.0f * pxScale) * 0.5f)
-			: (coverY + 12.0f * pxScale);
-		dl->AddText(font, titleFontSize, ImVec2(textX + 2.5f * pxScale, titleBlockTop + 2.5f * pxScale),
-		            IM_COL32(0, 0, 0, static_cast<int>(190.0f * masterAlpha)), titleStr.c_str());
-		dl->AddText(font, titleFontSize, ImVec2(textX, titleBlockTop),
-		            IM_COL32(255, 255, 255, static_cast<int>(255.0f * masterAlpha)), titleStr.c_str());
+		const float barY = titleBlockTop + titleH + 8.0f * pxScale;
+		const float barW = std::min(maxTextW, std::max(titleW, stage.stageW * 0.30f)) * textEase;
+		r.drawRectangle({ textX, barY }, { barW, 3.5f * pxScale }, whiteTex, 0.0f, 1.0f, 0.0f, 1.0f,
+		                Color{ accent.r, accent.g, accent.b, 0.95f * masterAlpha }, 15);
 
-		// Expanding horizontal accent bar under title
-		const float barY = titleBlockTop + titleSz.y + 10.0f * pxScale;
-		const float barW = std::min(maxTextW, std::max(titleSz.x, stage.stageW * 0.30f)) * textEase;
-		dl->AddRectFilled(
-			ImVec2(textX, barY),
-			ImVec2(textX + barW, barY + 3.5f * pxScale),
-			colorToImU32(videoExport.introAccentColor, 0.95f * masterAlpha));
-
-		// Additional user text (supports multi-line pasted info)
-		if (!videoExport.introExtraText.empty())
+		if (videoExport.hasIntroExtraTex && videoExport.introExtraTex.getID() != 0)
 		{
-			const float extraFontSize = std::max(14.0f, 22.0f * pxScale);
-			float curY = barY + 14.0f * pxScale;
-			std::istringstream iss(videoExport.introExtraText);
-			std::string line;
-			while (std::getline(iss, line))
+			const float exW = static_cast<float>(videoExport.introExtraTex.getWidth());
+			const float exH = static_cast<float>(videoExport.introExtraTex.getHeight());
+			const float exY = barY + 12.0f * pxScale;
+			const float clipH = std::min(exH, std::max(0.0f, (bandBot - 6.0f * pxScale) - exY));
+			if (clipH > 2.0f)
 			{
-				if (!line.empty() && line.back() == '\r')
-					line.pop_back();
-				if (line.empty())
-				{
-					curY += extraFontSize * 0.7f;
-					continue;
-				}
-				dl->AddText(font, extraFontSize, ImVec2(textX + 1.5f * pxScale, curY + 1.5f * pxScale),
-				            IM_COL32(0, 0, 0, static_cast<int>(175.0f * masterAlpha)), line.c_str(), nullptr, maxTextW);
-				dl->AddText(font, extraFontSize, ImVec2(textX, curY),
-				            IM_COL32(232, 240, 252, static_cast<int>(240.0f * masterAlpha)), line.c_str(), nullptr, maxTextW);
-				ImVec2 lSz = font->CalcTextSizeA(extraFontSize, FLT_MAX, maxTextW, line.c_str());
-				curY += lSz.y + 5.0f * pxScale;
-				if (curY > bandBot - 8.0f * pxScale)
-					break;
+				r.drawRectangle({ textX + 1.5f * pxScale, exY + 1.5f * pxScale }, { exW, clipH },
+				                videoExport.introExtraTex, 0.0f, exW, 0.0f, clipH,
+				                Color{ 0.0f, 0.0f, 0.0f, (175.0f / 255.0f) * masterAlpha }, 16);
+				r.drawRectangle({ textX, exY }, { exW, clipH },
+				                videoExport.introExtraTex, 0.0f, exW, 0.0f, clipH,
+				                Color{ 232.0f / 255.0f, 240.0f / 255.0f, 252.0f / 255.0f, (240.0f / 255.0f) * masterAlpha }, 17);
 			}
 		}
 
-		dl->PopClipRect();
+		r.endBatch();
+
+		if (prevBlend) glEnable(GL_BLEND); else glDisable(GL_BLEND);
+		if (prevSrgb) glEnable(GL_FRAMEBUFFER_SRGB); else glDisable(GL_FRAMEBUFFER_SRGB);
+		if (prevDepth) glEnable(GL_DEPTH_TEST); else glDisable(GL_DEPTH_TEST);
+		if (prevScissor) glEnable(GL_SCISSOR_TEST); else glDisable(GL_SCISSOR_TEST);
+		if (prevCull) glEnable(GL_CULL_FACE); else glDisable(GL_CULL_FACE);
 	}
 
 	bool ScorePreviewWindow::startVideoExport(const ScoreContext& context, float totalDuration)
@@ -2568,11 +2857,43 @@ namespace MikuMikuWorld
 		videoExport.totalFrames = std::max(1, static_cast<int>(std::ceil(totalVideoDur * static_cast<float>(videoExport.fps))));
 		videoExport.currentFrame = 0;
 
-		// Prepare optional session-only Intro Cover texture
-		if (videoExport.includeIntroSlide && !videoExport.introCoverPath.empty() && IO::File::exists(videoExport.introCoverPath))
+		// Prepare optional session-only Intro Cover + pure-OpenGL baked text textures (zero ImGui font atlas overhead at 1080p+)
+		if (videoExport.includeIntroSlide)
 		{
-			videoExport.hasIntroCoverTex = loadImageFileToTexture(
-				videoExport.introCoverPath, "export_intro_cover", 0.0f, 1024, videoExport.introCoverTex);
+			if (!videoExport.introCoverPath.empty() && IO::File::exists(videoExport.introCoverPath))
+			{
+				videoExport.hasIntroCoverTex = loadImageFileToTexture(
+					videoExport.introCoverPath, "export_intro_cover", 0.0f, 1024, videoExport.introCoverTex);
+			}
+
+			StageLayout introStage = computeStageLayout(
+				ImVec2(0.0f, 0.0f),
+				ImVec2(static_cast<float>(videoExport.width), static_cast<float>(videoExport.height)));
+			const float introPxScale = introStage.stageH / 720.0f;
+
+			videoExport.hasIntroStampTextTex = bakeIntroStampTextTexture(
+				videoExport.introLevel, introPxScale, videoExport.introStampTextTex);
+
+			const float coverSz = introStage.stageH * 0.29f;
+			const float coverX = introStage.stageMin.x + introStage.stageW * 0.115f;
+			const float stampTexW = videoExport.hasIntroStampTextTex
+				? static_cast<float>(videoExport.introStampTextTex.getWidth())
+				: (80.0f * introPxScale);
+			const float settledStampW = std::max(106.0f * introPxScale, stampTexW + 26.0f * introPxScale);
+			const float textX = coverX + coverSz + 30.0f * introPxScale + settledStampW + 14.0f * introPxScale + 28.0f * introPxScale;
+			const int maxTextW = std::max(140, static_cast<int>(std::floor((introStage.stageMin.x + introStage.stageW * 0.94f) - textX)));
+
+			const std::string titleStr = videoExport.introTitle.empty() ? std::string("Untitled Chart") : videoExport.introTitle;
+			const int titlePx = std::max(24, static_cast<int>(std::round(48.0f * introPxScale)));
+			videoExport.hasIntroTitleTex = bakeTextToTexture(
+				titleStr, titlePx, 700, maxTextW, false, false, "export_intro_title", videoExport.introTitleTex);
+
+			if (!videoExport.introExtraText.empty())
+			{
+				const int extraPx = std::max(14, static_cast<int>(std::round(24.0f * introPxScale)));
+				videoExport.hasIntroExtraTex = bakeTextToTexture(
+					videoExport.introExtraText, extraPx, 600, maxTextW, true, false, "export_intro_extra", videoExport.introExtraTex);
+			}
 		}
 
 		// Prepare optional session-only Custom Export Background (Image OR Video!)
@@ -2883,11 +3204,6 @@ namespace MikuMikuWorld
 				&stageOpts
 			);
 
-			if (videoExport.activeIntroDurSec > 0.05f && videoTime < videoExport.activeIntroDurSec)
-			{
-				renderIntroSlide(&exportDl, videoTime, videoExport.activeIntroDurSec, ImVec2(0.0f, 0.0f), exportAvail);
-			}
-
 			ImDrawData drawData{};
 			drawData.Valid = true;
 			drawData.DisplayPos = ImVec2(0.0f, 0.0f);
@@ -2904,6 +3220,14 @@ namespace MikuMikuWorld
 			if (drawData.CmdListsCount > 0)
 			{
 				ImGui_ImplOpenGL3_RenderDrawData(&drawData);
+			}
+
+			// Render Intro Slide directly via OpenGL (bypasses Dear ImGui completely — safe at 1080p/4K/120+ FPS)
+			if (videoExport.activeIntroDurSec > 0.05f && videoTime < videoExport.activeIntroDurSec)
+			{
+				videoExport.exportFBO->bind();
+				renderIntroSlideGL(renderer, videoTime, videoExport.activeIntroDurSec,
+				                   static_cast<float>(videoExport.width), static_cast<float>(videoExport.height));
 			}
 
 			videoExport.exportFBO->bind();
@@ -2989,6 +3313,21 @@ namespace MikuMikuWorld
 		{
 			videoExport.introCoverTex.dispose();
 			videoExport.hasIntroCoverTex = false;
+		}
+		if (videoExport.hasIntroStampTextTex)
+		{
+			videoExport.introStampTextTex.dispose();
+			videoExport.hasIntroStampTextTex = false;
+		}
+		if (videoExport.hasIntroTitleTex)
+		{
+			videoExport.introTitleTex.dispose();
+			videoExport.hasIntroTitleTex = false;
+		}
+		if (videoExport.hasIntroExtraTex)
+		{
+			videoExport.introExtraTex.dispose();
+			videoExport.hasIntroExtraTex = false;
 		}
 
 #ifdef _WIN32

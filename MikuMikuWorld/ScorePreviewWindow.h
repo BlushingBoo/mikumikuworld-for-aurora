@@ -137,6 +137,12 @@ namespace MikuMikuWorld
 			bool hasExportBgTex{ false };
 			Texture introCoverTex{};
 			bool hasIntroCoverTex{ false };
+			Texture introStampTextTex{};
+			bool hasIntroStampTextTex{ false };
+			Texture introTitleTex{};
+			bool hasIntroTitleTex{ false };
+			Texture introExtraTex{};
+			bool hasIntroExtraTex{ false };
 
 			int width{ 1280 };
 			int height{ 720 };
@@ -179,12 +185,12 @@ namespace MikuMikuWorld
 			std::unordered_map<uint64_t, GroupTimeline>* externalGroupCache = nullptr,
 			const StageRenderOptions* opts = nullptr);
 
-		void renderIntroSlide(
-			ImDrawList* dl,
+		void renderIntroSlideGL(
+			std::unique_ptr<Renderer>& renderer,
 			float videoTime,
 			float introDur,
-			const ImVec2& origin,
-			const ImVec2& avail) const;
+			float width,
+			float height);
 
 		bool startVideoExport(const ScoreContext& context, float totalDuration);
 		void stepVideoExport(const Score& score, std::unique_ptr<Renderer>& renderer);
