@@ -1,52 +1,65 @@
 **English** / [日本語](./README.ja.md)
 
-# MikuMikuWorld for Chart Cyanvas
-[![](https://byob.yarr.is/sevenc-nanashi/MikuMikuWorld4CC/coverage-en)](./MikuMikuWorld/res/i18n/en.csv)
-[![](https://byob.yarr.is/sevenc-nanashi/MikuMikuWorld4CC/coverage-ja)](./MikuMikuWorld/res/i18n/ja.csv)
-[![](https://byob.yarr.is/sevenc-nanashi/MikuMikuWorld4CC/coverage-es)](./MikuMikuWorld/res/i18n/es.csv)
-[![](https://byob.yarr.is/sevenc-nanashi/MikuMikuWorld4CC/coverage-kr)](./MikuMikuWorld/res/i18n/kr.csv)
-[![](https://byob.yarr.is/sevenc-nanashi/MikuMikuWorld4CC/coverage-ru)](./MikuMikuWorld/res/i18n/ru.csv)
-[![](https://byob.yarr.is/sevenc-nanashi/MikuMikuWorld4CC/coverage-vi)](./MikuMikuWorld/res/i18n/vi.csv)
-[![](https://byob.yarr.is/sevenc-nanashi/MikuMikuWorld4CC/coverage-tr)](./MikuMikuWorld/res/i18n/tr.csv)
+# MikuMikuWorld for Aurora (MMW4A)
 
-Fork of [MikuMikuWorld](https://github.com/crash5band/MikuMikuWorld) for [Chart Cyanvas](https://github.com/sevenc-nanashi/chart_cyanvas).
+A C++20 / OpenGL rhythm game chart editor forked from [MikuMikuWorld](https://github.com/crash5band/MikuMikuWorld) and tailored for **Aurora** (Ensemble Stars-style 9-lane curved arc gameplay), now featuring an integrated real-time **Game Preview** and **MP4 Video Exporter**.
 
-## Added Features:
+---
 
-In addition to the original features of MikuMikuWorld, the following features are added:
+## Key Features
 
--   Damage notes
--   Extended lanes
--   Colored guides
--   New ease types
--   Interpolate Hi-Speeds feature
--   Repeat Hold Mids feature
--   Note Properties panel
--   Support for decimal note lane and width
+### Aurora Charting & Timeline
+- **9-Lane Aurora Gameplay Format**: Taps, directional Flicks (Left / Right / Up / Down), Holds (Start, Normal/Skip/Hidden Mids, Ends), and simultaneous lines.
+- **Layers & Sublayers**: Multi-layer timeline with sublayer inheritance, additive/multiplicative speed & opacity composition, one-click layer deletion with atomic Undo, and auto-focused layer creation.
+- **Timeline Modifiers**: Speed Changes (with easing), Time Skips (early & late), Note Hiders, Connector Hiders, Early Window modifiers, BPM changes, Time Signatures, Waypoints, and Comments.
+- **Custom SFX**: Per-note and per-connector SFX variants (`Default`, `Alt2`, `Alt3`, `Alt4`, `Mute`) and customizable sound packs with automatic container detection (MP3, WAV, FLAC, OGG Vorbis, Opus).
+- **Editing Quality of Life**:
+  - Visual **Copy History** with **Pin / Unpin** support.
+  - **Middle-click** any non-sublayer hold node to select the entire hold (`Ctrl + Middle-click` to toggle).
+  - Beat-fraction **Timeline Ruler** visually distinguishing 1/2, 1/3, 1/4, 1/6, 1/8, 1/16+ beat subdivisions.
+  - Configurable granular **Chart Statistics** (Taps, Flicks, Holds, Hold Ticks, Modifiers, Speed Changes, Time Skips, Note/Connector Hiders, Sublayers, Hidden Notes, Total, Combo, NPM, NPS/KPS, Difficulty).
+  - Normalized `_autosave` recovery and resilient `.gz` chart import.
 
-## Translations:
+### In-Editor Game Preview
+- **Accurate 9-Receptor Aurora Bowl**: Calibrated curved judgment arc, top-center spawn portal, ESM approach curve, reverse-speed note support, and FBO-fused seamless hold connectors (zero segment overlap artifacts).
+- **Sonolus-Style Particles**: 5-sprite tinted hit effects, inward-spraying hold star particles, and fully configurable 6×3 Hex particle colors.
+- **Customizable Appearance**:
+  - Separate **Preview Noteskin** and **Preview Stageskin** (`res/textures/stageskins/<Name>/` supporting `portal.png`, `receptor.png` with 200×200 resolution scaling, Sonolus-style bent `arc.png`, or full `stage.png`).
+  - Independent sliders for Note Speed (1–20), Note Size, Particle Size, Lane Balls Size, Star Spray Distance, Connector Opacity, and Background Blur / Mask.
+- **Interactive Controls**: Mouse-wheel / drag / arrow-key scrubbing, waypoint markers on the scrub bar, current segment HUD, and **Lock Playback** mode for touchscreen playtesting.
 
-If you want to contribute a translation, please see [the guide](./TRANSLATION.md).
+### YouTube-Ready MP4 Video Export
+- **High-FPS Offscreen Rendering**: Export at **720p** or **1080p** and **30 / 60 / 120 / Custom FPS** using **H.264** or **H.265 (HEVC)** via FFmpeg.
+- **Offline Audio Mixer**: Mixes chart music (aligned to `musicOffset`, with optional pre-start fade-in) and all note/hold sound effects into 48 kHz stereo audio.
+- **Custom Image or Video Backgrounds**: Supports static images or looping video backgrounds with blur, RGBA mask, **Chart Music Offset Sync**, signed 3-decimal **Video Offset** (negative delays with black padding, positive seeks), **Fade In / Fade Out**, and **Custom Time Range** sync (`Also applies to video`).
+- **Pure-OpenGL Intro Slide**: Session-only customizable intro card with album cover art, pop-out accent triangle, free-form chart level stamp (e.g. `28+`), title, and multi-line credits rendered directly in OpenGL.
+- **Pre-Start Delay**: Suppresses early notes/SFX and smoothly fades in music before chart start.
 
--   日本語 (Japanese) by @sevenc_nanashi
--   Español (Spanish) by @mi.honesta.reaccion
--   Русский (Russian) by @\_notfallen\_
--   Tiếng Việt (Vietnamese) by @uwulovecrosshand
--   한글 (Korean) by @fjordic
--   Türkçe (Turkish) by @sctech-tr
+---
 
-## Requirements:
+## Requirements
 
--   64-bit Windows 10 or higher\*.
--   [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe).
--   GPU supporting OpenGL 3.3 with latest drivers installed.
+- **OS**: 64-bit Windows 10/11 (primary), macOS, or Linux.
+- **Windows Runtime**: [Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe).
+- **GPU**: OpenGL 3.3+ (4.6 Core recommended) with up-to-date drivers.
+- **Video Export *(Optional)***: `ffmpeg` installed in `PATH` or `ffmpeg.exe` placed next to `MikuMikuWorld.exe` (official Gyan.dev / BtbN `ffmpeg-release-essentials` recommended on Windows).
 
-\*Earlier versions of Windows may work but not tested.
+---
 
-## Download:
+## Building from Source & Documentation
 
-The latest version can be downloaded [here](https://github.com/sevenc-nanashi/MikuMikuWorld/releases/latest/download/MikuMikuWorld.zip).
+- **Build & Runtime Setup**: See [instruction.md](./instruction.md)
+- **Dependencies & Portability**: See [DEPENDENCIES.md](./DEPENDENCIES.md)
+- **Contributing Translations**: See [TRANSLATION.md](./TRANSLATION.md)
+- **Keybinds Reference**: Open [readme.html](./readme.html) in a browser
 
-## Screenshot:
+---
 
-TODO
+## Translations
+
+- 日本語 (Japanese) by @sevenc_nanashi
+- Español (Spanish) by @mi.honesta.reaccion
+- Русский (Russian) by @\_notfallen\_
+- Tiếng Việt (Vietnamese) by @uwulovecrosshand
+- 한글 (Korean) by @fjordic
+- Türkçe (Turkish) by @sctech-tr
