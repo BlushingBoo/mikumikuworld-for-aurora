@@ -108,12 +108,33 @@ namespace MikuMikuWorld
 			// Session-only YouTube-ready export options (intentionally not persisted to config)
 			bool usePreStartDelay{ false };
 			float preStartDelaySec{ 2.0f };
+			bool useGlobalFadeOut{ false };
+			float globalFadeOutSec{ 2.0f };
+
+			enum class IntroSlideType : int
+			{
+				Classic = 0,
+				EnsembleStars = 1
+			};
+
+			enum class EnstarsDifficultyTier : int
+			{
+				None = 0,
+				Easy = 1,
+				Normal = 2,
+				Hard = 3,
+				Expert = 4,
+				Special = 5
+			};
 
 			bool includeIntroSlide{ false };
+			IntroSlideType introSlideType{ IntroSlideType::Classic };
+			EnstarsDifficultyTier introDifficultyTier{ EnstarsDifficultyTier::Expert };
 			float introDurationSec{ 3.0f };
 			std::string introCoverPath;
 			std::string introTitle;
 			std::string introLevel{ "28" };
+			bool introLevelPlus{ false };
 			Color introAccentColor{ 0x26 / 255.f, 0x90 / 255.f, 0xFF / 255.f, 1.0f };
 			std::string introExtraText;
 			bool introTitleInitialized{ false };
@@ -143,6 +164,10 @@ namespace MikuMikuWorld
 			bool hasIntroTitleTex{ false };
 			Texture introExtraTex{};
 			bool hasIntroExtraTex{ false };
+			Texture introSpotlightTex{};
+			bool hasIntroSpotlightTex{ false };
+			Texture introPillTex{};
+			bool hasIntroPillTex{ false };
 
 			int width{ 1280 };
 			int height{ 720 };
