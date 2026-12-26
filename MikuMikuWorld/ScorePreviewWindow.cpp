@@ -3040,7 +3040,7 @@ namespace MikuMikuWorld
 		}
 		if (videoExport.codecIndex == 1)
 		{
-			cmd << " -c:v libx265 -preset fast -crf 20 -pix_fmt yuv420p -tag:v hvc1 -movflags +faststart"
+			cmd << " -c:v libx265 -preset fast -crf 20 -x265-params log-level=error -pix_fmt yuv420p -tag:v hvc1 -movflags +faststart"
 			    << " \"" << videoExport.outputPath << "\"";
 		}
 		else
@@ -3204,12 +3204,36 @@ namespace MikuMikuWorld
 				&stageOpts
 			);
 
+			// Upload any newly created/updated ImGui font atlas textures before rendering exportDl,
+			// while deferring WantDestroy to the main ImGui::Render() pass so neither exportDl nor the
+			// open main UI frame ever dereferences a prematurely destroyed ImTextureData (TexID == 0).
+			ImTextureRef currentFontTexRef = ImGui::GetIO().Fonts->TexRef;
+			for (ImTextureData* tex : ImGui::GetPlatformIO().Textures)
+			{
+				if (tex && (tex->Status == ImTextureStatus_WantCreate || tex->Status == ImTextureStatus_WantUpdates))
+				{
+					ImGui_ImplOpenGL3_UpdateTexture(tex);
+				}
+			}
+			// Standalone exportDl is not tracked by ImGui's viewport drawlist list, so if ImFontAtlas grew
+			// mid-frame during renderStage(), rebind any font-atlas DrawCmds to the current live TexRef.
+			if (currentFontTexRef._TexData != nullptr)
+			{
+				for (ImDrawCmd& cmd : exportDl.CmdBuffer)
+				{
+					if (cmd.TexRef._TexData != nullptr)
+					{
+						cmd.TexRef = currentFontTexRef;
+					}
+				}
+			}
+
 			ImDrawData drawData{};
 			drawData.Valid = true;
 			drawData.DisplayPos = ImVec2(0.0f, 0.0f);
 			drawData.DisplaySize = exportAvail;
 			drawData.FramebufferScale = ImVec2(1.0f, 1.0f);
-			drawData.Textures = &ImGui::GetPlatformIO().Textures;
+			drawData.Textures = nullptr; // Handled manually above (WantCreate/WantUpdates only)
 			drawData.AddDrawList(&exportDl);
 
 			videoExport.exportFBO->bind();
