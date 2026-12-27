@@ -4527,11 +4527,11 @@ namespace MikuMikuWorld
 				}
 			}
 
-			// 2. Mouse wheel scrolling over preview canvas (scrolling down advances time, matching note fall direction)
+			// 2. Mouse wheel scrolling over preview canvas (scroll up advances time, scroll down rewinds)
 			if (canvasHovered && std::abs(io.MouseWheel) > 0.01f)
 			{
 				float step = io.KeyShift ? 0.05f : (io.KeyCtrl ? 1.0f : 0.25f);
-				float newTime = std::clamp(currentTime - io.MouseWheel * step, 0.0f, totalDuration);
+				float newTime = std::clamp(currentTime + io.MouseWheel * step, 0.0f, totalDuration);
 				timeline.seekToTime(context, newTime);
 				currentTime = newTime;
 			}
