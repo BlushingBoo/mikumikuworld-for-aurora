@@ -1264,9 +1264,419 @@ namespace MikuMikuWorld
 			outTex = Texture("export_intro_stamp_text", rgba.data(), bmpW, bmpH);
 			return outTex.getID() != 0;
 		}
+
+		struct EnstarsPillStop
+		{
+			float t;
+			uint8_t r, g, b;
+		};
+
+		// Bakes the diffuse top-center Ensemble Stars stage spotlight into a smooth RGBA texture
+		bool bakeEnstarsSpotlightTexture(int targetW, int targetH, Texture& outTex)
+		{
+			const int w = std::clamp(targetW / 2, 240, 480);
+			const int h = std::max(120, static_cast<int>(std::round(static_cast<double>(w) * targetH / std::max(1, targetW))));
+			std::vector<uint8_t> rgba(static_cast<size_t>(w) * static_cast<size_t>(h) * 4, 0);
+
+			auto evalStops = [](float u, const std::pair<float, float>* stops, int count) -> float {
+				if (u <= stops[0].first) return stops[0].second;
+				if (u >= stops[count - 1].first) return stops[count - 1].second;
+				for (int i = 0; i + 1 < count; ++i)
+				{
+					if (u >= stops[i].first && u <= stops[i + 1].first)
+					{
+						float f = (u - stops[i].first) / std::max(1e-6f, stops[i + 1].first - stops[i].first);
+						return stops[i].second + (stops[i + 1].second - stops[i].second) * f;
+					}
+				}
+				return 0.0f;
+			};
+
+			const std::pair<float, float> coneStops[] = { {0.0f, 0.42f}, {0.22f, 0.24f}, {0.50f, 0.10f}, {0.76f, 0.03f}, {1.0f, 0.0f} };
+			const std::pair<float, float> midStops[]  = { {0.0f, 0.28f}, {0.35f, 0.12f}, {0.70f, 0.03f}, {1.0f, 0.0f} };
+			const std::pair<float, float> coreStops[] = { {0.0f, 0.62f}, {0.35f, 0.22f}, {0.72f, 0.04f}, {1.0f, 0.0f} };
+
+			const float fw = static_cast<float>(w);
+			const float fh = static_cast<float>(h);
+			const float cx = fw * 0.5f;
+
+			for (int y = 0; y < h; ++y)
+			{
+				const float py = static_cast<float>(y) + 0.5f;
+				for (int x = 0; x < w; ++x)
+				{
+					const float px = static_cast<float>(x) + 0.5f;
+
+					// 1. Wide diffuse downward-fanning cone
+					float c1x = px - cx;
+					float c1y = (py - (-fh * 0.04f)) / 1.38f - fh * 0.14f;
+					float u1 = std::sqrt(c1x * c1x + c1y * c1y) / std::max(1.0f, fw * 0.34f);
+					float a1 = evalStops(u1, coneStops, 5);
+
+					// 2. Soft mid-beam wash fanning outward around the cover
+					float c2x = (px - cx) / 1.18f;
+					float c2y = (py - fh * 0.04f) / 0.92f - fh * 0.12f;
+					float u2 = std::sqrt(c2x * c2x + c2y * c2y) / std::max(1.0f, fh * 0.48f);
+					float a2 = evalStops(u2, midStops, 4);
+
+					// 3. Bright soft core bloom at top-center
+					float c3x = px - cx;
+					float c3y = py;
+					float u3 = std::sqrt(c3x * c3x + c3y * c3y) / std::max(1.0f, fw * 0.17f);
+					float a3 = evalStops(u3, coreStops, 4);
+
+					// Porter-Duff source-over composite of 3 white/cool-white layers
+					float outA = 0.0f;
+					float outR = 0.0f, outG = 0.0f, outB = 0.0f;
+					auto blendLayer = [&](float lr, float lg, float lb, float la) {
+						if (la <= 0.0001f) return;
+						float inv = 1.0f - la;
+						outR = lr * la + outR * inv;
+						outG = lg * la + outG * inv;
+						outB = lb * la + outB * inv;
+						outA = la + outA * inv;
+					};
+					blendLayer(0.92f, 0.94f, 0.97f, a1);
+					blendLayer(0.95f, 0.96f, 0.99f, a2);
+					blendLayer(1.00f, 1.00f, 1.00f, a3);
+
+					size_t idx = (static_cast<size_t>(y) * static_cast<size_t>(w) + static_cast<size_t>(x)) * 4;
+					if (outA > 0.0005f)
+					{
+						rgba[idx + 0] = static_cast<uint8_t>(std::clamp(outR / outA, 0.0f, 1.0f) * 255.0f);
+						rgba[idx + 1] = static_cast<uint8_t>(std::clamp(outG / outA, 0.0f, 1.0f) * 255.0f);
+						rgba[idx + 2] = static_cast<uint8_t>(std::clamp(outB / outA, 0.0f, 1.0f) * 255.0f);
+						rgba[idx + 3] = static_cast<uint8_t>(std::clamp(outA, 0.0f, 1.0f) * 255.0f);
+					}
+				}
+			}
+
+			outTex = Texture("export_intro_enstars_spotlight", rgba.data(), w, h);
+			return outTex.getID() != 0;
+		}
+
+		// Bakes the Ensemble Stars difficulty tier pill ("Level <N>" with optional superscript '+') into an RGBA texture
+		bool bakeEnstarsLevelPillTexture(
+			const std::string& levelText,
+			bool hasPlus,
+			int tierIndex,
+			float pillHeightPx,
+			Texture& outTex)
+		{
+			const float pillH = std::max(20.0f, pillHeightPx);
+			const int mainFontPx = std::max(12, static_cast<int>(std::round(pillH * 0.56f)));
+			const std::string mainStr = std::string("Level ") + (levelText.empty() ? std::string("-") : levelText);
+			std::wstring wMain = IO::mbToWideStr(mainStr);
+			if (wMain.empty())
+				return false;
+
+			HDC hdc = CreateCompatibleDC(nullptr);
+			if (!hdc)
+				return false;
+
+			HFONT hFont = CreateFontW(
+				-mainFontPx, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
+				DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
+				ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
+			if (!hFont)
+			{
+				DeleteDC(hdc);
+				return false;
+			}
+			HGDIOBJ oldFont = SelectObject(hdc, hFont);
+
+			RECT rcText = { 0, 0, 0, 0 };
+			DrawTextW(hdc, wMain.c_str(), static_cast<int>(wMain.size()), &rcText, DT_SINGLELINE | DT_NOPREFIX | DT_CALCRECT);
+			const float mainW = static_cast<float>(rcText.right - rcText.left);
+			const float mainH = static_cast<float>(rcText.bottom - rcText.top);
+
+			const bool drawPill = (tierIndex != 0);
+			// Pill width is based strictly on base text (never widened just for the '+')
+			const float pillW = std::max(pillH * 3.35f, mainW + pillH * 1.42f);
+			const int pad = std::max(4, static_cast<int>(std::ceil(pillH * 0.12f)));
+			const int bmpW = static_cast<int>(std::ceil(pillW)) + pad * 2;
+			const int bmpH = static_cast<int>(std::ceil(pillH)) + pad * 2;
+
+			// Rasterize white text onto black DIB for glyph alpha mask
+			BITMAPINFO bmi{};
+			bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+			bmi.bmiHeader.biWidth = bmpW;
+			bmi.bmiHeader.biHeight = -bmpH;
+			bmi.bmiHeader.biPlanes = 1;
+			bmi.bmiHeader.biBitCount = 32;
+			bmi.bmiHeader.biCompression = BI_RGB;
+
+			void* bits = nullptr;
+			HBITMAP hBmp = CreateDIBSection(hdc, &bmi, DIB_RGB_COLORS, &bits, nullptr, 0);
+			if (!hBmp || !bits)
+			{
+				SelectObject(hdc, oldFont);
+				DeleteObject(hFont);
+				DeleteDC(hdc);
+				return false;
+			}
+
+			HGDIOBJ oldBmp = SelectObject(hdc, hBmp);
+			std::memset(bits, 0, static_cast<size_t>(bmpW) * static_cast<size_t>(bmpH) * 4);
+			SetBkMode(hdc, TRANSPARENT);
+			SetTextColor(hdc, RGB(255, 255, 255));
+
+			const float cx = static_cast<float>(bmpW) * 0.5f;
+			const float cy = static_cast<float>(bmpH) * 0.5f;
+			const float startX = cx - mainW * 0.5f + pillH * 0.04f;
+			const float textCenterY = cy;
+			const int drawLeft = static_cast<int>(std::round(startX));
+			const int drawTop = static_cast<int>(std::round(textCenterY - mainH * 0.5f));
+			RECT drawRc = { drawLeft, drawTop, bmpW, bmpH };
+			DrawTextW(hdc, wMain.c_str(), static_cast<int>(wMain.size()), &drawRc, DT_SINGLELINE | DT_LEFT | DT_TOP | DT_NOPREFIX);
+			GdiFlush();
+
+			std::vector<float> textMask(static_cast<size_t>(bmpW) * static_cast<size_t>(bmpH), 0.0f);
+			const uint8_t* src = static_cast<const uint8_t*>(bits);
+			for (size_t i = 0; i < textMask.size(); ++i)
+			{
+				uint8_t lum = std::max({ src[i * 4 + 0], src[i * 4 + 1], src[i * 4 + 2] });
+				textMask[i] = static_cast<float>(lum) / 255.0f;
+			}
+
+			SelectObject(hdc, oldBmp);
+			SelectObject(hdc, oldFont);
+			DeleteObject(hBmp);
+			DeleteObject(hFont);
+			DeleteDC(hdc);
+
+			// Build dilated outline mask for crisp tier-colored stroke around text
+			const float outlineR = std::max(1.5f, static_cast<float>(mainFontPx) * 0.095f);
+			const int radI = static_cast<int>(std::ceil(outlineR));
+			std::vector<float> outlineMask(textMask.size(), 0.0f);
+			for (int y = 0; y < bmpH; ++y)
+			{
+				for (int x = 0; x < bmpW; ++x)
+				{
+					float m = 0.0f;
+					for (int dy = -radI; dy <= radI; ++dy)
+					{
+						int sy = y + dy;
+						if (sy < 0 || sy >= bmpH) continue;
+						for (int dx = -radI; dx <= radI; ++dx)
+						{
+							int sx = x + dx;
+							if (sx < 0 || sx >= bmpW) continue;
+							float d = std::sqrt(static_cast<float>(dx * dx + dy * dy));
+							if (d <= outlineR + 0.75f)
+							{
+								float falloff = std::clamp(outlineR + 0.75f - d, 0.0f, 1.0f);
+								m = std::max(m, textMask[static_cast<size_t>(sy) * bmpW + sx] * falloff);
+							}
+						}
+					}
+					outlineMask[static_cast<size_t>(y) * bmpW + x] = m;
+				}
+			}
+
+			// Tier color definitions (1=Easy, 2=Normal, 3=Hard, 4=Expert, 5=Special)
+			std::vector<EnstarsPillStop> stops;
+			bool verticalGrad = true;
+			float borderR, borderG, borderB, borderA;
+			float strokeR, strokeG, strokeB, strokeA;
+			float sparkR, sparkG, sparkB, sparkA;
+
+			switch (tierIndex)
+			{
+			case 1: // Easy
+				stops = { {0.0f, 106, 216, 255}, {0.5f, 71, 194, 248}, {1.0f, 43, 168, 232} };
+				verticalGrad = true;
+				borderR = 135 / 255.f; borderG = 195 / 255.f; borderB = 225 / 255.f; borderA = 0.90f;
+				strokeR =  26 / 255.f; strokeG = 110 / 255.f; strokeB = 168 / 255.f; strokeA = 0.92f;
+				sparkR  = 1.0f; sparkG = 1.0f; sparkB = 1.0f; sparkA = 0.85f;
+				break;
+			case 2: // Normal
+				stops = { {0.0f, 255, 212, 82}, {0.5f, 255, 179, 28}, {1.0f, 240, 144, 14} };
+				verticalGrad = true;
+				borderR = 218 / 255.f; borderG = 178 / 255.f; borderB = 108 / 255.f; borderA = 0.90f;
+				strokeR = 168 / 255.f; strokeG =  92 / 255.f; strokeB =   0 / 255.f; strokeA = 0.92f;
+				sparkR  = 1.0f; sparkG = 252 / 255.f; sparkB = 230 / 255.f; sparkA = 0.88f;
+				break;
+			case 3: // Hard
+				stops = { {0.0f, 255, 82, 116}, {0.5f, 242, 39, 82}, {1.0f, 217, 18, 62} };
+				verticalGrad = true;
+				borderR = 210 / 255.f; borderG = 128 / 255.f; borderB = 148 / 255.f; borderA = 0.90f;
+				strokeR = 142 / 255.f; strokeG =  11 / 255.f; strokeB =  44 / 255.f; strokeA = 0.92f;
+				sparkR  = 1.0f; sparkG = 238 / 255.f; sparkB = 242 / 255.f; sparkA = 0.85f;
+				break;
+			case 5: // Special
+				stops = { {0.0f, 255, 196, 120}, {0.28f, 255, 150, 174}, {0.55f, 255, 237, 241}, {0.80f, 255, 163, 196}, {1.0f, 255, 138, 168} };
+				verticalGrad = false;
+				borderR = 212 / 255.f; borderG = 138 / 255.f; borderB = 154 / 255.f; borderA = 0.90f;
+				strokeR = 184 / 255.f; strokeG =  56 / 255.f; strokeB =  88 / 255.f; strokeA = 0.92f;
+				sparkR  = 1.0f; sparkG = 248 / 255.f; sparkB = 225 / 255.f; sparkA = 0.92f;
+				break;
+			case 4: // Expert (default)
+			default:
+				stops = { {0.0f, 255, 244, 184}, {0.28f, 216, 250, 242}, {0.56f, 244, 241, 255}, {0.82f, 245, 204, 240}, {1.0f, 255, 189, 216} };
+				verticalGrad = false;
+				borderR = 145 / 255.f; borderG = 152 / 255.f; borderB = 178 / 255.f; borderA = 0.88f;
+				strokeR =  72 / 255.f; strokeG = 102 / 255.f; strokeB = 148 / 255.f; strokeA = 0.92f;
+				sparkR  = 1.0f; sparkG = 1.0f; sparkB = 1.0f; sparkA = 0.88f;
+				break;
+			}
+
+			auto sampleGrad = [&](float u, float& r, float& g, float& b) {
+				u = std::clamp(u, 0.0f, 1.0f);
+				for (size_t i = 0; i + 1 < stops.size(); ++i)
+				{
+					if (u >= stops[i].t && u <= stops[i + 1].t)
+					{
+						float f = (u - stops[i].t) / std::max(1e-5f, stops[i + 1].t - stops[i].t);
+						r = (stops[i].r + (stops[i + 1].r - stops[i].r) * f) / 255.0f;
+						g = (stops[i].g + (stops[i + 1].g - stops[i].g) * f) / 255.0f;
+						b = (stops[i].b + (stops[i + 1].b - stops[i].b) * f) / 255.0f;
+						return;
+					}
+				}
+				r = stops.back().r / 255.0f;
+				g = stops.back().g / 255.0f;
+				b = stops.back().b / 255.0f;
+			};
+
+			auto sdSegment = [](float px, float py, float ax, float ay, float bx, float by) -> float {
+				float pax = px - ax, pay = py - ay;
+				float bax = bx - ax, bay = by - ay;
+				float denom = std::max(1e-6f, bax * bax + bay * bay);
+				float h = std::clamp((pax * bax + pay * bay) / denom, 0.0f, 1.0f);
+				float dx = pax - bax * h;
+				float dy = pay - bay * h;
+				return std::sqrt(dx * dx + dy * dy);
+			};
+
+			// 4-point sparkle coverage
+			auto sparkleAlpha = [](float px, float py, float sx, float sy, float r) -> float {
+				float dx = std::abs(px - sx);
+				float dy = std::abs(py - sy);
+				if (dx > r + 1.5f || dy > r + 1.5f) return 0.0f;
+				// Concave 4-point star metric: (dx/r)^0.6 + (dy/r)^0.6 <= 1
+				float v = std::pow(dx / std::max(0.5f, r), 0.62f) + std::pow(dy / std::max(0.5f, r), 0.62f);
+				return std::clamp((1.0f - v) * (r * 0.45f) + 0.5f, 0.0f, 1.0f);
+			};
+
+			const float rx = cx - pillW * 0.5f;
+			const float ry = cy - pillH * 0.5f;
+			const float pillRadius = pillH * 0.5f;
+			const float halfSegX = std::max(0.0f, pillW * 0.5f - pillRadius);
+			const float borderW = std::max(1.6f, pillH * 0.062f);
+
+			// Superscript '+' geometry (matching approved preview)
+			const float plusSize = static_cast<float>(mainFontPx) * 0.52f;
+			const float plusGap = static_cast<float>(mainFontPx) * 0.08f;
+			const float pCx = startX + mainW + plusGap + plusSize * 0.36f;
+			const float pCy = textCenterY - static_cast<float>(mainFontPx) * 0.42f;
+			const float plusArm = plusSize * 0.5f;
+			const float plusHalfStroke = std::max(1.0f, static_cast<float>(mainFontPx) * 0.0625f);
+			const float plusHalfOutline = plusHalfStroke + std::max(1.3f, static_cast<float>(mainFontPx) * 0.082f);
+
+			const float sp1X = rx + pillH * 0.42f, sp1Y = cy - pillH * 0.04f, sp1R = pillH * 0.22f;
+			const float sp2X = rx + pillH * 0.62f, sp2Y = cy + pillH * 0.16f, sp2R = pillH * 0.11f;
+
+			std::vector<uint8_t> rgba(static_cast<size_t>(bmpW) * static_cast<size_t>(bmpH) * 4, 0);
+
+			for (int y = 0; y < bmpH; ++y)
+			{
+				const float py = static_cast<float>(y) + 0.5f;
+				for (int x = 0; x < bmpW; ++x)
+				{
+					const float px = static_cast<float>(x) + 0.5f;
+
+					// Signed distance to pill capsule (< 0 inside)
+					float dCap = sdSegment(px, py, cx - halfSegX, cy, cx + halfSegX, cy) - pillRadius;
+					float fillCov = std::clamp(0.5f - dCap, 0.0f, 1.0f);
+
+					float outR = 0.0f, outG = 0.0f, outB = 0.0f, outA = 0.0f;
+					auto blendOver = [&](float sr, float sg, float sb, float sa) {
+						if (sa <= 0.0005f) return;
+						float inv = 1.0f - sa;
+						outR = sr * sa + outR * inv;
+						outG = sg * sa + outG * inv;
+						outB = sb * sa + outB * inv;
+						outA = sa + outA * inv;
+					};
+
+					if (drawPill)
+					{
+						if (fillCov > 0.001f)
+						{
+							float gu = verticalGrad
+								? (py - ry) / std::max(1.0f, pillH)
+								: ((px - rx) / std::max(1.0f, pillW) * 0.85f + (py - ry) / std::max(1.0f, pillH) * 0.15f);
+							float gr, gg, gb;
+							sampleGrad(gu, gr, gg, gb);
+							blendOver(gr, gg, gb, fillCov);
+
+							// Glossy top highlight inside pill
+							if (py < ry + pillH * 0.44f)
+								blendOver(1.0f, 1.0f, 1.0f, 0.22f * fillCov);
+
+							// Left sparkle cluster clipped inside pill
+							float sp = std::max(sparkleAlpha(px, py, sp1X, sp1Y, sp1R), sparkleAlpha(px, py, sp2X, sp2Y, sp2R));
+							if (sp > 0.001f)
+								blendOver(sparkR, sparkG, sparkB, sp * sparkA * fillCov);
+						}
+
+						// Outer border centered on pill edge
+						float dBorder = std::abs(dCap) - borderW * 0.5f;
+						float borderCov = std::clamp(0.5f - dBorder, 0.0f, 1.0f);
+						if (borderCov > 0.001f)
+							blendOver(borderR, borderG, borderB, borderA * borderCov);
+					}
+
+					// Text outline (only when pill is drawn) + white text fill
+					size_t maskIdx = static_cast<size_t>(y) * static_cast<size_t>(bmpW) + static_cast<size_t>(x);
+					if (drawPill)
+					{
+						float oCov = outlineMask[maskIdx];
+						if (oCov > 0.001f)
+							blendOver(strokeR, strokeG, strokeB, strokeA * oCov);
+					}
+
+					float tCov = textMask[maskIdx];
+					if (tCov > 0.001f)
+						blendOver(1.0f, 1.0f, 1.0f, tCov);
+
+					// Superscript '+' cross
+					if (hasPlus)
+					{
+						float dH = sdSegment(px, py, pCx - plusArm, pCy, pCx + plusArm, pCy);
+						float dV = sdSegment(px, py, pCx, pCy - plusArm, pCx, pCy + plusArm);
+						float dPlus = std::min(dH, dV);
+						if (drawPill)
+						{
+							float pOutCov = std::clamp(0.5f - (dPlus - plusHalfOutline), 0.0f, 1.0f);
+							if (pOutCov > 0.001f)
+								blendOver(strokeR, strokeG, strokeB, strokeA * pOutCov);
+						}
+						float pFillCov = std::clamp(0.5f - (dPlus - plusHalfStroke), 0.0f, 1.0f);
+						if (pFillCov > 0.001f)
+							blendOver(1.0f, 1.0f, 1.0f, pFillCov);
+					}
+
+					size_t idx = maskIdx * 4;
+					if (outA > 0.0005f)
+					{
+						rgba[idx + 0] = static_cast<uint8_t>(std::clamp(outR / outA, 0.0f, 1.0f) * 255.0f);
+						rgba[idx + 1] = static_cast<uint8_t>(std::clamp(outG / outA, 0.0f, 1.0f) * 255.0f);
+						rgba[idx + 2] = static_cast<uint8_t>(std::clamp(outB / outA, 0.0f, 1.0f) * 255.0f);
+						rgba[idx + 3] = static_cast<uint8_t>(std::clamp(outA, 0.0f, 1.0f) * 255.0f);
+					}
+				}
+			}
+
+			outTex = Texture("export_intro_enstars_pill", rgba.data(), bmpW, bmpH);
+			return outTex.getID() != 0;
+		}
 #else
 		bool bakeTextToTexture(const std::string&, int, int, int, bool, bool, const std::string&, Texture&) { return false; }
 		bool bakeIntroStampTextTexture(const std::string&, float, Texture&) { return false; }
+		bool bakeEnstarsSpotlightTexture(int, int, Texture&) { return false; }
+		bool bakeEnstarsLevelPillTexture(const std::string&, bool, int, float, Texture&) { return false; }
 #endif
 
 		void drawGLTriangle(Renderer& r, const Texture& whiteTex, const Vector2& a, const Vector2& b, const Vector2& c, const Color& col, int z)
@@ -1302,7 +1712,8 @@ namespace MikuMikuWorld
 			float musicFadeEndChartT,
 			bool includeMusic,
 			bool includeSfx,
-			const std::string& outWavPath)
+			const std::string& outWavPath,
+			float globalFadeOutSec = 0.0f)
 		{
 			constexpr uint32_t OUT_RATE = 48000;
 			constexpr uint16_t OUT_CH = 2;
@@ -1563,6 +1974,21 @@ namespace MikuMikuWorld
 							sb->dispose();
 					}
 					seCache.clear();
+				}
+			}
+
+			// 2b. Optional global audio fade-out (fades overall BGM + SFX mix smoothly to silence at the end)
+			if (globalFadeOutSec > 0.0005f)
+			{
+				const double fadeDur = std::min(dur, static_cast<double>(globalFadeOutSec));
+				const double fadeStartT = std::max(0.0, dur - fadeDur);
+				const size_t startFrame = static_cast<size_t>(std::floor(fadeStartT * static_cast<double>(OUT_RATE)));
+				for (size_t f = startFrame; f < totalFrames; ++f)
+				{
+					const double tSec = static_cast<double>(f) / static_cast<double>(OUT_RATE);
+					const float gain = static_cast<float>(std::clamp((dur - tSec) / std::max(1e-6, fadeDur), 0.0, 1.0));
+					mix[f * 2 + 0] *= gain;
+					mix[f * 2 + 1] *= gain;
 				}
 			}
 
@@ -2499,7 +2925,8 @@ namespace MikuMikuWorld
 			ImFont* font = ImGui::GetFont();
 
 			// Current segment name at top-left (where HP used to be)
-			if (!score.waypoints.empty())
+			const bool showWaypoints = opts ? opts->showWaypointTitles : true;
+			if (showWaypoints && !score.waypoints.empty())
 			{
 				const Waypoint* activeWp = nullptr;
 				for (const auto& wp : score.waypoints)
@@ -2578,6 +3005,7 @@ namespace MikuMikuWorld
 		StageLayout stage = computeStageLayout(ImVec2(0.0f, 0.0f), ImVec2(width, height));
 		const float pxScale = stage.stageH / 720.0f;
 
+		const bool isEnstarsIntro = (videoExport.introSlideType == decltype(videoExport.introSlideType)::EnsembleStars);
 		const float inDur = std::min(0.48f, introDur * 0.25f);
 		const float outDur = std::min(0.55f, introDur * 0.25f);
 		const float inT = std::clamp(videoTime / std::max(0.01f, inDur), 0.0f, 1.0f);
@@ -2585,7 +3013,7 @@ namespace MikuMikuWorld
 		const float eIn = easeOutCubic(inT);
 		const float eOut = easeInCubic(outT);
 		const float masterAlpha = std::clamp(eIn * (1.0f - eOut), 0.0f, 1.0f);
-		if (masterAlpha <= 0.005f)
+		if (!isEnstarsIntro && masterAlpha <= 0.005f)
 			return;
 
 		const float triInT = std::clamp((videoTime - 0.10f) / 0.42f, 0.0f, 1.0f);
@@ -2621,6 +3049,157 @@ namespace MikuMikuWorld
 		r.beginBatch();
 
 		const Color accent = videoExport.introAccentColor;
+
+		if (videoExport.introSlideType == decltype(videoExport.introSlideType)::EnsembleStars)
+		{
+			auto clamp01 = [](float v) { return std::clamp(v, 0.0f, 1.0f); };
+			auto easeInOutQuad = [](float u) {
+				return (u < 0.5f) ? (2.0f * u * u) : (1.0f - std::pow(-2.0f * u + 2.0f, 2.0f) * 0.5f);
+			};
+
+			// Scale phases smoothly with introDur (at default 3.0s: 0.42s fade-in, 0.58s->1.48s triangle slide, 2.55s->3.00s fade-out)
+			const float fadeInDur     = std::min(0.42f, introDur * 0.16f);
+			const float triStart      = std::min(0.58f, introDur * 0.20f);
+			const float triDur        = std::min(0.90f, introDur * 0.30f);
+			const float fadeOutDur    = std::min(0.45f, introDur * 0.18f);
+			const float fadeOutStart  = std::max(triStart + 0.15f, introDur - fadeOutDur);
+			const float bgFadeOutDur  = std::max(0.05f, fadeOutDur * 0.44f);
+			const float triFadeOutDur = std::max(0.04f, fadeOutDur * 0.27f);
+
+			const float fadeIn = easeInOutQuad(clamp01(videoTime / std::max(0.01f, fadeInDur)));
+			const float bgAlpha = 1.0f - clamp01((videoTime - fadeOutStart) / bgFadeOutDur);
+			const float fgOutProgress = clamp01((videoTime - fadeOutStart) / std::max(0.01f, fadeOutDur));
+			const float fgAlpha = fadeIn * (1.0f - easeInOutQuad(fgOutProgress));
+			const float coverWhiteMix = easeOutCubic(clamp01(fgOutProgress * 1.4f)) * 0.72f;
+
+			const float triSlide = easeOutCubic(clamp01((videoTime - triStart) / std::max(0.01f, triDur)));
+			const float triOut = 1.0f - clamp01((videoTime - fadeOutStart) / triFadeOutDur);
+			const float triAlpha = (videoTime >= triStart ? 1.0f : 0.0f) * triOut;
+
+			// 1. Solid black backdrop covering the gameplay stage
+			if (bgAlpha > 0.002f)
+			{
+				r.drawRectangle({ 0.0f, 0.0f }, { width, height }, whiteTex, 0.0f, 1.0f, 0.0f, 1.0f,
+				                Color{ 0.0f, 0.0f, 0.0f, bgAlpha }, 0);
+			}
+
+			// 2. Diffuse top-center stage spotlight
+			const float spotAlpha = fadeIn * bgAlpha;
+			if (spotAlpha > 0.002f && videoExport.hasIntroSpotlightTex && videoExport.introSpotlightTex.getID() != 0)
+			{
+				const float sw = static_cast<float>(videoExport.introSpotlightTex.getWidth());
+				const float sh = static_cast<float>(videoExport.introSpotlightTex.getHeight());
+				r.drawRectangle({ 0.0f, 0.0f }, { width, height }, videoExport.introSpotlightTex,
+				                0.0f, sw, 0.0f, sh, Color{ 1.0f, 1.0f, 1.0f, spotAlpha }, 1);
+			}
+
+			// Layout geometry (matched to 16:9 in-game Ensemble Stars proportions)
+			const float coverSz = height * 0.412f;
+			const float coverX = (width - coverSz) * 0.5f;
+			const float coverY = height * 0.158f;
+
+			// 3. Colored right triangle behind cover (bottom-left -> top-left -> top-right), sliding diagonally up-left
+			if (triAlpha > 0.002f && triSlide > 0.001f)
+			{
+				const float shift = coverSz * 0.066f * triSlide;
+				const float tx = coverX - shift;
+				const float ty = coverY - shift;
+				drawGLTriangle(r, whiteTex,
+				               { tx, ty + coverSz },
+				               { tx, ty },
+				               { tx + coverSz, ty },
+				               Color{ accent.r, accent.g, accent.b, triAlpha }, 2);
+			}
+
+			// 4. Square album cover + white wash on fade-out
+			if (fgAlpha > 0.002f)
+			{
+				if (videoExport.hasIntroCoverTex && videoExport.introCoverTex.getID() != 0)
+				{
+					const float iw = static_cast<float>(videoExport.introCoverTex.getWidth());
+					const float ih = static_cast<float>(videoExport.introCoverTex.getHeight());
+					float sx1 = 0.0f, sx2 = iw, sy1 = 0.0f, sy2 = ih;
+					if (iw > ih)
+					{
+						float margin = (iw - ih) * 0.5f;
+						sx1 = margin;
+						sx2 = iw - margin;
+					}
+					else if (ih > iw)
+					{
+						float margin = (ih - iw) * 0.5f;
+						sy1 = margin;
+						sy2 = ih - margin;
+					}
+					r.drawRectangle({ coverX, coverY }, { coverSz, coverSz }, videoExport.introCoverTex,
+					                sx1, sx2, sy1, sy2, Color{ 1.0f, 1.0f, 1.0f, fgAlpha }, 3);
+				}
+				else
+				{
+					r.drawRectangle({ coverX, coverY }, { coverSz, coverSz }, whiteTex, 0.0f, 1.0f, 0.0f, 1.0f,
+					                Color{ 24.0f / 255.0f, 30.0f / 255.0f, 46.0f / 255.0f, fgAlpha }, 3);
+					drawGLTriangle(r, whiteTex,
+					               { coverX, coverY + coverSz },
+					               { coverX + coverSz, coverY + coverSz },
+					               { coverX + coverSz, coverY + coverSz * 0.35f },
+					               Color{ accent.r, accent.g, accent.b, 0.45f * fgAlpha }, 3);
+				}
+
+				if (coverWhiteMix > 0.002f)
+				{
+					r.drawRectangle({ coverX, coverY }, { coverSz, coverSz }, whiteTex, 0.0f, 1.0f, 0.0f, 1.0f,
+					                Color{ 1.0f, 1.0f, 1.0f, coverWhiteMix * fgAlpha }, 4);
+				}
+
+				// 5. Difficulty tier pill badge ("Level <N>" with optional superscript '+')
+				if (videoExport.hasIntroPillTex && videoExport.introPillTex.getID() != 0)
+				{
+					const float pw = static_cast<float>(videoExport.introPillTex.getWidth());
+					const float ph = static_cast<float>(videoExport.introPillTex.getHeight());
+					const float px = (width - pw) * 0.5f;
+					const float py = height * 0.646f - ph * 0.5f;
+					r.drawRectangle({ px, py }, { pw, ph }, videoExport.introPillTex,
+					                0.0f, pw, 0.0f, ph, Color{ 1.0f, 1.0f, 1.0f, fgAlpha }, 5);
+				}
+
+				// 6. Centered Song Title
+				const bool hasPill = (videoExport.hasIntroPillTex && videoExport.introPillTex.getID() != 0);
+				if (videoExport.hasIntroTitleTex && videoExport.introTitleTex.getID() != 0)
+				{
+					const float tw = static_cast<float>(videoExport.introTitleTex.getWidth());
+					const float th = static_cast<float>(videoExport.introTitleTex.getHeight());
+					const float tx = (width - tw) * 0.5f;
+					const float ty = height * (hasPill ? 0.722f : 0.676f) - th * 0.5f;
+					r.drawRectangle({ tx, ty }, { tw, th }, videoExport.introTitleTex,
+					                0.0f, tw, 0.0f, th, Color{ 1.0f, 1.0f, 1.0f, fgAlpha }, 6);
+				}
+
+				// 7. Centered Artist / Charter Credits
+				if (videoExport.hasIntroExtraTex && videoExport.introExtraTex.getID() != 0)
+				{
+					const float ew = static_cast<float>(videoExport.introExtraTex.getWidth());
+					const float eh = static_cast<float>(videoExport.introExtraTex.getHeight());
+					const float ex = (width - ew) * 0.5f;
+					const float ey = height * (hasPill ? 0.794f : 0.748f);
+					const float clipH = std::min(eh, std::max(0.0f, height * 0.96f - ey));
+					if (clipH > 2.0f)
+					{
+						r.drawRectangle({ ex, ey }, { ew, clipH }, videoExport.introExtraTex,
+						                0.0f, ew, 0.0f, clipH,
+						                Color{ 245.0f / 255.0f, 245.0f / 255.0f, 250.0f / 255.0f, 0.95f * fgAlpha }, 7);
+					}
+				}
+			}
+
+			r.endBatch();
+
+			if (prevBlend) glEnable(GL_BLEND); else glDisable(GL_BLEND);
+			if (prevSrgb) glEnable(GL_FRAMEBUFFER_SRGB); else glDisable(GL_FRAMEBUFFER_SRGB);
+			if (prevDepth) glEnable(GL_DEPTH_TEST); else glDisable(GL_DEPTH_TEST);
+			if (prevScissor) glEnable(GL_SCISSOR_TEST); else glDisable(GL_SCISSOR_TEST);
+			if (prevCull) glEnable(GL_CULL_FACE); else glDisable(GL_CULL_FACE);
+			return;
+		}
 
 		// 1. Sleek full-frame dark veil + horizontal center ribbon
 		r.drawRectangle({ 0.0f, 0.0f }, { width, height }, whiteTex, 0.0f, 1.0f, 0.0f, 1.0f,
@@ -2870,29 +3449,62 @@ namespace MikuMikuWorld
 				ImVec2(0.0f, 0.0f),
 				ImVec2(static_cast<float>(videoExport.width), static_cast<float>(videoExport.height)));
 			const float introPxScale = introStage.stageH / 720.0f;
-
-			videoExport.hasIntroStampTextTex = bakeIntroStampTextTexture(
-				videoExport.introLevel, introPxScale, videoExport.introStampTextTex);
-
-			const float coverSz = introStage.stageH * 0.29f;
-			const float coverX = introStage.stageMin.x + introStage.stageW * 0.115f;
-			const float stampTexW = videoExport.hasIntroStampTextTex
-				? static_cast<float>(videoExport.introStampTextTex.getWidth())
-				: (80.0f * introPxScale);
-			const float settledStampW = std::max(106.0f * introPxScale, stampTexW + 26.0f * introPxScale);
-			const float textX = coverX + coverSz + 30.0f * introPxScale + settledStampW + 14.0f * introPxScale + 28.0f * introPxScale;
-			const int maxTextW = std::max(140, static_cast<int>(std::floor((introStage.stageMin.x + introStage.stageW * 0.94f) - textX)));
-
 			const std::string titleStr = videoExport.introTitle.empty() ? std::string("Untitled Chart") : videoExport.introTitle;
-			const int titlePx = std::max(24, static_cast<int>(std::round(48.0f * introPxScale)));
-			videoExport.hasIntroTitleTex = bakeTextToTexture(
-				titleStr, titlePx, 700, maxTextW, false, false, "export_intro_title", videoExport.introTitleTex);
 
-			if (!videoExport.introExtraText.empty())
+			if (videoExport.introSlideType == decltype(videoExport.introSlideType)::EnsembleStars)
 			{
-				const int extraPx = std::max(14, static_cast<int>(std::round(24.0f * introPxScale)));
-				videoExport.hasIntroExtraTex = bakeTextToTexture(
-					videoExport.introExtraText, extraPx, 600, maxTextW, true, false, "export_intro_extra", videoExport.introExtraTex);
+				videoExport.hasIntroSpotlightTex = bakeEnstarsSpotlightTexture(
+					videoExport.width, videoExport.height, videoExport.introSpotlightTex);
+
+				const bool hasLevelBadge = (videoExport.introDifficultyTier != decltype(videoExport.introDifficultyTier)::None)
+					|| !videoExport.introLevel.empty();
+				if (hasLevelBadge)
+				{
+					const float pillH = static_cast<float>(videoExport.height) * 0.056f;
+					videoExport.hasIntroPillTex = bakeEnstarsLevelPillTexture(
+						videoExport.introLevel,
+						videoExport.introLevelPlus,
+						static_cast<int>(videoExport.introDifficultyTier),
+						pillH,
+						videoExport.introPillTex);
+				}
+
+				const int maxTextW = std::max(240, static_cast<int>(std::floor(static_cast<float>(videoExport.width) * 0.86f)));
+				const int titlePx = std::max(24, static_cast<int>(std::round(static_cast<float>(videoExport.height) * 0.055f)));
+				videoExport.hasIntroTitleTex = bakeTextToTexture(
+					titleStr, titlePx, 700, maxTextW, false, true, "export_intro_title", videoExport.introTitleTex);
+
+				if (!videoExport.introExtraText.empty())
+				{
+					const int extraPx = std::max(14, static_cast<int>(std::round(static_cast<float>(videoExport.height) * 0.032f)));
+					videoExport.hasIntroExtraTex = bakeTextToTexture(
+						videoExport.introExtraText, extraPx, 600, maxTextW, true, true, "export_intro_extra", videoExport.introExtraTex);
+				}
+			}
+			else
+			{
+				videoExport.hasIntroStampTextTex = bakeIntroStampTextTexture(
+					videoExport.introLevel, introPxScale, videoExport.introStampTextTex);
+
+				const float coverSz = introStage.stageH * 0.29f;
+				const float coverX = introStage.stageMin.x + introStage.stageW * 0.115f;
+				const float stampTexW = videoExport.hasIntroStampTextTex
+					? static_cast<float>(videoExport.introStampTextTex.getWidth())
+					: (80.0f * introPxScale);
+				const float settledStampW = std::max(106.0f * introPxScale, stampTexW + 26.0f * introPxScale);
+				const float textX = coverX + coverSz + 30.0f * introPxScale + settledStampW + 14.0f * introPxScale + 28.0f * introPxScale;
+				const int maxTextW = std::max(140, static_cast<int>(std::floor((introStage.stageMin.x + introStage.stageW * 0.94f) - textX)));
+
+				const int titlePx = std::max(24, static_cast<int>(std::round(48.0f * introPxScale)));
+				videoExport.hasIntroTitleTex = bakeTextToTexture(
+					titleStr, titlePx, 700, maxTextW, false, false, "export_intro_title", videoExport.introTitleTex);
+
+				if (!videoExport.introExtraText.empty())
+				{
+					const int extraPx = std::max(14, static_cast<int>(std::round(24.0f * introPxScale)));
+					videoExport.hasIntroExtraTex = bakeTextToTexture(
+						videoExport.introExtraText, extraPx, 600, maxTextW, true, false, "export_intro_extra", videoExport.introExtraTex);
+				}
 			}
 		}
 
@@ -2931,6 +3543,10 @@ namespace MikuMikuWorld
 			tempBase = videoExport.outputPath + ".tmp";
 		}
 
+		const float activeGlobalFadeOut = videoExport.useGlobalFadeOut
+			? std::min(totalVideoDur, std::clamp(videoExport.globalFadeOutSec, 0.1f, 30.0f))
+			: 0.0f;
+
 		if (wantMusic || wantSfx)
 		{
 			videoExport.tempAudioPath = tempBase + ".wav";
@@ -2939,7 +3555,8 @@ namespace MikuMikuWorld
 			const float fadeEndChartT = startT;
 			useMixedAudio = buildMixedExportAudioWav(
 				context, chartStartT, endT, videoExport.suppressBeforeTime,
-				fadeStartChartT, fadeEndChartT, wantMusic, wantSfx, videoExport.tempAudioPath);
+				fadeStartChartT, fadeEndChartT, wantMusic, wantSfx, videoExport.tempAudioPath,
+				activeGlobalFadeOut);
 			if (!useMixedAudio)
 			{
 				videoExport.tempAudioPath.clear();
@@ -3026,12 +3643,26 @@ namespace MikuMikuWorld
 				const double fadeOutStart = std::max(actualVidDelaySec, static_cast<double>(totalVideoDur) - static_cast<double>(videoExport.customExportBgFadeOut));
 				cmd << ",fade=t=out:st=" << fadeOutStart << ":d=" << videoExport.customExportBgFadeOut << ":color=black";
 			}
-			cmd << "[bg];[0:v]vflip[fg];[bg][fg]overlay=0:0:shortest=1:alpha=premultiplied,format=yuv420p[outv]\""
+			const double globalFadeStart = std::max(0.0, static_cast<double>(totalVideoDur) - static_cast<double>(activeGlobalFadeOut));
+			cmd << "[bg];[0:v]vflip[fg];[bg][fg]overlay=0:0:shortest=1:alpha=premultiplied";
+			if (activeGlobalFadeOut > 0.0005f)
+			{
+				cmd << ",fade=t=out:st=" << globalFadeStart << ":d=" << activeGlobalFadeOut << ":color=black";
+			}
+			cmd << ",format=yuv420p[outv]\""
 			    << " -map \"[outv]\"";
 		}
 		else
 		{
-			cmd << " -vf vflip -map 0:v:0";
+			if (activeGlobalFadeOut > 0.0005f)
+			{
+				const double globalFadeStart = std::max(0.0, static_cast<double>(totalVideoDur) - static_cast<double>(activeGlobalFadeOut));
+				cmd << " -vf \"vflip,fade=t=out:st=" << globalFadeStart << ":d=" << activeGlobalFadeOut << ":color=black\" -map 0:v:0";
+			}
+			else
+			{
+				cmd << " -vf vflip -map 0:v:0";
+			}
 		}
 
 		if (useMixedAudio)
@@ -3180,6 +3811,7 @@ namespace MikuMikuWorld
 		stageOpts.overrideBgTex = stageOpts.useOverrideBg ? &videoExport.exportBgTex : nullptr;
 		stageOpts.overrideMask = videoExport.customExportBgMask;
 		stageOpts.suppressNotesBeforeTime = videoExport.suppressBeforeTime;
+		stageOpts.showWaypointTitles = videoExport.includeWaypointTitles;
 
 		while (videoExport.active && videoExport.currentFrame < videoExport.totalFrames && framesThisTick < maxFramesPerTick)
 		{
@@ -3352,6 +3984,16 @@ namespace MikuMikuWorld
 		{
 			videoExport.introExtraTex.dispose();
 			videoExport.hasIntroExtraTex = false;
+		}
+		if (videoExport.hasIntroSpotlightTex)
+		{
+			videoExport.introSpotlightTex.dispose();
+			videoExport.hasIntroSpotlightTex = false;
+		}
+		if (videoExport.hasIntroPillTex)
+		{
+			videoExport.introPillTex.dispose();
+			videoExport.hasIntroPillTex = false;
 		}
 
 #ifdef _WIN32
@@ -3603,13 +4245,49 @@ namespace MikuMikuWorld
 					ImGui::Unindent(16.0f);
 					ImGui::EndDisabled();
 
+					ImGui::Spacing();
+					ImGui::Separator();
+					ImGui::Spacing();
+
+					// Global Fade Out (fades entire composited video to black + overall audio to 0%)
+					ImGui::Checkbox("Global Fade Out", &videoExport.useGlobalFadeOut);
+					ImGui::BeginDisabled(!videoExport.useGlobalFadeOut);
+					ImGui::Indent(16.0f);
+					ImGui::SetNextItemWidth(125.0f);
+					ImGui::InputFloat("Duration (s)##global_fade_out", &videoExport.globalFadeOutSec, 0.25f, 1.0f, "%.3f");
+					videoExport.globalFadeOutSec = std::clamp(videoExport.globalFadeOutSec, 0.1f, 30.0f);
+					ImGui::TextDisabled("Fades full video to black & overall audio to 0%%");
+					ImGui::Unindent(16.0f);
+					ImGui::EndDisabled();
+
 					// ==================== RIGHT COLUMN: Intro Slide & Background ====================
 					ImGui::TableSetColumnIndex(1);
+
+					// Waypoint Titles (disabled by default for clean social-media exports)
+					ImGui::Checkbox("Include Waypoint Titles", &videoExport.includeWaypointTitles);
 
 					// Intro Slide (always visible, greyed out when unchecked)
 					ImGui::Checkbox("Include Intro Slide", &videoExport.includeIntroSlide);
 					ImGui::BeginDisabled(!videoExport.includeIntroSlide);
 					ImGui::Indent(16.0f);
+
+					{
+						const char* introTypeItems[] = { "Classic", "Ensemble Stars" };
+						int curType = static_cast<int>(videoExport.introSlideType);
+						ImGui::SetNextItemWidth(155.0f);
+						if (ImGui::Combo("Intro Type##intro_type", &curType, introTypeItems, IM_ARRAYSIZE(introTypeItems)))
+							videoExport.introSlideType = static_cast<decltype(videoExport.introSlideType)>(curType);
+
+						const bool isEnstars = (videoExport.introSlideType == decltype(videoExport.introSlideType)::EnsembleStars);
+						ImGui::SameLine(0.0f, 12.0f);
+						ImGui::BeginDisabled(!isEnstars);
+						const char* tierItems[] = { "None", "Easy", "Normal", "Hard", "Expert", "Special" };
+						int curTier = static_cast<int>(videoExport.introDifficultyTier);
+						ImGui::SetNextItemWidth(105.0f);
+						if (ImGui::Combo("Tier##intro_tier", &curTier, tierItems, IM_ARRAYSIZE(tierItems)))
+							videoExport.introDifficultyTier = static_cast<decltype(videoExport.introDifficultyTier)>(curTier);
+						ImGui::EndDisabled();
+					}
 
 					ImGui::SetNextItemWidth(275.0f);
 					ImGui::InputText("##intro_cover_path", &videoExport.introCoverPath, ImGuiInputTextFlags_ReadOnly);
@@ -3631,10 +4309,17 @@ namespace MikuMikuWorld
 					ImGui::SetNextItemWidth(335.0f);
 					ImGui::InputText("Title##intro_title", &videoExport.introTitle);
 
-					ImGui::SetNextItemWidth(100.0f);
+					const bool isEnstars = (videoExport.introSlideType == decltype(videoExport.introSlideType)::EnsembleStars);
+					ImGui::SetNextItemWidth(76.0f);
 					ImGui::InputText("Level##intro_level", &videoExport.introLevel);
-					ImGui::SameLine(0.0f, 14.0f);
-					ImGui::SetNextItemWidth(115.0f);
+					ImGui::SameLine(0.0f, 8.0f);
+					ImGui::BeginDisabled(!isEnstars);
+					ImGui::Checkbox("+##intro_level_plus", &videoExport.introLevelPlus);
+					if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+						ImGui::SetTooltip("Show superscript '+' (Ensemble Stars intro only)");
+					ImGui::EndDisabled();
+					ImGui::SameLine(0.0f, 12.0f);
+					ImGui::SetNextItemWidth(105.0f);
 					ImGui::InputFloat("Duration (s)##intro_dur", &videoExport.introDurationSec, 0.25f, 1.0f, "%.3f");
 					videoExport.introDurationSec = std::clamp(videoExport.introDurationSec, 1.0f, 10.0f);
 
@@ -3842,11 +4527,11 @@ namespace MikuMikuWorld
 				}
 			}
 
-			// 2. Mouse wheel scrolling over preview canvas (scrolling down advances time, matching note fall direction)
+			// 2. Mouse wheel scrolling over preview canvas (scroll up advances time, scroll down rewinds)
 			if (canvasHovered && std::abs(io.MouseWheel) > 0.01f)
 			{
 				float step = io.KeyShift ? 0.05f : (io.KeyCtrl ? 1.0f : 0.25f);
-				float newTime = std::clamp(currentTime - io.MouseWheel * step, 0.0f, totalDuration);
+				float newTime = std::clamp(currentTime + io.MouseWheel * step, 0.0f, totalDuration);
 				timeline.seekToTime(context, newTime);
 				currentTime = newTime;
 			}
