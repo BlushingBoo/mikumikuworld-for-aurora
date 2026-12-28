@@ -13,6 +13,9 @@
 #include "ImGui/imgui_stdlib.h"
 #include <glad/glad.h>
 #include <stb_image.h>
+#define STB_IMAGE_WRITE_STATIC
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include <stb_image_write.h>
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
@@ -2468,7 +2471,10 @@ namespace MikuMikuWorld
 				const ComputedNote* c1 = chain[i];
 				const ComputedNote* c2 = chain[i + 1];
 
-				if (c1->noteTime < currentTime && c2->noteTime < currentTime)
+				// Match note despawn & hit-effect cutoff (currentTime + EPS) and eliminate the exact-equality
+				// crack where c2->noteTime == currentTime fell through both skip and isActive checks
+				const float hitCutoff = currentTime + EPS;
+				if (c1->noteTime <= hitCutoff && c2->noteTime <= hitCutoff)
 					continue;
 
 				const int l1 = c1->note->layer_id;
@@ -2489,7 +2495,7 @@ namespace MikuMikuWorld
 				float pB = c2->progress;
 				float lB = c2->sonolusLane;
 
-				const bool isActive = (c1->noteTime <= currentTime && c2->noteTime > currentTime);
+				const bool isActive = (c1->noteTime <= hitCutoff && c2->noteTime > hitCutoff);
 				if (isActive)
 				{
 					// Anchor active hold connector on the judgment arc using SCALED TIME
@@ -4104,11 +4110,31 @@ namespace MikuMikuWorld
 					videoExport.rangeStart = 0.0f;
 					videoExport.rangeEnd = totalDuration;
 				}
+				if (context.workingData.filename != videoExport.introChartFilename)
+				{
+					videoExport.introChartFilename = context.workingData.filename;
+					videoExport.introTitleInitialized = false;
+					videoExport.introLevelInitialized = false;
+				}
 				if (!videoExport.introTitleInitialized)
 				{
-					if (!context.workingData.filename.empty())
-						videoExport.introTitle = IO::File::getFilenameWithoutExtension(context.workingData.filename);
+					videoExport.introTitle = context.workingData.filename.empty()
+						? std::string()
+						: IO::File::getFilenameWithoutExtension(context.workingData.filename);
 					videoExport.introTitleInitialized = true;
+				}
+				if (!videoExport.introLevelInitialized)
+				{
+					float avgDiff = context.scoreStats.avg_diff;
+					if (avgDiff <= 0.0f && !context.score.notes.empty())
+					{
+						ScoreStats freshStats;
+						freshStats.calculateStats(context.score, 0);
+						avgDiff = freshStats.avg_diff;
+					}
+					const int roundedLevel = std::max(1, static_cast<int>(std::lround(avgDiff)));
+					videoExport.introLevel = std::to_string(roundedLevel);
+					videoExport.introLevelInitialized = true;
 				}
 				if (!videoExport.customBgDefaultsSynced)
 				{
@@ -4453,6 +4479,266 @@ namespace MikuMikuWorld
 		}
 	}
 
+	bool ScorePreviewWindow::exportScreenshotPNG(const ScoreContext& context, float currentTime, std::unique_ptr<Renderer>& renderer)
+	{
+		int outW = 1920;
+		int outH = 1080;
+		switch (screenshotExport.resolutionIndex)
+		{
+		case 0: outW = 1280; outH = 720; break;
+		case 1: outW = 1920; outH = 1080; break;
+		case 2: outW = 2560; outH = 1440; break;
+		case 3: outW = 3840; outH = 2160; break;
+		case 4:
+			outW = std::clamp(screenshotExport.customWidth, 64, 7680);
+			outH = std::clamp(screenshotExport.customHeight, 64, 4320);
+			screenshotExport.customWidth = outW;
+			screenshotExport.customHeight = outH;
+			break;
+		default:
+			break;
+		}
+
+		IO::FileDialog saveDlg("Open Image File", Application::windowState.windowHandle);
+		saveDlg.title = "Save Screenshot";
+		saveDlg.filters = { { "PNG Image (*.png)", "*.png" }, { "All Files", "*.*" } };
+		std::string baseName = context.workingData.filename.empty()
+			? "preview"
+			: IO::File::getFilenameWithoutExtension(context.workingData.filename);
+		saveDlg.inputFilename = baseName + "_screenshot.png";
+		saveDlg.defaultExtension = ".png";
+		if (saveDlg.saveFile() != IO::FileDialogResult::OK || saveDlg.outputFilename.empty())
+			return false;
+
+		std::string outPath = saveDlg.outputFilename;
+		std::string lowerExt = IO::File::getFileExtension(outPath);
+		std::transform(lowerExt.begin(), lowerExt.end(), lowerExt.begin(),
+			[](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+		if (lowerExt != ".png")
+			outPath += ".png";
+
+		GLint prevFbo = 0;
+		GLint prevVp[4] = { 0, 0, 0, 0 };
+		GLint prevScissorBox[4] = { 0, 0, 0, 0 };
+		GLint prevPackAlign = 4;
+		GLint prevActiveTex = GL_TEXTURE0;
+		GLint prevTex2D = 0;
+		GLint prevProgram = 0;
+		GLint prevVao = 0;
+		GLint prevArrayBuf = 0;
+		GLint prevElemBuf = 0;
+		GLboolean prevScissor = glIsEnabled(GL_SCISSOR_TEST);
+		glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prevFbo);
+		glGetIntegerv(GL_VIEWPORT, prevVp);
+		glGetIntegerv(GL_SCISSOR_BOX, prevScissorBox);
+		glGetIntegerv(GL_PACK_ALIGNMENT, &prevPackAlign);
+		glGetIntegerv(GL_ACTIVE_TEXTURE, &prevActiveTex);
+		glGetIntegerv(GL_TEXTURE_BINDING_2D, &prevTex2D);
+		glGetIntegerv(GL_CURRENT_PROGRAM, &prevProgram);
+		glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &prevVao);
+		glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &prevArrayBuf);
+		glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING, &prevElemBuf);
+
+		const size_t stride = static_cast<size_t>(outW) * 3;
+		std::vector<uint8_t> bottomUp(stride * static_cast<size_t>(outH));
+
+		{
+			Framebuffer shotFBO(static_cast<unsigned int>(outW), static_cast<unsigned int>(outH));
+			std::vector<std::unique_ptr<Framebuffer>> shotConnectorFBOs;
+			ImDrawList shotDl(ImGui::GetDrawListSharedData());
+			const ImVec2 shotAvail(static_cast<float>(outW), static_cast<float>(outH));
+
+			shotDl._ResetForNewFrame();
+			shotDl.PushTexture(ImGui::GetIO().Fonts->TexRef);
+			shotDl.PushClipRect(ImVec2(0.0f, 0.0f), shotAvail);
+
+			StageRenderOptions shotOpts{};
+			shotOpts.showWaypointTitles = screenshotExport.includeWaypointTitles;
+
+			renderStage(
+				&shotDl,
+				context.score,
+				currentTime,
+				ImVec2(0.0f, 0.0f),
+				shotAvail,
+				renderer,
+				shotConnectorFBOs,
+				nullptr,
+				&shotOpts
+			);
+
+			ImTextureRef currentFontTexRef = ImGui::GetIO().Fonts->TexRef;
+			for (ImTextureData* tex : ImGui::GetPlatformIO().Textures)
+			{
+				if (tex && (tex->Status == ImTextureStatus_WantCreate || tex->Status == ImTextureStatus_WantUpdates))
+				{
+					ImGui_ImplOpenGL3_UpdateTexture(tex);
+				}
+			}
+			if (currentFontTexRef._TexData != nullptr)
+			{
+				for (ImDrawCmd& cmd : shotDl.CmdBuffer)
+				{
+					if (cmd.TexRef._TexData != nullptr)
+					{
+						cmd.TexRef = currentFontTexRef;
+					}
+				}
+			}
+
+			ImDrawData drawData{};
+			drawData.Valid = true;
+			drawData.DisplayPos = ImVec2(0.0f, 0.0f);
+			drawData.DisplaySize = shotAvail;
+			drawData.FramebufferScale = ImVec2(1.0f, 1.0f);
+			drawData.Textures = nullptr;
+			drawData.AddDrawList(&shotDl);
+
+			shotFBO.bind();
+			glDisable(GL_SCISSOR_TEST);
+			glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+			glClear(GL_COLOR_BUFFER_BIT);
+
+			if (drawData.CmdListsCount > 0)
+			{
+				ImGui_ImplOpenGL3_RenderDrawData(&drawData);
+			}
+
+			shotFBO.bind();
+			glPixelStorei(GL_PACK_ALIGNMENT, 1);
+			glReadPixels(0, 0, outW, outH, GL_RGB, GL_UNSIGNED_BYTE, bottomUp.data());
+		}
+
+		glPixelStorei(GL_PACK_ALIGNMENT, prevPackAlign);
+		glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(prevFbo));
+		glViewport(prevVp[0], prevVp[1], prevVp[2], prevVp[3]);
+		glScissor(prevScissorBox[0], prevScissorBox[1], prevScissorBox[2], prevScissorBox[3]);
+		if (prevScissor) glEnable(GL_SCISSOR_TEST); else glDisable(GL_SCISSOR_TEST);
+		glUseProgram(static_cast<GLuint>(prevProgram));
+		glBindVertexArray(static_cast<GLuint>(prevVao));
+		glBindBuffer(GL_ARRAY_BUFFER, static_cast<GLuint>(prevArrayBuf));
+		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLuint>(prevElemBuf));
+		glActiveTexture(static_cast<GLenum>(prevActiveTex));
+		glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(prevTex2D));
+
+		// Flip bottom-up OpenGL framebuffer rows to top-down PNG layout
+		std::vector<uint8_t> topDown(bottomUp.size());
+		for (int y = 0; y < outH; ++y)
+		{
+			const uint8_t* srcRow = bottomUp.data() + static_cast<size_t>(outH - 1 - y) * stride;
+			uint8_t* dstRow = topDown.data() + static_cast<size_t>(y) * stride;
+			std::memcpy(dstRow, srcRow, stride);
+		}
+
+		std::ofstream ofs(std::filesystem::path(IO::mbToWideStr(outPath)), std::ios::binary);
+		bool ok = false;
+		if (ofs.is_open())
+		{
+			struct WriteCtx { std::ofstream* stream; bool failed; } writeCtx{ &ofs, false };
+			auto writeFn = [](void* ctxPtr, void* data, int size) {
+				auto* c = static_cast<WriteCtx*>(ctxPtr);
+				if (!c->failed && size > 0)
+				{
+					c->stream->write(static_cast<const char*>(data), size);
+					if (!(*c->stream))
+						c->failed = true;
+				}
+			};
+			int writeRes = stbi_write_png_to_func(writeFn, &writeCtx, outW, outH, 3, topDown.data(), static_cast<int>(stride));
+			ofs.close();
+			ok = (writeRes != 0) && !writeCtx.failed && ofs.good();
+		}
+
+		screenshotExport.hasStatus = true;
+		screenshotExport.succeeded = ok;
+		if (ok)
+		{
+			screenshotExport.statusMessage = "Saved screenshot (" + std::to_string(outW) + "x" + std::to_string(outH) + "): " + IO::File::getFilename(outPath);
+		}
+		else
+		{
+			screenshotExport.statusMessage = "Failed to save screenshot to: " + outPath;
+		}
+		return ok;
+	}
+
+	void ScorePreviewWindow::drawScreenshotModal(ScoreContext& context, float currentTime, std::unique_ptr<Renderer>& renderer)
+	{
+		if (screenshotExport.openModal)
+		{
+			ImGui::OpenPopup("Export Screenshot###preview_screenshot_modal");
+			screenshotExport.openModal = false;
+			screenshotExport.hasStatus = false;
+			screenshotExport.statusMessage.clear();
+		}
+
+		const ImGuiViewport* mainVp = ImGui::GetMainViewport();
+		ImGui::SetNextWindowPos(mainVp->GetWorkCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+		constexpr float modalW = 400.0f;
+		ImGui::SetNextWindowSizeConstraints(ImVec2(modalW, 0.0f), ImVec2(modalW, std::max(260.0f, mainVp->WorkSize.y * 0.85f)));
+		ImGui::SetNextWindowViewport(mainVp->ID);
+
+		if (ImGui::BeginPopupModal("Export Screenshot###preview_screenshot_modal", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoResize))
+		{
+			ImGui::TextUnformatted("Resolution");
+			ImGui::RadioButton("1280 x 720 (720p)", &screenshotExport.resolutionIndex, 0);
+			ImGui::SameLine(0.0f, 18.0f);
+			ImGui::RadioButton("1920 x 1080 (1080p)", &screenshotExport.resolutionIndex, 1);
+
+			ImGui::RadioButton("2560 x 1440 (1440p)", &screenshotExport.resolutionIndex, 2);
+			ImGui::SameLine(0.0f, 10.0f);
+			ImGui::RadioButton("3840 x 2160 (4K)", &screenshotExport.resolutionIndex, 3);
+
+			ImGui::RadioButton("Custom", &screenshotExport.resolutionIndex, 4);
+
+			ImGui::BeginDisabled(screenshotExport.resolutionIndex != 4);
+			ImGui::Indent(16.0f);
+			ImGui::SetNextItemWidth(105.0f);
+			ImGui::InputInt("Width##ss_w", &screenshotExport.customWidth, 16, 100);
+			screenshotExport.customWidth = std::clamp(screenshotExport.customWidth, 64, 7680);
+			ImGui::SameLine(0.0f, 16.0f);
+			ImGui::SetNextItemWidth(105.0f);
+			ImGui::InputInt("Height##ss_h", &screenshotExport.customHeight, 16, 100);
+			screenshotExport.customHeight = std::clamp(screenshotExport.customHeight, 64, 4320);
+			ImGui::Unindent(16.0f);
+			ImGui::EndDisabled();
+
+			ImGui::Spacing();
+			ImGui::Checkbox("Include Waypoint Titles##ss_wp", &screenshotExport.includeWaypointTitles);
+
+			if (screenshotExport.hasStatus && !screenshotExport.statusMessage.empty())
+			{
+				ImGui::Spacing();
+				ImGui::Separator();
+				ImVec4 col = screenshotExport.succeeded ? ImVec4(0.45f, 0.95f, 0.55f, 1.0f) : ImVec4(1.0f, 0.45f, 0.45f, 1.0f);
+				ImGui::PushTextWrapPos(ImGui::GetCursorPos().x + modalW - 36.0f);
+				ImGui::TextColored(col, "%s", screenshotExport.statusMessage.c_str());
+				ImGui::PopTextWrapPos();
+			}
+
+			ImGui::Spacing();
+			ImGui::Separator();
+			if (ImGui::Button("Save PNG", ImVec2(120.0f, 0.0f)))
+			{
+				exportScreenshotPNG(context, currentTime, renderer);
+			}
+			ImGui::SameLine();
+			if (ImGui::Button("Close", ImVec2(100.0f, 0.0f)))
+			{
+				ImGui::CloseCurrentPopup();
+			}
+
+			ImGui::EndPopup();
+		}
+	}
+
+	void ScorePreviewWindow::resetIntroDefaults()
+	{
+		videoExport.introTitleInitialized = false;
+		videoExport.introLevelInitialized = false;
+		videoExport.introChartFilename.clear();
+	}
+
 	void ScorePreviewWindow::update(ScoreContext& context, ScoreEditorTimeline& timeline, std::unique_ptr<Renderer>& renderer)
 	{
 		updateBackgroundTexture();
@@ -4697,22 +4983,68 @@ namespace MikuMikuWorld
 			}
 		}
 
-		// Row 2: Quick Persistent Controls (Speed 1-20, Note Size 50%-200%, Guides)
-		ImGui::SetNextItemWidth(140.0f);
+		// Row 2: Quick Persistent Controls (Speed, Guides, Lock Playback, Background, Screenshot, Export Video)
+		ImGui::SetNextItemWidth(110.0f);
 		ImGui::SliderFloat("##preview_speed", &config.previewNoteSpeed, 1.0f, 20.0f, "Speed: %.1f");
-		ImGui::SameLine();
-
-		float sizePct = config.previewNoteSize * 100.0f;
-		ImGui::SetNextItemWidth(150.0f);
-		if (ImGui::SliderFloat("##preview_note_size", &sizePct, 50.0f, 200.0f, "Note Size: %.0f%%"))
-		{
-			config.previewNoteSize = std::clamp(sizePct / 100.0f, 0.5f, 2.0f);
-		}
 		ImGui::SameLine();
 
 		ImGui::Checkbox("Guides", &config.previewShowGuides);
 		ImGui::SameLine();
 		ImGui::Checkbox("Lock Playback", &config.previewLockPlayback);
+		ImGui::SameLine();
+
+		ImGui::Checkbox("Background", &config.previewDrawBackground);
+		ImGui::BeginDisabled(!config.previewDrawBackground);
+		ImGui::SameLine();
+		if (ImGui::Button("Change Background"))
+		{
+			IO::FileDialog fileDialog("Open Image File", Application::windowState.windowHandle);
+			if (fileDialog.openFile() == IO::FileDialogResult::OK && !fileDialog.outputFilename.empty())
+			{
+				config.previewBackgroundImage = fileDialog.outputFilename;
+			}
+		}
+		ImGui::SameLine();
+		ImGui::BeginDisabled(config.previewBackgroundImage.empty());
+		if (ImGui::Button("Clear##preview_bar_bg_clear"))
+		{
+			config.previewBackgroundImage.clear();
+		}
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+			ImGui::SetTooltip("Reset to default background");
+		ImGui::EndDisabled();
+		ImGui::SameLine();
+		float blurPct = config.previewBackgroundBlur * 100.0f;
+		ImGui::SetNextItemWidth(95.0f);
+		if (ImGui::SliderFloat("##preview_bar_bg_blur", &blurPct, 0.0f, 100.0f, "Blur: %.0f%%"))
+		{
+			config.previewBackgroundBlur = std::clamp(blurPct / 100.0f, 0.0f, 1.0f);
+		}
+		ImGui::SameLine();
+		float maskCol[4] = {
+			config.previewBackgroundMask.r,
+			config.previewBackgroundMask.g,
+			config.previewBackgroundMask.b,
+			config.previewBackgroundMask.a
+		};
+		if (ImGui::ColorEdit4("Mask##preview_bar_bg_mask", maskCol,
+			ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_AlphaPreviewHalf | ImGuiColorEditFlags_DisplayHex))
+		{
+			config.previewBackgroundMask.r = maskCol[0];
+			config.previewBackgroundMask.g = maskCol[1];
+			config.previewBackgroundMask.b = maskCol[2];
+			config.previewBackgroundMask.a = maskCol[3];
+		}
+		ImGui::EndDisabled();
+
+		ImGui::SameLine();
+		ImGui::PushID("prev_screenshot");
+		if (ImGui::Button(IO::concat(ICON_FA_CAMERA, " Screenshot").c_str()))
+		{
+			screenshotExport.openModal = true;
+		}
+		ImGui::PopID();
+
 		ImGui::SameLine();
 		ImGui::PushID("prev_export_video");
 		if (ImGui::Button(IO::concat(ICON_FA_VIDEO, " Export Video").c_str()))
@@ -4721,6 +5053,7 @@ namespace MikuMikuWorld
 		}
 		ImGui::PopID();
 
+		drawScreenshotModal(context, currentTime, renderer);
 		drawExportVideoModal(context, currentTime, totalDuration);
 	}
 }
