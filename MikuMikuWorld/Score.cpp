@@ -1497,9 +1497,15 @@ namespace MikuMikuWorld
 
 			if (!combinedLayerItems.empty())
 			{
-				std::string headSpeedName = combinedLayerItems[0].name;
-				layerHeadSpeedName[layerID] = headSpeedName;
-				entityData.push_back({{"name", "head"}, {"ref", headSpeedName}});
+				entityData.push_back({{"name", "head"}, {"ref", combinedLayerItems[0].name}});
+				for (const auto &clItem : combinedLayerItems)
+				{
+					if (!clItem.isTimeSkip)
+					{
+						layerHeadSpeedName[layerID] = clItem.name;
+						break;
+					}
+				}
 			}
 			if (layer.note_speed.size())
 			{
@@ -1644,7 +1650,7 @@ namespace MikuMikuWorld
 											 });
 					}
 
-					// Find preceding TimeScaleChange for TimeSkip
+					// Find preceding TimeScaleChange for TimeSkip (omit if none precedes it so it never points at itself)
 					std::string prevTSC;
 					for (int j = static_cast<int>(i) - 1; j >= 0; --j)
 					{
@@ -1652,14 +1658,6 @@ namespace MikuMikuWorld
 						{
 							prevTSC = combinedLayerItems[j].name;
 							break;
-						}
-					}
-					if (prevTSC.empty())
-					{
-						const auto headSpeedIt = layerHeadSpeedName.find(layerID);
-						if (headSpeedIt != layerHeadSpeedName.end())
-						{
-							prevTSC = headSpeedIt->second;
 						}
 					}
 
@@ -2243,7 +2241,7 @@ namespace MikuMikuWorld
 												 });
 						}
 
-						// Find preceding TimeScaleChange for TimeSkip
+						// Find preceding TimeScaleChange for TimeSkip (omit if none precedes it so it never points at itself)
 						std::string prevTSC;
 						for (int j = static_cast<int>(i) - 1; j >= 0; --j)
 						{
@@ -2251,21 +2249,6 @@ namespace MikuMikuWorld
 							{
 								prevTSC = combinedItems[j].name;
 								break;
-							}
-						}
-						if (prevTSC.empty() && !combinedItems.empty())
-						{
-							for (size_t j = 0; j < combinedItems.size(); ++j)
-							{
-								if (!combinedItems[j].isTimeSkip)
-								{
-									prevTSC = combinedItems[j].name;
-									break;
-								}
-							}
-							if (prevTSC.empty())
-							{
-								prevTSC = combinedItems[0].name;
 							}
 						}
 
