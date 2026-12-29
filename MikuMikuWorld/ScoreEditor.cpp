@@ -509,6 +509,7 @@ namespace MikuMikuWorld
 
 		// New score; nothing to save
 		context.upToDate = true;
+		previewWindow.resetIntroDefaults();
 
 		timeline.calculateMaxOffsetFromScore(context.score);
 		UI::setWindowTitle(windowUntitled);

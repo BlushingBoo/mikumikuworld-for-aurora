@@ -134,11 +134,13 @@ namespace MikuMikuWorld
 			float introDurationSec{ 3.0f };
 			std::string introCoverPath;
 			std::string introTitle;
-			std::string introLevel{ "28" };
+			std::string introLevel;
 			bool introLevelPlus{ false };
 			Color introAccentColor{ 0x26 / 255.f, 0x90 / 255.f, 0xFF / 255.f, 1.0f };
 			std::string introExtraText;
 			bool introTitleInitialized{ false };
+			bool introLevelInitialized{ false };
+			std::string introChartFilename;
 
 			bool useCustomExportBg{ false };
 			std::string customExportBgPath;
@@ -185,6 +187,18 @@ namespace MikuMikuWorld
 			void* processHandle{ nullptr };
 		} videoExport;
 
+		struct ScreenshotExportState
+		{
+			bool openModal{ false };
+			int resolutionIndex{ 1 }; // 0=1280x720, 1=1920x1080, 2=2560x1440, 3=3840x2160, 4=Custom
+			int customWidth{ 1920 };
+			int customHeight{ 1080 };
+			bool includeWaypointTitles{ false };
+			bool hasStatus{ false };
+			bool succeeded{ false };
+			std::string statusMessage;
+		} screenshotExport;
+
 		void updateBackgroundTexture();
 		static uint64_t makeGroupKey(int layerId, int sublayerId);
 		static CompiledHiderChannel compileHiderChannel(const Score& score, int layerId, int sublayerId, bool isConnector);
@@ -224,9 +238,13 @@ namespace MikuMikuWorld
 		void stopVideoExport(bool cancelled);
 		void drawExportVideoModal(ScoreContext& context, float currentTime, float totalDuration);
 
+		bool exportScreenshotPNG(const ScoreContext& context, float currentTime, std::unique_ptr<Renderer>& renderer);
+		void drawScreenshotModal(ScoreContext& context, float currentTime, std::unique_ptr<Renderer>& renderer);
+
 	  public:
 		ScorePreviewWindow() = default;
 		~ScorePreviewWindow();
+		void resetIntroDefaults();
 		void update(ScoreContext& context, ScoreEditorTimeline& timeline, std::unique_ptr<Renderer>& renderer);
 	};
 }
