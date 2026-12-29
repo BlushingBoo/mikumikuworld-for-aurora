@@ -4739,6 +4739,23 @@ namespace MikuMikuWorld
 		videoExport.introChartFilename.clear();
 	}
 
+	void ScorePreviewWindow::setIntroCoverPath(const std::string& path)
+	{
+		videoExport.introCoverPath = path;
+	}
+
+	void ScorePreviewWindow::setIntroLevelOverride(const std::string& chartFilename, const std::string& levelStr)
+	{
+		videoExport.introChartFilename = chartFilename;
+		videoExport.introLevel = levelStr;
+		videoExport.introLevelInitialized = true;
+	}
+
+	void ScorePreviewWindow::resetCustomBgDefaultsSync()
+	{
+		videoExport.customBgDefaultsSynced = false;
+	}
+
 	void ScorePreviewWindow::update(ScoreContext& context, ScoreEditorTimeline& timeline, std::unique_ptr<Renderer>& renderer)
 	{
 		updateBackgroundTexture();

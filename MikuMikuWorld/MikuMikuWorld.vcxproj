@@ -116,7 +116,7 @@
     <ClCompile>
       <WarningLevel>Level1</WarningLevel>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>_CRT_SECURE_NO_WARNINGS;_ENABLE_EXTENDED_ALIGNED_STORAGE;NOMINMAX;MMW_VERSION="5.0.1.0";_DEBUG;DEBUG</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_CRT_SECURE_NO_WARNINGS;_ENABLE_EXTENDED_ALIGNED_STORAGE;NOMINMAX;MMW_VERSION="5.0.2.0";_DEBUG;DEBUG</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalIncludeDirectories>../Depends/DirectXMath;../Depends/glad/include;../Depends/GLFW/include;../Depends/stb_image;../Depends/miniaudio;../Depends/json;../Depends/stb_vorbis;../Depends;../Depends/openssl/include;../Depends/zlib/include;../build/_deps/portable-file-dialogs-src;../build/_deps/opusfile-src/include;../build/_deps/opus-src/include;../build/_deps/ogg-src/include</AdditionalIncludeDirectories>
@@ -126,7 +126,7 @@
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>glfw3.lib;opengl32.lib;Version.lib;../Depends/zlib/lib/zlibstaticd.lib;../build/_deps/opusfile-build/$(Configuration)/opusfile.lib;../build/_deps/opus-build/$(Configuration)/opus.lib;../build/_deps/ogg-build/$(Configuration)/ogg.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>glfw3.lib;opengl32.lib;Version.lib;winhttp.lib;../Depends/zlib/lib/zlibstaticd.lib;../build/_deps/opusfile-build/$(Configuration)/opusfile.lib;../build/_deps/opus-build/$(Configuration)/opus.lib;../build/_deps/ogg-build/$(Configuration)/ogg.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>../Depends/GLFW/lib</AdditionalLibraryDirectories>
     </Link>
     <PostBuildEvent>
@@ -140,7 +140,7 @@ copy /Y "$(SolutionDir)readme.html" "$(OutDir)readme.html"</Command>
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>_CRT_SECURE_NO_WARNINGS;_ENABLE_EXTENDED_ALIGNED_STORAGE;NOMINMAX;MMW_VERSION="5.0.1.0"</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_CRT_SECURE_NO_WARNINGS;_ENABLE_EXTENDED_ALIGNED_STORAGE;NOMINMAX;MMW_VERSION="5.0.2.0"</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalIncludeDirectories>../Depends/DirectXMath;../Depends/glad/include;../Depends/GLFW/include;../Depends/stb_image;../Depends/miniaudio;../Depends/json;../Depends/stb_vorbis;../Depends;../Depends/openssl/include;../Depends/zlib/include;../build/_deps/portable-file-dialogs-src;../build/_deps/opusfile-src/include;../build/_deps/opus-src/include;../build/_deps/ogg-src/include</AdditionalIncludeDirectories>
@@ -155,7 +155,7 @@ copy /Y "$(SolutionDir)readme.html" "$(OutDir)readme.html"</Command>
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <AdditionalLibraryDirectories>../Depends/GLFW/lib</AdditionalLibraryDirectories>
-      <AdditionalDependencies>glfw3.lib;opengl32.lib;Version.lib;../Depends/zlib/lib/zlibstatic.lib;../build/_deps/opusfile-build/$(Configuration)/opusfile.lib;../build/_deps/opus-build/$(Configuration)/opus.lib;../build/_deps/ogg-build/$(Configuration)/ogg.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>glfw3.lib;opengl32.lib;Version.lib;winhttp.lib;../Depends/zlib/lib/zlibstatic.lib;../build/_deps/opusfile-build/$(Configuration)/opusfile.lib;../build/_deps/opus-build/$(Configuration)/opus.lib;../build/_deps/ogg-build/$(Configuration)/ogg.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <EntryPointSymbol>mainCRTStartup</EntryPointSymbol>
       <AdditionalManifestDependencies>type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='amd64' publicKeyToken='6595b64144ccf1df' language='*'</AdditionalManifestDependencies>
     </Link>
@@ -218,6 +218,7 @@ xcopy "$(OutDir)res\" "$(SolutionDir)..\MMW4A_v4.3.1_Output\res\" /E /Y /Q</Comm
     <ClCompile Include="ScoreEditor.cpp" />
     <ClCompile Include="CopyHistory.cpp" />
     <ClCompile Include="ScorePreviewWindow.cpp" />
+    <ClCompile Include="SonolusImporter.cpp" />
     <ClCompile Include="UI.cpp" />
     <ClCompile Include="Utilities.cpp" />
   </ItemGroup>
@@ -242,6 +243,7 @@ xcopy "$(OutDir)res\" "$(SolutionDir)..\MMW4A_v4.3.1_Output\res\" /E /Y /Q</Comm
     <ClInclude Include="Constants.h" />
     <ClInclude Include="CopyHistory.h" />
     <ClInclude Include="ScorePreviewWindow.h" />
+    <ClInclude Include="SonolusImporter.h" />
     <ClInclude Include="File.h" />
     <ClInclude Include="HistoryManager.h" />
     <ClInclude Include="IconsFontAwesome5.h" />

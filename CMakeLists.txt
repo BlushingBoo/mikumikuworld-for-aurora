@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
-project(MikuMikuWorld VERSION 5.0.1 LANGUAGES C CXX)
+project(MikuMikuWorld VERSION 5.0.2 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -105,6 +105,7 @@ set(SOURCES
     MikuMikuWorld/ScoreEditor.cpp
     MikuMikuWorld/CopyHistory.cpp
     MikuMikuWorld/ScorePreviewWindow.cpp
+    MikuMikuWorld/SonolusImporter.cpp
     MikuMikuWorld/UI.cpp
     MikuMikuWorld/Utilities.cpp
 )
@@ -137,7 +138,7 @@ target_compile_definitions(MikuMikuWorld PRIVATE
     _CRT_SECURE_NO_WARNINGS
     _ENABLE_EXTENDED_ALIGNED_STORAGE
     NOMINMAX
-    MMW_VERSION="5.0.1.0"
+    MMW_VERSION="5.0.2.0"
 )
 
 # OpenGL Find & Link
@@ -173,7 +174,7 @@ target_link_libraries(MikuMikuWorld PRIVATE
 
 # Platform Specific Link Libraries
 if(WIN32)
-    target_link_libraries(MikuMikuWorld PRIVATE Version)
+    target_link_libraries(MikuMikuWorld PRIVATE Version winhttp)
     if(MSVC)
         # GUI App without console window in Release
         set_target_properties(MikuMikuWorld PROPERTIES
