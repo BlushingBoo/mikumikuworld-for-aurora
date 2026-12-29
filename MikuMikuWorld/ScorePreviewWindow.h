@@ -245,6 +245,9 @@ namespace MikuMikuWorld
 		ScorePreviewWindow() = default;
 		~ScorePreviewWindow();
 		void resetIntroDefaults();
+		void setIntroCoverPath(const std::string& path);
+		void setIntroLevelOverride(const std::string& chartFilename, const std::string& levelStr);
+		void resetCustomBgDefaultsSync();
 		void update(ScoreContext& context, ScoreEditorTimeline& timeline, std::unique_ptr<Renderer>& renderer);
 	};
 }

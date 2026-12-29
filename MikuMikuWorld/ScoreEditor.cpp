@@ -68,6 +68,7 @@ namespace MikuMikuWorld
 
 	void ScoreEditor::uninitialize()
 	{
+		sonolusImporter.shutdown();
 		context.audio.uninitializeAudioEngine();
 		timeline.background.dispose();
 	}
@@ -369,6 +370,61 @@ namespace MikuMikuWorld
 		if (firstLaunchDialog.update() == DialogResult::Yes)
 		{
 			help();
+		}
+
+		SonolusImportedFiles sonolusFiles{};
+		if (sonolusImporter.updateModal(sonolusFiles))
+		{
+			bool proceed = true;
+			if (!context.upToDate)
+			{
+				auto res = IO::messageBox(
+					APP_NAME,
+					"Current chart has unsaved changes. Save before loading the downloaded Sonolus chart?",
+					IO::MessageBoxButtons::YesNoCancel,
+					IO::MessageBoxIcon::Warning);
+				if (res == IO::MessageBoxResult::Yes)
+					trySave(context.workingData.filename);
+				else if (res == IO::MessageBoxResult::Cancel)
+					proceed = false;
+			}
+			if (proceed)
+			{
+				loadScore(sonolusFiles.chartPath);
+				context.workingData.musicFilename = sonolusFiles.bgmPath;
+				auto it = std::find_if(config.recentFiles.begin(), config.recentFiles.end(),
+					[&](const auto& elem) { return elem.first == sonolusFiles.chartPath; });
+				if (it != config.recentFiles.end())
+					it->second = sonolusFiles.bgmPath;
+				propertiesWindow.pendingLoadMusicFilename = sonolusFiles.bgmPath;
+				propertiesWindow.isPendingLoadMusic = true;
+				previewWindow.resetIntroDefaults();
+
+				if (sonolusFiles.hasRating && !sonolusFiles.rating.empty())
+				{
+					previewWindow.setIntroLevelOverride(context.workingData.filename, sonolusFiles.rating);
+				}
+				if (!sonolusFiles.coverPath.empty())
+				{
+					previewWindow.setIntroCoverPath(sonolusFiles.coverPath);
+				}
+				if (!sonolusFiles.bgImagePath.empty())
+				{
+					config.previewDrawBackground = true;
+					config.previewBackgroundImage = sonolusFiles.bgImagePath;
+					if (sonolusFiles.hasBgConfig)
+					{
+						config.previewBackgroundBlur = std::clamp(sonolusFiles.bgBlur, 0.0f, 1.0f);
+						config.previewBackgroundMask = Color{
+							sonolusFiles.bgMask[0],
+							sonolusFiles.bgMask[1],
+							sonolusFiles.bgMask[2],
+							sonolusFiles.bgMask[3]
+						};
+					}
+					previewWindow.resetCustomBgDefaultsSync();
+				}
+			}
 		}
 
 		ImGui::Begin(IMGUI_TITLE(ICON_FA_MUSIC, "notes_timeline"),
@@ -765,6 +821,11 @@ namespace MikuMikuWorld
 				}
 
 				ImGui::EndMenu();
+			}
+
+			if (ImGui::MenuItem("Load from Sonolus..."))
+			{
+				sonolusImporter.openModal = true;
 			}
 
 			ImGui::Separator();

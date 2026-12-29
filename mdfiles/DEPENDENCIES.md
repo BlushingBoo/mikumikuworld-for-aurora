@@ -1,7 +1,7 @@
 # Dependencies Report
 
 ## Summary
-- **Current Version**: `5.0.1.0` (C++20)
+- **Current Version**: `5.0.2.0` (C++20)
 - **Bundled / Vendored Libraries (`Depends/`)**: 10 (Dear ImGui, GLFW, GLAD, DirectXMath, miniaudio, stb_image, stb_vorbis, nlohmann/json, cpp-httplib, zlib)
 - **CMake `FetchContent` Dependencies**: 5 (GLFW, portable-file-dialogs, libogg, libopus, opusfile)
 - **Optional External Runtime Tool**: 1 (FFmpeg CLI for Game Preview MP4 video export)
