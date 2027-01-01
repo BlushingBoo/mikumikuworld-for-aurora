@@ -141,9 +141,9 @@ namespace MikuMikuWorld
 			previewLockPlayback = jsonIO::tryGetValue<bool>(pCfg, "lock_playback", false);
 			previewOverlay = jsonIO::tryGetValue<bool>(pCfg, "overlay", false);
 			previewOverlayOpacity = std::clamp(jsonIO::tryGetValue<float>(pCfg, "overlay_opacity", 0.85f), 0.15f, 1.0f);
-			previewOverlayX = std::clamp(jsonIO::tryGetValue<float>(pCfg, "overlay_x", 0.52f), 0.0f, 1.0f);
-			previewOverlayY = std::clamp(jsonIO::tryGetValue<float>(pCfg, "overlay_y", 0.04f), 0.0f, 1.0f);
-			previewOverlayWidth = std::clamp(jsonIO::tryGetValue<float>(pCfg, "overlay_width", 0.46f), 0.1f, 1.0f);
+			previewOverlayX = std::clamp(jsonIO::tryGetValue<float>(pCfg, "overlay_x", 0.58f), 0.0f, 1.0f);
+			previewOverlayY = std::clamp(jsonIO::tryGetValue<float>(pCfg, "overlay_y", 0.10f), 0.0f, 1.0f);
+			previewOverlayWidth = std::clamp(jsonIO::tryGetValue<float>(pCfg, "overlay_width", 0.25f), 0.1f, 1.0f);
 			previewDrawBackground = jsonIO::tryGetValue<bool>(pCfg, "draw_background", true);
 			previewBackgroundImage = jsonIO::tryGetValue<std::string>(pCfg, "background_image", "");
 			previewBackgroundBrightness = std::clamp(jsonIO::tryGetValue<float>(pCfg, "background_brightness", 0.5f), 0.0f, 1.0f);
@@ -531,9 +531,9 @@ namespace MikuMikuWorld
 		previewLockPlayback = false;
 		previewOverlay = false;
 		previewOverlayOpacity = 0.85f;
-		previewOverlayX = 0.52f;
-		previewOverlayY = 0.04f;
-		previewOverlayWidth = 0.46f;
+		previewOverlayX = 0.58f;
+		previewOverlayY = 0.10f;
+		previewOverlayWidth = 0.25f;
 		previewDrawBackground = true;
 		previewBackgroundImage = "";
 		previewBackgroundBrightness = 0.5f;

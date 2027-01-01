@@ -76,7 +76,7 @@ namespace MikuMikuWorld
 		std::vector<std::unique_ptr<Framebuffer>> connectorFBOs;
 		std::vector<std::unique_ptr<Framebuffer>> exportConnectorFBOs;
 
-		// Overlay on the timeline, for when the preview window itself can't be seen
+		// Overlay on the main window, for when the preview window itself can't be seen
 		struct OverlayState
 		{
 			bool windowVisible{ true };
@@ -246,6 +246,7 @@ namespace MikuMikuWorld
 			float width,
 			float height);
 
+		void keepOverlayAbovePanels();
 		void renderOverlayTexture(const Score& score, float currentTime, int width, int height, std::unique_ptr<Renderer>& renderer);
 
 		bool startVideoExport(const ScoreContext& context, float totalDuration);
@@ -264,8 +265,8 @@ namespace MikuMikuWorld
 		void setIntroLevelOverride(const std::string& chartFilename, const std::string& levelStr);
 		void resetCustomBgDefaultsSync();
 		void update(ScoreContext& context, ScoreEditorTimeline& timeline, std::unique_ptr<Renderer>& renderer);
-		/// Call inside the timeline's window, after the timeline has been drawn
-		void updateOverlay(ScoreContext& context, ScoreEditorTimeline& timeline, std::unique_ptr<Renderer>& renderer, bool timelineVisible);
+		/// Call outside of any window, after update() and setVisible()
+		void updateOverlay(ScoreContext& context, ScoreEditorTimeline& timeline, std::unique_ptr<Renderer>& renderer);
 		void setVisible(bool visible) { overlay.windowVisible = visible; }
 	};
 }

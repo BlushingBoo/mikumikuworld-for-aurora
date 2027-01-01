@@ -412,9 +412,6 @@ namespace MikuMikuWorld
 		bool isPlaying() const;
 		float getTime() const { return time; }
 
-		/// The area the chart is drawn in, without the scrollbar and the status bar
-		ImVec2 getCanvasPosition() const { return position; }
-		ImVec2 getCanvasSize() const { return size; }
 		/// Keeps the timeline from reacting to the mouse while something on top of it is dragged
 		void setMouseBlocked(bool blocked) { mouseBlocked = blocked; }
 		void setPlaying(ScoreContext &context, const bool state);

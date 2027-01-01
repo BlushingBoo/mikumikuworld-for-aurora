@@ -4817,10 +4817,42 @@ namespace MikuMikuWorld
 		if (prevScissor) glEnable(GL_SCISSOR_TEST); else glDisable(GL_SCISSOR_TEST);
 	}
 
-	void ScorePreviewWindow::updateOverlay(ScoreContext& context, ScoreEditorTimeline& timeline, std::unique_ptr<Renderer>& renderer, bool timelineVisible)
+	void ScorePreviewWindow::keepOverlayAbovePanels()
 	{
-		const ImVec2 area = timeline.getCanvasSize();
-		if (!config.previewOverlay || !timelineVisible || overlay.windowVisible || area.x < 80.0f || area.y < 60.0f)
+		// Clicking the toolbar or the menu bar raises them, so the overlay is put right above the highest
+		// of these windows again. Menus, dialogs and floating windows stay above it.
+		ImGuiContext& g = *ImGui::GetCurrentContext();
+		ImGuiWindow* self = g.CurrentWindow;
+		constexpr ImGuiWindowFlags notPanel = ImGuiWindowFlags_ChildWindow | ImGuiWindowFlags_Popup | ImGuiWindowFlags_Modal | ImGuiWindowFlags_Tooltip;
+
+		int top = -1;
+		for (int i = 0; i < g.Windows.Size; ++i)
+		{
+			const ImGuiWindow* window = g.Windows[i];
+			if (window != self && (window->Active || window->WasActive) && window->Viewport == self->Viewport &&
+			    (window->Flags & ImGuiWindowFlags_NoTitleBar) && !(window->Flags & notPanel))
+				top = i;
+		}
+
+		const int index = ImGui::FindWindowDisplayIndex(self);
+		if (top > index)
+		{
+			// Child windows, docked ones among them, move along with their parent
+			int next = top + 1;
+			while (next < g.Windows.Size && (g.Windows[next]->Flags & ImGuiWindowFlags_ChildWindow))
+				++next;
+			if (next < g.Windows.Size)
+				ImGui::BringWindowToDisplayBehind(self, g.Windows[next]);
+			else
+				ImGui::BringWindowToDisplayFront(self);
+		}
+	}
+
+	void ScorePreviewWindow::updateOverlay(ScoreContext& context, ScoreEditorTimeline& timeline, std::unique_ptr<Renderer>& renderer)
+	{
+		const ImGuiViewport* viewport = ImGui::GetMainViewport();
+		const ImVec2 area = viewport->Size;
+		if (!config.previewOverlay || overlay.windowVisible || area.x < 80.0f || area.y < 60.0f)
 		{
 			overlay.dragging = false;
 			timeline.setMouseBlocked(false);
@@ -4828,11 +4860,11 @@ namespace MikuMikuWorld
 		}
 
 		constexpr float ASPECT = 16.0f / 9.0f;
-		const ImVec2 areaPos = timeline.getCanvasPosition();
+		const ImVec2 areaPos = viewport->Pos;
 		const float maxW = std::min(area.x, area.y * ASPECT);
-		const float minW = std::min(maxW, std::max(160.0f, area.x * 0.2f));
+		const float minW = std::min(maxW, std::max(160.0f, area.x * 0.1f));
 
-		// Always entirely inside the timeline, so that both handles stay within reach
+		// Always entirely inside the main window, so that both handles stay within reach
 		const float w = std::floor(std::clamp(config.previewOverlayWidth * area.x, minW, maxW));
 		const float h = std::floor(w / ASPECT);
 		const ImVec2 rel(std::floor(std::clamp(config.previewOverlayX * area.x, 0.0f, area.x - w)),
@@ -4843,6 +4875,18 @@ namespace MikuMikuWorld
 		updateBackgroundTexture();
 		renderOverlayTexture(context.score, getCurrentTime(context, timeline), static_cast<int>(w), static_cast<int>(h), renderer);
 
+		// Takes no input itself, so clicks and scrolling go through to whatever is below
+		ImGui::SetNextWindowViewport(viewport->ID);
+		ImGui::SetNextWindowPos(boxMin);
+		ImGui::SetNextWindowSize(ImVec2(w, h));
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+		ImGui::Begin("##preview_overlay", nullptr,
+			ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBackground |
+			ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing);
+		ImGui::PopStyleVar(2);
+		keepOverlayAbovePanels();
+
 		const float rounding = 8.0f;
 		ImDrawList* dl = ImGui::GetWindowDrawList();
 		// Framebuffers are stored bottom up
@@ -4851,12 +4895,11 @@ namespace MikuMikuWorld
 		                    ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, config.previewOverlayOpacity)), rounding);
 		dl->AddRect(boxMin, boxMax, IM_COL32(255, 255, 255, 64), rounding);
 
-		// Only the two handles take the mouse. They are child windows, so the timeline doesn't count as
-		// hovered there, while everything else of the overlay lets clicks and scrolling through to it.
+		// The two handles are child windows that do take the mouse
 		const float handle = std::floor(ImGui::GetFrameHeight() * 1.2f);
 		const ImVec2 mouse = ImGui::GetIO().MousePos;
-		const bool boxHovered = overlay.dragging || (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) &&
-			mouse.x >= boxMin.x && mouse.x < boxMax.x && mouse.y >= boxMin.y && mouse.y < boxMax.y);
+		const bool boxHovered = overlay.dragging ||
+			(mouse.x >= boxMin.x && mouse.x < boxMax.x && mouse.y >= boxMin.y && mouse.y < boxMax.y);
 		bool dragging = false;
 
 		auto dragHandle = [&](const char* id, const ImVec2& pos, ImGuiMouseCursor cursor, auto&& draw, auto&& onDrag)
@@ -4914,7 +4957,7 @@ namespace MikuMikuWorld
 			},
 			[&](const ImVec2& delta)
 			{
-				// Movement along the overlay's diagonal counts, and it stops at the timeline's edges
+				// Movement along the overlay's diagonal counts, and it stops at the window's edges
 				const float grow = (delta.x * ASPECT + delta.y) * ASPECT / (ASPECT * ASPECT + 1.0f);
 				const float room = std::min(area.x - overlay.dragPosStart.x, (area.y - overlay.dragPosStart.y) * ASPECT);
 				const float newW = std::clamp(overlay.dragWidthStart + grow, minW, std::max(minW, std::min(maxW, room)));
@@ -4922,6 +4965,8 @@ namespace MikuMikuWorld
 				config.previewOverlayX = overlay.dragPosStart.x / area.x;
 				config.previewOverlayY = overlay.dragPosStart.y / area.y;
 			});
+
+		ImGui::End();
 
 		overlay.dragging = dragging;
 		timeline.setMouseBlocked(dragging);

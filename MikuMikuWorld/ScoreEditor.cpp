@@ -437,11 +437,10 @@ namespace MikuMikuWorld
 			}
 		}
 
-		const bool timelineVisible = ImGui::Begin(IMGUI_TITLE(ICON_FA_MUSIC, "notes_timeline"),
+		ImGui::Begin(IMGUI_TITLE(ICON_FA_MUSIC, "notes_timeline"),
 					 NULL,
 					 ImGuiWindowFlags_Static | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 		timeline.update(context, edit);
-		previewWindow.updateOverlay(context, timeline, renderer, timelineVisible);
 		ImGui::End();
 
 		if (config.debugEnabled)
@@ -510,6 +509,7 @@ namespace MikuMikuWorld
 			previewWindow.update(context, timeline, renderer);
 		}
 		ImGui::End();
+		previewWindow.updateOverlay(context, timeline, renderer);
 
 		if (ImGuiManager::startupFocusTimelineFrames > 0)
 		{

@@ -149,13 +149,13 @@ namespace MikuMikuWorld
 		bool previewShowGuides{ false };
 		bool previewLockPlayback{ false };
 
-		// Preview on top of the timeline, shown while the preview window itself is not visible.
-		// Position and width are fractions of the timeline, so they survive resizing the window.
+		// Preview on top of the editor, shown while the preview window itself is not visible.
+		// Position and width are fractions of the main window, so they survive resizing it.
 		bool previewOverlay{ false };
 		float previewOverlayOpacity{ 0.85f };
-		float previewOverlayX{ 0.52f };
-		float previewOverlayY{ 0.04f };
-		float previewOverlayWidth{ 0.46f };
+		float previewOverlayX{ 0.58f };
+		float previewOverlayY{ 0.10f };
+		float previewOverlayWidth{ 0.25f };
 
 		bool previewDrawBackground{ true };
 		std::string previewBackgroundImage{ "" };
