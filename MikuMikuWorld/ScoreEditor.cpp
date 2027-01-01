@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <filesystem>
 
 #include <Windows.h>
@@ -39,6 +40,9 @@ namespace MikuMikuWorld
 		context.audio.setSoundEffectsVolume(config.seVolume);
 		context.audio.setMetronomeVolume(config.metronomeVolume);
 		context.audio.loadSoundEffects();
+
+		// The saved sound pack may no longer be installed
+		config.seProfileIndex = std::clamp(config.seProfileIndex, 0, std::max(0, static_cast<int>(Audio::soundEffectsProfileCount) - 1));
 		context.audio.setSoundEffectsProfileIndex(config.seProfileIndex);
 
 		timeline.setDivision(config.division);

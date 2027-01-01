@@ -1820,8 +1820,9 @@ namespace MikuMikuWorld
 
 						auto sb = std::make_unique<Audio::SoundBuffer>();
 						std::string file = seDir + name + ".mp3";
-						if (!IO::File::exists(file))
-							file = Application::getAppDir() + "res\\sound\\01\\" + name + ".mp3";
+						// Sounds that a custom pack lacks are taken from the first pack
+						if (!IO::File::exists(file) && !Audio::soundEffectsProfileNames.empty())
+							file = Application::getAppDir() + "res\\sound\\" + Audio::soundEffectsProfileNames[0] + "\\" + name + ".mp3";
 						Audio::decodeAudioFile(file, *sb);
 						const Audio::SoundBuffer* ptr = sb->isValid() ? sb.get() : nullptr;
 						seCache.emplace(name, std::move(sb));
