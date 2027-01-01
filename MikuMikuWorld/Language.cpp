@@ -38,9 +38,15 @@ namespace MikuMikuWorld
 			if (!line.size() || startsWith(line, "#") || startsWith(line, ","))
 				continue;
 
-			std::vector<std::string> values = split(line, ",");
-			if (values.size() >= 2)
-				strings[trim(values[0])] = trim(values[1]);
+			// Only the first comma separates, so that texts can have commas of their own
+			const size_t comma = line.find(',');
+			if (comma == std::string::npos)
+				continue;
+			std::string text = trim(line.substr(comma + 1));
+			// Spreadsheet programs leave a comma behind for an empty third column
+			while (!text.empty() && text.back() == ',')
+				text.pop_back();
+			strings[trim(line.substr(0, comma))] = trim(text);
 		}
 	}
 

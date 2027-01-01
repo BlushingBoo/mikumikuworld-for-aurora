@@ -39,6 +39,11 @@ namespace MikuMikuWorld
 
 		/// @brief The layer's visibility
 		bool hidden{};
+
+		/// @brief Tells layers apart while others rename or move them in a shared session. Not saved in the chart.
+		std::string key{makeKey()};
+
+		static std::string makeKey();
 	};
 
 	/// @brief Bookmark-like functionality for the score
@@ -162,6 +167,9 @@ namespace MikuMikuWorld
 		/// @brief Construct a new score
 		/// @param isDefault - Specify whether this is a new score or an existing score; allows pre-defining certain elements when the score is new
 		Score(const bool = true);
+
+		/// @brief Which share of the sublayer IDs to use while editing together with others, or -1 when alone
+		inline static int sublayerShare{-1};
 
 		/// @brief Allocate and return a new unique sublayer ID that does not collide with any existing elements in the score
 		uint8_t getNextSublayerID();

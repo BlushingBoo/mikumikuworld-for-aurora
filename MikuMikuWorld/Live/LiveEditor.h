@@ -1,0 +1,133 @@
+#pragma once
+
+#include <chrono>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "../ScoreContext.h"
+#include "LiveConvert.h"
+#include "LiveSession.h"
+
+namespace MikuMikuWorld::Live
+{
+	/// @brief The color of somebody, as everyone sees it
+	uint32_t colorOf(int slot);
+	/// @brief The name of somebody, or a made-up one
+	std::string nameOf(int slot, const std::string& name);
+
+	/// @brief Keeps the open chart and a shared one the same
+	class Editor
+	{
+	  public:
+		enum class Status
+		{
+			Off,
+			/// @brief Sharing the open chart, or joining the one of somebody else
+			Connecting,
+			On,
+			/// @brief In a session whose server doesn't answer. Edits are kept and sent once it does.
+			Interrupted
+		};
+
+		/// @brief Something the rest of the program has to do
+		struct Hooks
+		{
+			/// @brief Ask whether the open chart may be replaced. Gives whether it may.
+			std::function<bool()> mayReplace;
+			/// @brief Put an empty chart in place of the open one
+			std::function<void()> reset;
+			/// @brief The chart has changed without the person doing anything
+			std::function<void()> changed;
+			std::function<void(const std::string& filename)> openMusic;
+			/// @brief Music files that were open before, to look for the song of a shared chart
+			std::function<std::vector<std::string>()> knownMusic;
+		};
+
+		explicit Editor(ScoreContext& context) : context{ context } {}
+		~Editor();
+		void setHooks(Hooks next) { hooks = std::move(next); }
+
+		/// @brief Share the open chart
+		void share(const std::string& server);
+		/// @brief Edit the chart behind an invite link together with others
+		void join(const Address& address);
+		/// @brief The chart stays here as one's own copy
+		void leave();
+		/// @brief Leave because another chart gets opened
+		void leaveForAnotherChart();
+		/// @brief Leave because the program ends, and wait a moment for the last edits to be sent
+		void shutDown();
+
+		/// @brief Has to be called with every frame
+		/// @param busy Whether the person is in the middle of something, when the chart must not change underneath
+		void update(bool busy);
+
+		Status getStatus() const;
+		bool isActive() const { return session && session->getState() == Session::State::On; }
+		/// @brief Why the last attempt failed or the session ended
+		Why getWhy() const { return why; }
+		std::string getLink() const { return session ? session->getAddress().link() : ""; }
+
+		const std::vector<Person>& getPeople() const;
+		int getSlot() const { return session ? session->getSlot() : 0; }
+		/// @brief The selected objects of somebody in the numbers of this editor
+		const std::vector<std::pair<Converter::Kind, int>>& getSelection(const Person& person) const;
+
+		std::vector<ChatLine> getLines() const;
+		/// @brief Raised whenever there are new messages
+		int getChatRevision() const { return chatRevision; }
+		void say(const std::string& text);
+		/// @brief The name or the cursor is another one now
+		void tell();
+
+		/// @brief The name of the shared chart, which has no file here yet
+		const std::string& getSuggestedName() const { return suggestedName; }
+		/// @brief The song of the shared chart, if it isn't open here
+		const std::optional<Song>& getMissingSong() const { return missingSong; }
+
+		/// @brief A short notice for the status, such as that one has left because another chart was opened
+		std::string notice;
+
+	  private:
+		ScoreContext& context;
+		Hooks hooks;
+		std::unique_ptr<Session> session;
+		/// @brief The session that is being joined, while an interrupted one may still take in edits
+		std::unique_ptr<Session> next;
+		std::optional<Converter> converter;
+		/// @brief The chart as the editor shows it, in terms of the shared one
+		Score baseline;
+		int seenRevision{};
+		int joinRevision{};
+		Why why{};
+		int chatRevision{};
+		std::string suggestedName;
+		/// @brief When to try again to get back into a chart
+		std::chrono::steady_clock::time_point rejoinAt{};
+
+		std::string songFile;
+		/// @brief The song that was open before a shared chart took its place
+		std::string earlierSong;
+		std::optional<Song> openSong;
+		std::optional<Song> wantedSong;
+		std::optional<Song> missingSong;
+		/// @brief A file that was opened here because the shared song is missing
+		bool ownSong{};
+
+		mutable std::map<std::string, std::pair<std::vector<Id>, std::vector<std::pair<Converter::Kind, int>>>> selections;
+
+		Here here() const;
+		void begin();
+		void stop();
+		void enter(std::unique_ptr<Session> joined);
+		void sendEdits(bool busy);
+		void show(const Score& view, const MikuMikuWorld::Score* hiddenAs = nullptr);
+		void takeStep(const MikuMikuWorld::Score& from, const MikuMikuWorld::Score& to);
+		void updateSong();
+	};
+
+	/// @brief Tell a song file apart from others by its name, its size and its beginning
+	std::optional<Song> identifySong(const std::string& filename);
+}

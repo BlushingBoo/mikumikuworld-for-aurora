@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
-project(MikuMikuWorld VERSION 5.1.0 LANGUAGES C CXX)
+project(MikuMikuWorld VERSION 5.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -92,6 +92,11 @@ set(SOURCES
     MikuMikuWorld/IO.cpp
     MikuMikuWorld/JsonIO.cpp
     MikuMikuWorld/Language.cpp
+    MikuMikuWorld/Live/LiveConvert.cpp
+    MikuMikuWorld/Live/LiveEditor.cpp
+    MikuMikuWorld/Live/LiveModel.cpp
+    MikuMikuWorld/Live/LiveSession.cpp
+    MikuMikuWorld/Live/LiveWindow.cpp
     MikuMikuWorld/Localization.cpp
     MikuMikuWorld/main.cpp
     MikuMikuWorld/Math.cpp
@@ -156,7 +161,7 @@ target_compile_definitions(MikuMikuWorld PRIVATE
     _CRT_SECURE_NO_WARNINGS
     _ENABLE_EXTENDED_ALIGNED_STORAGE
     NOMINMAX
-    MMW_VERSION="5.1.0.0"
+    MMW_VERSION="5.2.0.0"
 )
 
 # OpenGL Find & Link

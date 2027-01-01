@@ -7,6 +7,7 @@
 #include "Colors.h"
 #include "Constants.h"
 #include "IconsFontAwesome5.h"
+#include "Live/LiveEditor.h"
 #include "ResourceManager.h"
 #include "ScoreEditorTimeline.h"
 #include "Tempo.h"
@@ -2339,6 +2340,8 @@ namespace MikuMikuWorld
 
 
 
+		drawOthers(context);
+
 		if (dragging && !pasting)
 		{
 			const float startX = std::min(position.x + dragStart.x, position.x + mousePos.x);
@@ -2402,6 +2405,74 @@ namespace MikuMikuWorld
 		{
 			time =
 			    accumulateDuration(context.cursorTick, TICKS_PER_BEAT, context.score.tempoChanges);
+		}
+	}
+
+	void ScoreEditorTimeline::drawOthers(const ScoreContext& context) const
+	{
+		if (!live || live->getPeople().empty())
+			return;
+
+		ImDrawList* const drawList = ImGui::GetWindowDrawList();
+		// With a wide timeline the outermost lanes are out of sight, but the names mustn't be
+		const float left = std::max(getTimelineStartX(context.score), boundaries.Min.x);
+		const float right = std::min(getTimelineEndX(context.score), boundaries.Max.x);
+		const auto drawBox = [&](const auto& element, ImU32 color)
+		{
+			const float x = position.x;
+			const float y = position.y - tickToPosition(element.tick) + visualOffset;
+			if (y < position.y - notesHeight || y > position.y + size.y + notesHeight)
+				return;
+			const ImVec2 p1{ x + laneToPosition(element.lane) - 3, y - (notesHeight * .5f) - 3 };
+			const ImVec2 p2{ x + laneToPosition(element.lane + element.width) + 3, y + (notesHeight * .5f) + 3 };
+			drawList->AddRectFilled(p1, p2, (color & ~IM_COL32_A_MASK) | IM_COL32(0, 0, 0, 0x28), 2.f);
+			drawList->AddRect(p1, p2, color, 2.f, ImDrawFlags_RoundCornersAll, 2.f);
+		};
+		const auto drawFound = [&](const auto& elements, int id, ImU32 color)
+		{
+			const auto it = elements.find(id);
+			if (it != elements.end() && (context.showAllLayers || context.selectedLayer == it->second.layer_id))
+				drawBox(it->second, color);
+		};
+
+		for (const auto& person : live->getPeople())
+		{
+			const ImU32 color = Live::colorOf(person.slot);
+			for (const auto& [kind, id] : live->getSelection(person))
+			{
+				if (kind == Live::Converter::Kind::Note)
+				{
+					const auto it = context.score.notes.find(id);
+					if (it != context.score.notes.end() && isNoteVisible(it->second))
+						drawBox(it->second, color);
+				}
+				else if (kind == Live::Converter::Kind::SpeedChange)
+					drawFound(context.score.speedChanges, id, color);
+				else if (kind == Live::Converter::Kind::TimeSkip)
+					drawFound(context.score.timeSkips, id, color);
+				else if (kind == Live::Converter::Kind::Hider)
+					drawFound(context.score.hiders, id, color);
+			}
+		}
+
+		// Their cursors, with the name on the right because waypoints have theirs on the left
+		for (const auto& person : live->getPeople())
+		{
+			const ImU32 color = Live::colorOf(person.slot);
+			const float y = std::floor(position.y - tickToPosition(person.here.tick) + visualOffset);
+			if (y < position.y - 20 || y > position.y + size.y + 20)
+				continue;
+			constexpr float DASH = 6.f, GAP = 5.f;
+			for (float x = left; x < right; x += DASH + GAP)
+				drawList->AddLine({ x, y }, { std::min(x + DASH, right), y }, color, 2.f);
+
+			const std::string name = Live::nameOf(person.slot, person.here.name);
+			const float height = ImGui::GetTextLineHeight();
+			const float width = std::min(ImGui::CalcTextSize(name.c_str()).x, height * 9);
+			const ImVec2 tag{ right - width - 10, y - height - 2 };
+			drawList->AddRectFilled(tag, { right, y }, color, 4.f);
+			const ImVec4 clip{ tag.x, tag.y, right - 4, y };
+			drawList->AddText(ImGui::GetFont(), ImGui::GetFontSize(), { tag.x + 5, tag.y + 1 }, 0xff1b1410, name.c_str(), nullptr, 0.f, &clip);
 		}
 	}
 

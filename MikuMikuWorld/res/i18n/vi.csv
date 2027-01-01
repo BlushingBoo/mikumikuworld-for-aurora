@@ -321,3 +321,48 @@ preview_overlay,Lớp phủ xem trước
 preview_overlay_opacity,Độ mờ đục lớp phủ
 preview_reset_colors,Khôi phục màu của skin
 preview_stageskin,Giao diện sân khấu xem trước
+
+# editing together (from Aurora Eclipse Editor)
+live,Cùng chỉnh sửa
+live_hint,Chỉnh sửa chart này cùng người khác một lúc. Bạn sẽ có một liên kết để gửi. Ai có liên kết đều chỉnh sửa được.
+live_name,Tên charter của bạn
+live_person,Charter
+live_you,bạn
+live_every,Nhận chỉnh sửa của người khác mỗi
+live_every_hint,Càng ngắn càng nhanh nhưng tốn dữ liệu hơn. Mỗi người tự đặt cho mình.
+chat,Trò chuyện
+chat_write,Tin nhắn
+chat_send,Gửi
+chat_empty,Chưa có tin nhắn. Ai có liên kết mời đều đọc được nội dung ở đây.
+chat_popups,Hiện tin nhắn mới trên dòng thời gian
+chat_opacity,Độ đậm nền trò chuyện
+live_start,Chia sẻ chart này
+live_joining,Đang kết nối…
+live_copy,Sao chép liên kết mời
+live_copied,Đã sao chép. Gửi cho người sẽ chỉnh sửa cùng bạn.
+live_alone,Chưa có ai khác ở đây.
+live_goto,Đến đó
+live_leave,Ngừng chỉnh sửa cùng nhau
+live_leave_hint,Bạn giữ chart như hiện tại. Liên kết vẫn dùng được cho người khác cho đến khi không ai dùng trong 7 ngày.
+live_joined,Bây giờ các bạn đang cùng chỉnh sửa
+live_left,Bạn đã rời chart được chia sẻ
+live_offline,Mất kết nối. Các chỉnh sửa được giữ lại và gửi khi có mạng.
+live_gone,Chart được chia sẻ này không còn nữa.
+live_full,Đã có tám người trong chart này.
+live_database,Bản trình chỉnh sửa này không có cơ sở dữ liệu để cùng chỉnh sửa.
+live_failed,Không thể kết nối. Hãy thử lại.
+live_join,Tham gia
+live_open_song,Mở bài hát
+live_status_off,Ngoại tuyến
+live_status_on,Đã kết nối
+live_status_interrupted,Đang kết nối lại…
+live_quick,Kết nối nhanh
+live_quick_hint,Tham gia bằng liên kết mời đã sao chép, nếu không có thì vào chart chia sẻ gần nhất.
+live_link,Liên kết mời
+live_bad_link,Đây không phải liên kết mời. Liên kết cần có ?live= và một mã.
+live_server,Địa chỉ máy chủ
+live_server_hint,Địa chỉ của Aurora Eclipse Editor lưu các chart bạn chia sẻ.
+live_song_hint,Chỉ chia sẻ chart. Mỗi người tự mở tệp bài hát.
+live_song_missing,Bài hát của chart này chưa được mở ở đây:
+live_unsaved,Chart đang mở có thay đổi chưa lưu. Lưu trước khi tham gia chart được chia sẻ?
+chat_reset,Đưa trò chuyện về dòng thời gian

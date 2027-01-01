@@ -156,6 +156,21 @@ namespace MikuMikuWorld
 			doubleInterpolationDensity = jsonIO::tryGetValue<int>(config["timeline"], "double_interpolation_density", 30);
 		}
 
+		if (config.contains("live"))
+		{
+			const auto& live = config["live"];
+			liveName = jsonIO::tryGetValue<std::string>(live, "name", "");
+			livePolling = std::clamp(jsonIO::tryGetValue<float>(live, "polling", 1.0f), 0.2f, 2.0f);
+			liveServer = jsonIO::tryGetValue<std::string>(live, "server", DEFAULT_LIVE_SERVER);
+			liveLastLink = jsonIO::tryGetValue<std::string>(live, "last_link", "");
+			chatPopups = jsonIO::tryGetValue<bool>(live, "chat_popups", true);
+			chatOpacity = std::clamp(jsonIO::tryGetValue<float>(live, "chat_opacity", 0.6f), 0.0f, 1.0f);
+			chatX = std::clamp(jsonIO::tryGetValue<float>(live, "chat_x", -1.0f), -1.0f, 1.0f);
+			chatY = std::clamp(jsonIO::tryGetValue<float>(live, "chat_y", -1.0f), -1.0f, 1.0f);
+			chatWidth = std::clamp(jsonIO::tryGetValue<float>(live, "chat_width", 20.0f), 12.0f, 60.0f);
+			chatHeight = std::clamp(jsonIO::tryGetValue<float>(live, "chat_height", 14.0f), 6.0f, 60.0f);
+		}
+
 		if (config.contains("preview"))
 		{
 			const auto& pCfg = config["preview"];
@@ -481,6 +496,20 @@ namespace MikuMikuWorld
 			{ "particle_overrides", particleOverrides },
 		};
 
+		config["live"] =
+		{
+			{ "name", liveName },
+			{ "polling", livePolling },
+			{ "server", liveServer },
+			{ "last_link", liveLastLink },
+			{ "chat_popups", chatPopups },
+			{ "chat_opacity", chatOpacity },
+			{ "chat_x", chatX },
+			{ "chat_y", chatY },
+			{ "chat_width", chatWidth },
+			{ "chat_height", chatHeight },
+		};
+
 		config["theme"] =
 		{
 			{ "accent_color", accentColor },
@@ -628,6 +657,16 @@ namespace MikuMikuWorld
 		previewOverlayX = 0.58f;
 		previewOverlayY = 0.10f;
 		previewOverlayWidth = 0.25f;
+		liveName = "";
+		livePolling = 1.0f;
+		liveServer = DEFAULT_LIVE_SERVER;
+		liveLastLink = "";
+		chatPopups = true;
+		chatOpacity = 0.6f;
+		chatX = -1.0f;
+		chatY = -1.0f;
+		chatWidth = 20.0f;
+		chatHeight = 14.0f;
 		previewDrawBackground = true;
 		previewBackgroundImage = "";
 		previewBackgroundBrightness = 0.5f;

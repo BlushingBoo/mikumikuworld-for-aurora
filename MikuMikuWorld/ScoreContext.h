@@ -119,6 +119,10 @@ namespace MikuMikuWorld
 
 		std::function<void(const std::string&)> onClipboardCopy{ nullptr };
 
+		/// @brief Takes the place of a plain undo or redo while others edit the same chart, whose edits have to stay.
+		/// @brief Gets the state before and after the step.
+		std::function<void(const Score &from, const Score &to)> takeStep{ nullptr };
+
 		ScoreContext();
 
 		struct SelectionStats
@@ -239,11 +243,18 @@ namespace MikuMikuWorld
 		/// @brief The lanes of BPM changes, time signatures and waypoints don't count, since this editor doesn't use them.
 		void updateLaneExtension();
 
+		/// @brief Show another version of the chart, for example one with the edits of others.
+		/// @brief Keeps the selection, the selected layer and the undo history.
+		void replaceScore(Score next, int life, float musicOffset);
+
 		/// @brief Keep the selected layer valid after the list of layers was replaced by another one
 		void clampSelectedLayer();
 
 		void undo();
 		void redo();
+
+		/// @brief Update what depends on the chart after a step through the history
+		void afterStep();
 		void pushHistory(std::string_view description, const Score &prev, const Score &current);
 
 		/// @brief Get the description of the last change performed by the user via the UI

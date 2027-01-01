@@ -2815,42 +2815,93 @@ namespace MikuMikuWorld
 		selectedLayer = std::clamp(selectedLayer, 0, lastLayer);
 	}
 
+	void ScoreContext::replaceScore(Score next, const int life, const float musicOffset)
+	{
+		const std::string layerKey = selectedLayer >= 0 && selectedLayer < static_cast<int>(score.layers.size())
+			? score.layers[selectedLayer].key : "";
+		score = std::move(next);
+
+		const auto layer = std::ranges::find(score.layers, layerKey, &Layer::key);
+		if (layer != score.layers.end())
+		{
+			selectedLayer = static_cast<int>(layer - score.layers.begin());
+		}
+		clampSelectedLayer();
+
+		const auto prune = [](std::unordered_set<int> &selection, const auto &elements)
+		{
+			std::erase_if(selection, [&elements](const int id) { return !elements.contains(id); });
+		};
+		prune(selectedNotes, score.notes);
+		prune(selectedSpeedChanges, score.speedChanges);
+		prune(selectedTimeSkips, score.timeSkips);
+		prune(selectedHiders, score.hiders);
+
+		updateLaneExtension();
+		workingData.life = life;
+		if (workingData.musicOffset != musicOffset)
+		{
+			workingData.musicOffset = musicOffset;
+			audio.setMusicOffset(getTimeAtCurrentTick(), musicOffset);
+		}
+		scoreStats.calculateStats(score, cursorTick);
+
+		UI::setWindowTitle((workingData.filename.size() ? File::getFilename(workingData.filename)
+							: windowUntitled) + "*");
+		upToDate = false;
+	}
+
+	void ScoreContext::afterStep()
+	{
+		updateLaneExtension();
+		clampSelectedLayer();
+		clearSelection();
+
+		UI::setWindowTitle((workingData.filename.size()
+							? File::getFilename(workingData.filename)
+							: windowUntitled) +
+						   "*");
+		upToDate = false;
+
+		scoreStats.calculateStats(score, cursorTick);
+	}
+
 	void ScoreContext::undo()
 	{
-		if (history.hasUndo())
+		if (!history.hasUndo())
+		{
+			return;
+		}
+
+		if (takeStep)
+		{
+			const Score from = history.nextUndo().curr;
+			takeStep(from, history.undo());
+		}
+		else
 		{
 			score = history.undo();
-			updateLaneExtension();
-			clampSelectedLayer();
-			clearSelection();
-
-			UI::setWindowTitle((workingData.filename.size()
-								? File::getFilename(workingData.filename)
-								: windowUntitled) +
-							   "*");
-			upToDate = false;
-
-			scoreStats.calculateStats(score, cursorTick);
 		}
+		afterStep();
 	}
 
 	void ScoreContext::redo()
 	{
-		if (history.hasRedo())
+		if (!history.hasRedo())
+		{
+			return;
+		}
+
+		if (takeStep)
+		{
+			const Score from = history.nextRedo().prev;
+			takeStep(from, history.redo());
+		}
+		else
 		{
 			score = history.redo();
-			updateLaneExtension();
-			clampSelectedLayer();
-			clearSelection();
-
-			UI::setWindowTitle((workingData.filename.size()
-								? File::getFilename(workingData.filename)
-								: windowUntitled) +
-							   "*");
-			upToDate = false;
-
-			scoreStats.calculateStats(score, cursorTick);
 		}
+		afterStep();
 	}
 
 	void ScoreContext::pushHistory(std::string_view description, const Score &prev, const Score &curr)

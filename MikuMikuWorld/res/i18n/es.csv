@@ -321,3 +321,48 @@ preview_overlay,Vista previa superpuesta
 preview_overlay_opacity,Opacidad de la vista superpuesta
 preview_reset_colors,Restablecer colores de la skin
 preview_stageskin,Preview Stageskin
+
+# editing together (from Aurora Eclipse Editor)
+live,Editar juntos
+live_hint,Edita este chart con otras personas a la vez. Recibes un enlace para enviárselo. Quien lo tenga puede editar.
+live_name,Tu nombre de charter
+live_person,Charter
+live_you,tú
+live_every,Ver los cambios de otros cada
+live_every_hint,Menos tiempo responde antes, pero gasta más datos. Cada persona lo ajusta para sí.
+chat,Chat
+chat_write,Mensaje
+chat_send,Enviar
+chat_empty,Aún no hay mensajes. Quien tenga el enlace de invitación puede leer lo que se escriba aquí.
+chat_popups,Mostrar mensajes nuevos del chat sobre la línea de tiempo
+chat_opacity,Opacidad del fondo del chat
+live_start,Compartir este chart
+live_joining,Conectando…
+live_copy,Copiar enlace de invitación
+live_copied,Copiado. Envíalo a quien deba editar contigo.
+live_alone,Aún no hay nadie más.
+live_goto,Ir allí
+live_leave,Dejar de editar juntos
+live_leave_hint,Conservas el chart tal como está. El enlace sigue funcionando para los demás hasta que nadie lo use durante 7 días.
+live_joined,Ahora editan juntos
+live_left,Saliste del chart compartido
+live_offline,Sin conexión. Tus cambios se guardan aquí y se envían cuando vuelva.
+live_gone,Este chart compartido ya no existe.
+live_full,Ya hay ocho personas en este chart.
+live_database,Esta copia del editor no tiene base de datos para editar juntos.
+live_failed,No se pudo conectar. Inténtalo de nuevo.
+live_join,Unirse
+live_open_song,Abrir canción
+live_status_off,Sin conexión
+live_status_on,Conectado
+live_status_interrupted,Reconectando…
+live_quick,Conexión rápida
+live_quick_hint,Se une al enlace de invitación copiado o, si no hay, al último chart compartido.
+live_link,Enlace de invitación
+live_bad_link,Esto no es un enlace de invitación. Debe contener ?live= y un código.
+live_server,Dirección del servidor
+live_server_hint,La dirección del Aurora Eclipse Editor que guarda los charts que compartes.
+live_song_hint,Solo se comparte el chart. Cada persona abre el archivo de la canción por su cuenta.
+live_song_missing,La canción de este chart no está abierta aquí:
+live_unsaved,El chart abierto tiene cambios sin guardar. ¿Guardarlo antes de unirte al chart compartido?
+chat_reset,Devolver el chat a la línea de tiempo

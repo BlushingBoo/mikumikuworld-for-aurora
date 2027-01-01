@@ -212,6 +212,23 @@ namespace MikuMikuWorld
 		float previewOverlayY{ 0.10f };
 		float previewOverlayWidth{ 0.25f };
 
+		// Editing together with others
+		static constexpr const char* DEFAULT_LIVE_SERVER = "https://aurora-eclipse-editor.apps.grok.bot/";
+		std::string liveName;
+		/// @brief Seconds between two questions for the edits of others
+		float livePolling{ 1.0f };
+		std::string liveServer{ DEFAULT_LIVE_SERVER };
+		/// @brief The invite link of the last shared chart
+		std::string liveLastLink;
+		bool chatPopups{ true };
+		float chatOpacity{ 0.6f };
+		/// @brief Where the chat is in the window, as a share of its size. Below 0 for the corner of the timeline.
+		float chatX{ -1.0f };
+		float chatY{ -1.0f };
+		/// @brief Size of the opened chat in units of the font size
+		float chatWidth{ 20.0f };
+		float chatHeight{ 14.0f };
+
 		bool previewDrawBackground{ true };
 		std::string previewBackgroundImage{ "" };
 		float previewBackgroundBrightness{ 0.5f };

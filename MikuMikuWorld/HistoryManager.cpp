@@ -7,6 +7,7 @@ namespace MikuMikuWorld
 		History history = undoHistory.top();
 		redoHistory.push(history);
 		undoHistory.pop();
+		++revision;
 
 		return history.prev;
 	}
@@ -16,6 +17,7 @@ namespace MikuMikuWorld
 		History history = redoHistory.top();
 		undoHistory.push(history);
 		redoHistory.pop();
+		++revision;
 
 		return history.curr;
 	}
@@ -29,6 +31,7 @@ namespace MikuMikuWorld
 	void HistoryManager::pushHistory(const History& history)
 	{
 		undoHistory.push(history);
+		++revision;
 
 		while (!redoHistory.empty())
 		{
@@ -38,6 +41,8 @@ namespace MikuMikuWorld
 
 	void HistoryManager::clear()
 	{
+		++revision;
+
 		while (!undoHistory.empty())
 		{
 			undoHistory.pop();

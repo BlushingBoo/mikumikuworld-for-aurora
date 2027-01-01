@@ -321,3 +321,48 @@ preview_overlay,Önizleme katmanı
 preview_overlay_opacity,Katman opaklığı
 preview_reset_colors,Görünüm renklerine dön
 preview_stageskin,Önizleme Sahne Görünümü
+
+# editing together (from Aurora Eclipse Editor)
+live,Birlikte düzenle
+live_hint,Bu chartı başkalarıyla aynı anda düzenle. Göndermen için bir bağlantı alırsın. Bağlantısı olan herkes düzenleyebilir.
+live_name,Charter adın
+live_person,Charter
+live_you,sen
+live_every,Başkalarının düzenlemelerini alma aralığı
+live_every_hint,Kısa süre daha hızlıdır ama daha çok veri kullanır. Herkes bunu kendisi için ayarlar.
+chat,Sohbet
+chat_write,Mesaj
+chat_send,Gönder
+chat_empty,Henüz mesaj yok. Davet bağlantısı olan herkes burada yazılanları okuyabilir.
+chat_popups,Yeni sohbet mesajlarını zaman çizelgesinde göster
+chat_opacity,Sohbet arka planı opaklığı
+live_start,Bu chartı paylaş
+live_joining,Bağlanıyor…
+live_copy,Davet bağlantısını kopyala
+live_copied,Kopyalandı. Birlikte düzenleyeceğin kişiye gönder.
+live_alone,Henüz başka kimse yok.
+live_goto,Oraya git
+live_leave,Birlikte düzenlemeyi bırak
+live_leave_hint,Chart şu anki haliyle sende kalır. Bağlantı, 7 gün boyunca kimse kullanmayana kadar diğerleri için çalışır.
+live_joined,Artık birlikte düzenliyorsunuz
+live_left,Paylaşılan charttan ayrıldın
+live_offline,Bağlantı yok. Değişikliklerin burada saklanır ve bağlantı gelince gönderilir.
+live_gone,Bu paylaşılan chart artık yok.
+live_full,Bu chartta zaten sekiz kişi var.
+live_database,Editörün bu kopyasında birlikte düzenleme için veritabanı yok.
+live_failed,Bağlanılamadı. Tekrar dene.
+live_join,Katıl
+live_open_song,Şarkı aç
+live_status_off,Çevrimdışı
+live_status_on,Bağlı
+live_status_interrupted,Yeniden bağlanıyor…
+live_quick,Hızlı bağlan
+live_quick_hint,Kopyaladığın davet bağlantısına, yoksa son paylaşılan charta katılır.
+live_link,Davet bağlantısı
+live_bad_link,Bu bir davet bağlantısı değil. İçinde ?live= ve bir kod olmalı.
+live_server,Sunucu adresi
+live_server_hint,Paylaştığın chartları saklayan Aurora Eclipse Editor adresi.
+live_song_hint,Yalnızca chart paylaşılır. Şarkı dosyasını herkes kendisi açar.
+live_song_missing,Bu chartın şarkısı burada açık değil:
+live_unsaved,Açık chartta kaydedilmemiş değişiklikler var. Paylaşılan charta katılmadan önce kaydedilsin mi?
+chat_reset,Sohbeti zaman çizelgesine geri taşı

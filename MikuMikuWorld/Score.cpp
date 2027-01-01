@@ -3,7 +3,9 @@
 #include <fstream>
 #include <string>
 #include <cmath>
+#include <random>
 #include <unordered_map>
+#include <unordered_set>
 
 #define CPPHTTPLIB_ZLIB_SUPPORT
 #include <cpp-httplib/httplib.h>
@@ -121,8 +123,39 @@ namespace MikuMikuWorld
 		}
 	}
 
+	std::string Layer::makeKey()
+	{
+		static std::mt19937_64 random{ std::random_device{}() };
+		constexpr std::string_view letters = "abcdefghijklmnopqrstuvwxyz0123456789";
+		std::string key = "m";
+		for (int i = 0; i < 11; ++i)
+			key += letters[random() % letters.size()];
+		return key;
+	}
+
 	uint8_t Score::getNextSublayerID()
 	{
+		if (sublayerShare >= 0)
+		{
+			// People who edit together each use their own share of the numbers, so that theirs never clash
+			std::unordered_set<int> used(sublayers.begin(), sublayers.end());
+			const auto note = [&used](const auto& elements)
+			{
+				for (const auto& [_, element] : elements)
+					used.insert(element.sublayer_id);
+			};
+			note(notes);
+			note(speedChanges);
+			note(timeSkips);
+			note(hiders);
+			for (int id = sublayerShare ? sublayerShare : 8; id < 256; id += 8)
+				if (!used.contains(id))
+					return static_cast<uint8_t>(id);
+			for (int id = 1; id < 256; ++id)
+				if (!used.contains(id))
+					return static_cast<uint8_t>(id);
+		}
+
 		uint8_t maxId = 0;
 		for (uint8_t s : sublayers)
 		{

@@ -20,11 +20,17 @@ namespace MikuMikuWorld
 		std::stack<History> redoHistory;
 
 	  public:
+		/// @brief Raised with every change, so that others can tell that there was one
+		int revision{};
+
 		Score undo();
 		Score redo();
 
 		int undoCount() const;
 		int redoCount() const;
+		/// @brief The next step to undo or redo. Only valid if there is one.
+		const History& nextUndo() const { return undoHistory.top(); }
+		const History& nextRedo() const { return redoHistory.top(); }
 		std::string_view peekUndo() const;
 		std::string_view peekRedo() const;
 

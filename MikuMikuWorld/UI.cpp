@@ -104,6 +104,37 @@ namespace MikuMikuWorld
 		return pressed;
 	}
 
+	void UI::keepAbovePanels()
+	{
+		// Clicking the toolbar or the menu bar raises them, so the overlay is put right above the highest
+		// of these windows again. Menus, dialogs and floating windows stay above it.
+		ImGuiContext& g = *ImGui::GetCurrentContext();
+		ImGuiWindow* self = g.CurrentWindow;
+		constexpr ImGuiWindowFlags notPanel = ImGuiWindowFlags_ChildWindow | ImGuiWindowFlags_Popup | ImGuiWindowFlags_Modal | ImGuiWindowFlags_Tooltip;
+
+		int top = -1;
+		for (int i = 0; i < g.Windows.Size; ++i)
+		{
+			const ImGuiWindow* window = g.Windows[i];
+			if (window != self && (window->Active || window->WasActive) && window->Viewport == self->Viewport &&
+			    (window->Flags & ImGuiWindowFlags_NoTitleBar) && !(window->Flags & notPanel))
+				top = i;
+		}
+
+		const int index = ImGui::FindWindowDisplayIndex(self);
+		if (top > index)
+		{
+			// Child windows, docked ones among them, move along with their parent
+			int next = top + 1;
+			while (next < g.Windows.Size && (g.Windows[next]->Flags & ImGuiWindowFlags_ChildWindow))
+				++next;
+			if (next < g.Windows.Size)
+				ImGui::BringWindowToDisplayBehind(self, g.Windows[next]);
+			else
+				ImGui::BringWindowToDisplayFront(self);
+		}
+	}
+
 	bool UI::isAnyPopupOpen()
 	{
 		return ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);

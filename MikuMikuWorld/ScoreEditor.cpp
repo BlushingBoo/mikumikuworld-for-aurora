@@ -54,6 +54,33 @@ namespace MikuMikuWorld
 			timeline.copySelectionWithPreview(text, &copyHistoryManager);
 		};
 
+		timeline.live = &live;
+		live.setHooks({
+			.mayReplace = [this]
+			{
+				if (context.upToDate)
+					return true;
+				const auto result = IO::messageBox(APP_NAME, getString("live_unsaved"), IO::MessageBoxButtons::YesNoCancel, IO::MessageBoxIcon::Warning);
+				return result == IO::MessageBoxResult::No || (result == IO::MessageBoxResult::Yes && trySave(context.workingData.filename));
+			},
+			.reset = [this] { create(); },
+			.changed = [this] { timeline.calculateMaxOffsetFromScore(context.score); },
+			.openMusic = [this](const std::string& filename)
+			{
+				context.workingData.musicFilename = filename;
+				propertiesWindow.pendingLoadMusicFilename = filename;
+				propertiesWindow.isPendingLoadMusic = true;
+			},
+			.knownMusic = []
+			{
+				std::vector<std::string> files;
+				for (const auto& [score, music] : config.recentFiles)
+					if (!music.empty())
+						files.push_back(music);
+				return files;
+			},
+		});
+
 		autoSavePath = Application::getAppDir() + "auto_save";
 		autoSaveTimer.reset();
 	}
@@ -70,8 +97,16 @@ namespace MikuMikuWorld
 		config.snapMode = timeline.getSnapMode();
 	}
 
+	void ScoreEditor::updateLive()
+	{
+		// Nothing may change underneath a drag, a dialog or a value that is being typed
+		const bool isItemInUse = ImGui::GetCurrentContext()->ActiveId != 0 && !liveWindow.isInUse();
+		live.update(isItemInUse || timeline.isBusy() || UI::isAnyPopupOpen() || timingEditorWindow.isModalOpen() || previewWindow.isExporting());
+	}
+
 	void ScoreEditor::uninitialize()
 	{
+		live.shutDown();
 		timingEditorWindow.closeAndRestore(context);
 		sonolusImporter.shutdown();
 		context.audio.uninitializeAudioEngine();
@@ -91,6 +126,8 @@ namespace MikuMikuWorld
 	void ScoreEditor::update()
 	{
 		ImGui::SetKeyOwner(ImGuiKey_Tab, ImGui::GetID("##layer_tab_nav"), ImGuiInputFlags_LockThisFrame);
+
+		updateLive();
 
 		drawMenubar();
 
@@ -511,6 +548,19 @@ namespace MikuMikuWorld
 		ImGui::End();
 		previewWindow.updateOverlay(context, timeline, renderer);
 
+		liveWindow.update(live, context, timeline, [this]
+		{
+			IO::FileDialog fileDialog("Open Audio File", Application::windowState.windowHandle);
+			if (fileDialog.openFile() != IO::FileDialogResult::OK)
+				return;
+			context.workingData.musicFilename = fileDialog.outputFilename;
+			propertiesWindow.pendingLoadMusicFilename = fileDialog.outputFilename;
+			propertiesWindow.isPendingLoadMusic = true;
+		});
+		liveWindow.updateChat(live, timeline.getArea());
+		if (liveWindow.isDragging())
+			timeline.setMouseBlocked(true);
+
 		if (ImGuiManager::startupFocusTimelineFrames > 0)
 		{
 			ImGuiWindow* timelineWin = ImGui::FindWindowByName(IMGUI_TITLE(ICON_FA_MUSIC, "notes_timeline"));
@@ -566,6 +616,7 @@ namespace MikuMikuWorld
 
 	void ScoreEditor::create()
 	{
+		live.leaveForAnotherChart();
 		timeline.setPlaying(context, false);
 
 		context.score = {};
@@ -639,6 +690,7 @@ namespace MikuMikuWorld
 			return;
 		}
 
+		live.leaveForAnotherChart();
 		context.isLoadingScore = true;
 
 		// Backup next note ID in case of an import failure
@@ -772,6 +824,8 @@ namespace MikuMikuWorld
 	{
 		IO::FileDialog fileDialog("Save Chart", Application::windowState.windowHandle);
 		fileDialog.inputFilename = IO::File::getFilenameWithoutExtension(context.workingData.filename);
+		if (fileDialog.inputFilename.empty())
+			fileDialog.inputFilename = live.getSuggestedName();
 		fileDialog.defaultExtension = AURORA_EXTENSION;
 
 		if (fileDialog.saveFile() == IO::FileDialogResult::OK)
@@ -1114,6 +1168,8 @@ namespace MikuMikuWorld
 				timeline.changeMode((TimelineMode)i);
 			}
 		}
+
+		liveWindow.drawToolbar(live);
 
 		ImGui::PopStyleColor(3);
 		ImGui::PopStyleVar(2);

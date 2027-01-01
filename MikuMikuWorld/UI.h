@@ -82,6 +82,9 @@ namespace MikuMikuWorld
 		                          bool enabled = true);
 		static bool isAnyPopupOpen();
 
+		/// @brief Put the current window right above the panels, the toolbar and the menu bar
+		static void keepAbovePanels();
+
 		/// @brief Defines a table with 2 columns
 		/// @param label To be specified when multiple "property columns" are present at the same ImGUI stack level.
 		///				 Otherwise a visual error message is displayed that the same ID is used by multiple controls

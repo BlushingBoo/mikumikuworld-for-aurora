@@ -1,7 +1,7 @@
 # Dependencies Report
 
 ## Summary
-- **Current Version**: `5.1.0.0` (C++20)
+- **Current Version**: `5.2.0.0` (C++20)
 - **License**: GNU AGPL-3.0-or-later (preserving original MIT license notices in `Licenses/`)
 - **Bundled / Vendored Libraries (`Depends/`)**: 10 (Dear ImGui, GLFW, GLAD, DirectXMath, miniaudio, stb_image, stb_vorbis, nlohmann/json, cpp-httplib, zlib)
 - **CMake `FetchContent` Dependencies**: 6 (GLFW, portable-file-dialogs, libogg, libopus, opusfile, Brotli)

@@ -2988,6 +2988,18 @@ namespace MikuMikuWorld
 					}
 				}
 
+				for (auto &[id, ts] : context.score.timeSkips)
+				{
+					if (ts.layer_id == movedUpLayerIndex)
+					{
+						ts.layer_id = movedUpLayerIndex - 1;
+					}
+					else if (ts.layer_id == movedUpLayerIndex - 1)
+					{
+						ts.layer_id = movedUpLayerIndex;
+					}
+				}
+
 				for (auto &[id, h] : context.score.hiders)
 				{
 					if (h.layer_id == movedUpLayerIndex)
@@ -3033,6 +3045,18 @@ namespace MikuMikuWorld
 					}
 				}
 
+				for (auto &[id, ts] : context.score.timeSkips)
+				{
+					if (ts.layer_id == movedDownLayerIndex)
+					{
+						ts.layer_id = movedDownLayerIndex + 1;
+					}
+					else if (ts.layer_id == movedDownLayerIndex + 1)
+					{
+						ts.layer_id = movedDownLayerIndex;
+					}
+				}
+
 				for (auto &[id, h] : context.score.hiders)
 				{
 					if (h.layer_id == movedDownLayerIndex)
@@ -3068,6 +3092,14 @@ namespace MikuMikuWorld
 					if (sc.layer_id == mergedLayerIndex + 1)
 					{
 						sc.layer_id = mergedLayerIndex;
+					}
+				}
+
+				for (auto &[id, ts] : context.score.timeSkips)
+				{
+					if (ts.layer_id > mergedLayerIndex)
+					{
+						ts.layer_id--;
 					}
 				}
 

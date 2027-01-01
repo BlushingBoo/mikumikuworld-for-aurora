@@ -246,7 +246,6 @@ namespace MikuMikuWorld
 			float width,
 			float height);
 
-		void keepOverlayAbovePanels();
 		void renderOverlayTexture(const Score& score, float currentTime, int width, int height, std::unique_ptr<Renderer>& renderer);
 
 		bool startVideoExport(const ScoreContext& context, float totalDuration);
@@ -259,6 +258,8 @@ namespace MikuMikuWorld
 
 	  public:
 		ScorePreviewWindow() = default;
+		/// @brief Whether a video is being written, which goes through the chart bit by bit
+		bool isExporting() const { return videoExport.active; }
 		~ScorePreviewWindow();
 		void resetIntroDefaults();
 		void setIntroCoverPath(const std::string& path);

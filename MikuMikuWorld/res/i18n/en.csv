@@ -597,3 +597,48 @@ preview_overlay,Preview Overlay
 preview_overlay_opacity,Overlay Opacity
 preview_reset_colors,Reset to Skin Colors
 preview_stageskin,Preview Stageskin
+
+# editing together (from Aurora Eclipse Editor)
+live,Edit together
+live_hint,Edit this chart with others at the same time. You get a link to send them. Anyone who has it can edit.
+live_name,Your charter name
+live_person,Charter
+live_you,you
+live_every,See others’ edits every
+live_every_hint,Shorter is snappier but uses more data. Everyone sets this for themselves.
+chat,Chat
+chat_write,Message
+chat_send,Send
+chat_empty,No messages yet. Anyone with the invite link can read what is written here.
+chat_popups,Show new chat messages on the timeline
+chat_opacity,Chat background opacity
+live_start,Share this chart
+live_joining,Connecting…
+live_copy,Copy invite link
+live_copied,Copied. Send it to whoever should edit with you.
+live_alone,Nobody else is here yet.
+live_goto,Go there
+live_leave,Stop editing together
+live_leave_hint,You keep the chart as it is now. The link works for the others until nobody has used it for 7 days.
+live_joined,You are editing together now
+live_left,You left the shared chart
+live_offline,No connection. Your edits are kept here and sent once it is back.
+live_gone,This shared chart does not exist any more.
+live_full,Eight people are already in this chart.
+live_database,This copy of the editor has no database for editing together.
+live_failed,Could not connect. Try again.
+live_join,Join
+live_open_song,Open song
+live_status_off,Offline
+live_status_on,Connected
+live_status_interrupted,Reconnecting…
+live_quick,Quick connect
+live_quick_hint,Joins the invite link you copied, or else the last shared chart.
+live_link,Invite link
+live_bad_link,This is not an invite link. It should contain ?live= and a code.
+live_server,Server address
+live_server_hint,The address of the Aurora Eclipse Editor that stores the charts you share.
+live_song_hint,Only the chart is shared. Everyone opens the song file themselves.
+live_song_missing,The song of this chart isn't open here:
+live_unsaved,The open chart has unsaved changes. Save it before joining the shared chart?
+chat_reset,Move the chat back to the timeline

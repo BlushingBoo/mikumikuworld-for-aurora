@@ -10,6 +10,11 @@
 #include "ScoreContext.h"
 #include "TimelineMode.h"
 
+namespace MikuMikuWorld::Live
+{
+	class Editor;
+}
+
 namespace MikuMikuWorld
 {
 	class CopyHistoryManager;
@@ -389,6 +394,9 @@ namespace MikuMikuWorld
 		/// @brief - selecting multiple notes and / or speed changes out of which at least one is grouped
 		void handleGroupSelection();
 
+		/// @brief Draw the cursors and the selections of those who edit the same chart
+		void drawOthers(const ScoreContext &context) const;
+
 		public:
 
 		float laneWidth = 26.f;
@@ -411,6 +419,15 @@ namespace MikuMikuWorld
 
 		bool isPlaying() const;
 		float getTime() const { return time; }
+
+		/// @brief The part of the window where the lanes are, in screen coordinates
+		const ImRect& getArea() const { return boundaries; }
+
+		/// @brief Whether notes are being moved or placed right now
+		bool isBusy() const { return isHoldingNote || isMovingNote || dragging || insertingHold; }
+
+		/// @brief Shows where the people are who edit the same chart
+		const Live::Editor* live{ nullptr };
 
 		/// Keeps the timeline from reacting to the mouse while something on top of it is dragged
 		void setMouseBlocked(bool blocked) { mouseBlocked = blocked; }

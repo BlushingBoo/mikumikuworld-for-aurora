@@ -321,3 +321,48 @@ preview_overlay,미리보기 오버레이
 preview_overlay_opacity,오버레이 불투명도
 preview_reset_colors,스킨 색상으로 초기화
 preview_stageskin,미리보기 스테이지스킨
+
+# editing together (from Aurora Eclipse Editor)
+live,함께 편집
+live_hint,다른 사람과 동시에 이 채보를 편집합니다. 보낼 링크가 만들어지며, 링크가 있는 사람은 누구나 편집할 수 있습니다.
+live_name,채보 제작자 이름
+live_person,채보 제작자
+live_you,나
+live_every,다른 사람의 편집을 받는 간격
+live_every_hint,짧을수록 빨리 반영되지만 데이터를 더 씁니다. 각자 따로 설정합니다.
+chat,채팅
+chat_write,메시지
+chat_send,보내기
+chat_empty,아직 메시지가 없습니다. 초대 링크가 있는 사람은 누구나 여기 내용을 읽을 수 있습니다.
+chat_popups,새 채팅 메시지를 타임라인에 표시
+chat_opacity,채팅 배경 불투명도
+live_start,이 채보 공유
+live_joining,연결 중…
+live_copy,초대 링크 복사
+live_copied,복사했습니다. 함께 편집할 사람에게 보내세요.
+live_alone,아직 다른 사람이 없습니다.
+live_goto,이동
+live_leave,함께 편집 끝내기
+live_leave_hint,지금 상태의 채보가 남습니다. 링크는 7일 동안 아무도 쓰지 않을 때까지 다른 사람에게 유효합니다.
+live_joined,이제 함께 편집합니다
+live_left,공유 채보에서 나갔습니다
+live_offline,연결이 없습니다. 편집 내용은 여기 보관되었다가 다시 연결되면 전송됩니다.
+live_gone,이 공유 채보는 더 이상 없습니다.
+live_full,이 채보에는 이미 8명이 있습니다.
+live_database,이 편집기에는 함께 편집하기 위한 데이터베이스가 없습니다.
+live_failed,연결하지 못했습니다. 다시 시도하세요.
+live_join,참여
+live_open_song,곡 열기
+live_status_off,오프라인
+live_status_on,연결됨
+live_status_interrupted,다시 연결 중…
+live_quick,빠른 연결
+live_quick_hint,복사한 초대 링크, 없으면 마지막 공유 채보에 참여합니다.
+live_link,초대 링크
+live_bad_link,초대 링크가 아닙니다. ?live=와 코드가 있어야 합니다.
+live_server,서버 주소
+live_server_hint,공유하는 채보를 저장하는 Aurora Eclipse Editor의 주소입니다.
+live_song_hint,채보만 공유됩니다. 곡 파일은 각자 열어야 합니다.
+live_song_missing,이 채보의 곡이 여기 열려 있지 않습니다:
+live_unsaved,열려 있는 채보에 저장하지 않은 변경 사항이 있습니다. 공유 채보에 참여하기 전에 저장할까요?
+chat_reset,채팅을 타임라인으로 되돌리기

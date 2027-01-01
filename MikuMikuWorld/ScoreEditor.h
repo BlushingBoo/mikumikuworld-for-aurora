@@ -1,3 +1,4 @@
+#include "Live/LiveWindow.h"
 #include "ScoreEditorWindows.h"
 #include "ScorePreviewWindow.h"
 #include "SonolusImporter.h"
@@ -28,6 +29,8 @@ namespace MikuMikuWorld
 		ScorePreviewWindow previewWindow{};
 		SonolusImporter sonolusImporter{};
 		TimingEditorWindow timingEditorWindow{};
+		Live::Editor live{context};
+		Live::Window liveWindow{};
 		Stopwatch autoSaveTimer;
 		std::string autoSavePath;
 		bool showImGuiDemoWindow;
@@ -37,6 +40,7 @@ namespace MikuMikuWorld
 		bool saveAs();
 		void autoSave();
 		int deleteOldAutoSave(const int count) const;
+		void updateLive();
 		void drawMenubar();
 		void drawToolbar();
 		void help();
