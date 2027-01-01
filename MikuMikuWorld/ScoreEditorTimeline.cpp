@@ -1385,7 +1385,8 @@ namespace MikuMikuWorld
 		       ImVec2{ ImGui::GetStyle().ScrollbarSize, UI::toolbarBtnSize.y };
 		position = ImGui::GetCursorScreenPos();
 		boundaries = ImRect(position, position + size);
-		mouseInTimeline = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+		mouseInTimeline = !mouseBlocked &&
+		                  ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
 
 		laneOffset = (size.x * .5f) - (NUM_LANES * laneWidth * .5f);
 		minOffset = size.y - 50;

@@ -139,6 +139,11 @@ namespace MikuMikuWorld
 			previewConnectorOpacity = std::clamp(jsonIO::tryGetValue<float>(pCfg, "connector_opacity", 0.50f), 0.0f, 1.0f);
 			previewShowGuides = jsonIO::tryGetValue<bool>(pCfg, "show_guides", false);
 			previewLockPlayback = jsonIO::tryGetValue<bool>(pCfg, "lock_playback", false);
+			previewOverlay = jsonIO::tryGetValue<bool>(pCfg, "overlay", false);
+			previewOverlayOpacity = std::clamp(jsonIO::tryGetValue<float>(pCfg, "overlay_opacity", 0.85f), 0.15f, 1.0f);
+			previewOverlayX = std::clamp(jsonIO::tryGetValue<float>(pCfg, "overlay_x", 0.52f), 0.0f, 1.0f);
+			previewOverlayY = std::clamp(jsonIO::tryGetValue<float>(pCfg, "overlay_y", 0.04f), 0.0f, 1.0f);
+			previewOverlayWidth = std::clamp(jsonIO::tryGetValue<float>(pCfg, "overlay_width", 0.46f), 0.1f, 1.0f);
 			previewDrawBackground = jsonIO::tryGetValue<bool>(pCfg, "draw_background", true);
 			previewBackgroundImage = jsonIO::tryGetValue<std::string>(pCfg, "background_image", "");
 			previewBackgroundBrightness = std::clamp(jsonIO::tryGetValue<float>(pCfg, "background_brightness", 0.5f), 0.0f, 1.0f);
@@ -417,6 +422,11 @@ namespace MikuMikuWorld
 			{ "connector_opacity", previewConnectorOpacity },
 			{ "show_guides", previewShowGuides },
 			{ "lock_playback", previewLockPlayback },
+			{ "overlay", previewOverlay },
+			{ "overlay_opacity", previewOverlayOpacity },
+			{ "overlay_x", previewOverlayX },
+			{ "overlay_y", previewOverlayY },
+			{ "overlay_width", previewOverlayWidth },
 			{ "draw_background", previewDrawBackground },
 			{ "background_image", previewBackgroundImage },
 			{ "background_brightness", previewBackgroundBrightness },
@@ -519,6 +529,11 @@ namespace MikuMikuWorld
 		previewConnectorOpacity = 0.50f;
 		previewShowGuides = false;
 		previewLockPlayback = false;
+		previewOverlay = false;
+		previewOverlayOpacity = 0.85f;
+		previewOverlayX = 0.52f;
+		previewOverlayY = 0.04f;
+		previewOverlayWidth = 0.46f;
 		previewDrawBackground = true;
 		previewBackgroundImage = "";
 		previewBackgroundBrightness = 0.5f;

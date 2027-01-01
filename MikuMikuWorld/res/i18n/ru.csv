@@ -317,4 +317,6 @@ preview_particle_size,Particle Size
 preview_lane_ball_size,Lane Balls Size
 preview_star_spray_distance,Star Spray Distance
 preview_lock_playback,Lock Playback
+preview_overlay,Превью поверх таймлайна
+preview_overlay_opacity,Непрозрачность превью
 preview_stageskin,Скин сцены предпросмотра

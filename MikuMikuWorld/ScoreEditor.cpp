@@ -437,10 +437,11 @@ namespace MikuMikuWorld
 			}
 		}
 
-		ImGui::Begin(IMGUI_TITLE(ICON_FA_MUSIC, "notes_timeline"),
+		const bool timelineVisible = ImGui::Begin(IMGUI_TITLE(ICON_FA_MUSIC, "notes_timeline"),
 					 NULL,
 					 ImGuiWindowFlags_Static | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 		timeline.update(context, edit);
+		previewWindow.updateOverlay(context, timeline, renderer, timelineVisible);
 		ImGui::End();
 
 		if (config.debugEnabled)
@@ -499,9 +500,12 @@ namespace MikuMikuWorld
 		copyHistoryWindow.update(context, presetManager, copyHistoryManager, &timeline);
 		timingEditorWindow.update(context, timeline);
 
-		if (ImGui::Begin(IMGUI_TITLE(ICON_FA_PLAY, "game_preview"),
+		const bool previewVisible = ImGui::Begin(IMGUI_TITLE(ICON_FA_PLAY, "game_preview"),
 						 NULL,
-						 ImGuiWindowFlags_Static))
+						 ImGuiWindowFlags_Static);
+		previewWindow.setVisible(previewVisible &&
+		                         !(ImGui::GetWindowViewport()->Flags & ImGuiViewportFlags_IsMinimized));
+		if (previewVisible)
 		{
 			previewWindow.update(context, timeline, renderer);
 		}
@@ -920,6 +924,7 @@ namespace MikuMikuWorld
 			ImGui::MenuItem(getString("draw_waveform"), NULL, &config.drawWaveform);
 			ImGui::MenuItem(getString("draw_hitboxes"), NULL, &timeline.drawHitBoxes);
 			ImGui::MenuItem(getString("draw_note_overlap_glow"), NULL, &config.drawNoteOverlapWarnGlow);
+			ImGui::MenuItem(getString("preview_overlay"), NULL, &config.previewOverlay);
 
 			ImGui::EndMenu();
 		}

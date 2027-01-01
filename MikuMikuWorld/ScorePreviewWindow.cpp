@@ -4757,6 +4757,176 @@ namespace MikuMikuWorld
 		videoExport.customBgDefaultsSynced = false;
 	}
 
+	void ScorePreviewWindow::renderOverlayTexture(const Score& score, float currentTime, int width, int height, std::unique_ptr<Renderer>& renderer)
+	{
+		const unsigned int w = static_cast<unsigned int>(width);
+		const unsigned int h = static_cast<unsigned int>(height);
+
+		GLint prevFbo = 0;
+		GLint prevVp[4] = { 0, 0, 0, 0 };
+		GLboolean prevScissor = glIsEnabled(GL_SCISSOR_TEST);
+		glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prevFbo);
+		glGetIntegerv(GL_VIEWPORT, prevVp);
+
+		if (!overlay.fbo)
+			overlay.fbo = std::make_unique<Framebuffer>(w, h);
+		else
+			overlay.fbo->resize(w, h);
+
+		// The stage is made of many overlapping sprites, so it is drawn whole first and faded as one image
+		ImDrawList stageDl(ImGui::GetDrawListSharedData());
+		const ImVec2 stageSize(static_cast<float>(width), static_cast<float>(height));
+		stageDl._ResetForNewFrame();
+		stageDl.PushTexture(ImGui::GetIO().Fonts->TexRef);
+		stageDl.PushClipRect(ImVec2(0.0f, 0.0f), stageSize);
+		renderStage(&stageDl, score, currentTime, ImVec2(0.0f, 0.0f), stageSize, renderer, overlay.connectorFBOs);
+
+		// Drawn before ImGui's own pass, so text that is new in this frame has to be uploaded here
+		for (ImTextureData* tex : ImGui::GetPlatformIO().Textures)
+		{
+			if (tex && (tex->Status == ImTextureStatus_WantCreate || tex->Status == ImTextureStatus_WantUpdates))
+				ImGui_ImplOpenGL3_UpdateTexture(tex);
+		}
+		const ImTextureRef fontTexRef = ImGui::GetIO().Fonts->TexRef;
+		if (fontTexRef._TexData != nullptr)
+		{
+			for (ImDrawCmd& cmd : stageDl.CmdBuffer)
+			{
+				if (cmd.TexRef._TexData != nullptr)
+					cmd.TexRef = fontTexRef;
+			}
+		}
+
+		ImDrawData drawData{};
+		drawData.Valid = true;
+		drawData.DisplayPos = ImVec2(0.0f, 0.0f);
+		drawData.DisplaySize = stageSize;
+		drawData.FramebufferScale = ImVec2(1.0f, 1.0f);
+		drawData.Textures = nullptr;
+		drawData.AddDrawList(&stageDl);
+
+		overlay.fbo->bind();
+		glDisable(GL_SCISSOR_TEST);
+		glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+		glClear(GL_COLOR_BUFFER_BIT);
+		if (drawData.CmdListsCount > 0)
+			ImGui_ImplOpenGL3_RenderDrawData(&drawData);
+
+		glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(prevFbo));
+		glViewport(prevVp[0], prevVp[1], prevVp[2], prevVp[3]);
+		if (prevScissor) glEnable(GL_SCISSOR_TEST); else glDisable(GL_SCISSOR_TEST);
+	}
+
+	void ScorePreviewWindow::updateOverlay(ScoreContext& context, ScoreEditorTimeline& timeline, std::unique_ptr<Renderer>& renderer, bool timelineVisible)
+	{
+		const ImVec2 area = timeline.getCanvasSize();
+		if (!config.previewOverlay || !timelineVisible || overlay.windowVisible || area.x < 80.0f || area.y < 60.0f)
+		{
+			overlay.dragging = false;
+			timeline.setMouseBlocked(false);
+			return;
+		}
+
+		constexpr float ASPECT = 16.0f / 9.0f;
+		const ImVec2 areaPos = timeline.getCanvasPosition();
+		const float maxW = std::min(area.x, area.y * ASPECT);
+		const float minW = std::min(maxW, std::max(160.0f, area.x * 0.2f));
+
+		// Always entirely inside the timeline, so that both handles stay within reach
+		const float w = std::floor(std::clamp(config.previewOverlayWidth * area.x, minW, maxW));
+		const float h = std::floor(w / ASPECT);
+		const ImVec2 rel(std::floor(std::clamp(config.previewOverlayX * area.x, 0.0f, area.x - w)),
+		                 std::floor(std::clamp(config.previewOverlayY * area.y, 0.0f, std::max(0.0f, area.y - h))));
+		const ImVec2 boxMin(std::floor(areaPos.x) + rel.x, std::floor(areaPos.y) + rel.y);
+		const ImVec2 boxMax(boxMin.x + w, boxMin.y + h);
+
+		updateBackgroundTexture();
+		renderOverlayTexture(context.score, getCurrentTime(context, timeline), static_cast<int>(w), static_cast<int>(h), renderer);
+
+		const float rounding = 8.0f;
+		ImDrawList* dl = ImGui::GetWindowDrawList();
+		// Framebuffers are stored bottom up
+		dl->AddImageRounded(static_cast<ImTextureID>(overlay.fbo->getTexture()), boxMin, boxMax,
+		                    ImVec2(0, 1), ImVec2(1, 0),
+		                    ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, config.previewOverlayOpacity)), rounding);
+		dl->AddRect(boxMin, boxMax, IM_COL32(255, 255, 255, 64), rounding);
+
+		// Only the two handles take the mouse. They are child windows, so the timeline doesn't count as
+		// hovered there, while everything else of the overlay lets clicks and scrolling through to it.
+		const float handle = std::floor(ImGui::GetFrameHeight() * 1.2f);
+		const ImVec2 mouse = ImGui::GetIO().MousePos;
+		const bool boxHovered = overlay.dragging || (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) &&
+			mouse.x >= boxMin.x && mouse.x < boxMax.x && mouse.y >= boxMin.y && mouse.y < boxMax.y);
+		bool dragging = false;
+
+		auto dragHandle = [&](const char* id, const ImVec2& pos, ImGuiMouseCursor cursor, auto&& draw, auto&& onDrag)
+		{
+			ImGui::SetCursorScreenPos(pos);
+			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+			if (ImGui::BeginChild(id, ImVec2(handle, handle), ImGuiChildFlags_None,
+				ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoNav))
+			{
+				ImGui::InvisibleButton("##handle", ImVec2(handle, handle));
+				const bool active = ImGui::IsItemActive();
+				if (ImGui::IsItemActivated())
+				{
+					overlay.dragMouseStart = mouse;
+					overlay.dragPosStart = rel;
+					overlay.dragWidthStart = w;
+				}
+				if (active || ImGui::IsItemHovered())
+					ImGui::SetMouseCursor(cursor);
+				if (active)
+				{
+					dragging = true;
+					onDrag(ImVec2(mouse.x - overlay.dragMouseStart.x, mouse.y - overlay.dragMouseStart.y));
+				}
+				draw(ImGui::GetWindowDrawList(), pos, IM_COL32(255, 255, 255, active || ImGui::IsItemHovered() ? 255 : (boxHovered ? 190 : 90)));
+			}
+			ImGui::EndChild();
+			ImGui::PopStyleVar();
+		};
+
+		// On the right, because the name of the current waypoint is on the left
+		dragHandle("##preview_overlay_move", ImVec2(boxMax.x - handle, boxMin.y), ImGuiMouseCursor_ResizeAll,
+			[&](ImDrawList* hdl, const ImVec2& p, ImU32 color)
+			{
+				hdl->AddRectFilled(p, ImVec2(p.x + handle, p.y + handle), IM_COL32(17, 19, 42, boxHovered ? 200 : 110),
+				                   rounding, ImDrawFlags_RoundCornersTopRight | ImDrawFlags_RoundCornersBottomLeft);
+				for (float f : { 0.36f, 0.50f, 0.64f })
+				{
+					const float y = std::floor(p.y + handle * f);
+					hdl->AddRectFilled(ImVec2(p.x + handle * 0.28f, y), ImVec2(p.x + handle * 0.72f, y + 1.5f), color);
+				}
+			},
+			[&](const ImVec2& delta)
+			{
+				config.previewOverlayX = std::clamp(overlay.dragPosStart.x + delta.x, 0.0f, area.x - w) / area.x;
+				config.previewOverlayY = std::clamp(overlay.dragPosStart.y + delta.y, 0.0f, std::max(0.0f, area.y - h)) / area.y;
+			});
+
+		dragHandle("##preview_overlay_size", ImVec2(boxMax.x - handle, boxMax.y - handle), ImGuiMouseCursor_ResizeNWSE,
+			[&](ImDrawList* hdl, const ImVec2& p, ImU32 color)
+			{
+				const ImVec2 corner(p.x + handle * 0.78f, p.y + handle * 0.78f);
+				for (float f : { 0.25f, 0.5f })
+					hdl->AddLine(ImVec2(corner.x - handle * f, corner.y), ImVec2(corner.x, corner.y - handle * f), color, 1.5f);
+			},
+			[&](const ImVec2& delta)
+			{
+				// Movement along the overlay's diagonal counts, and it stops at the timeline's edges
+				const float grow = (delta.x * ASPECT + delta.y) * ASPECT / (ASPECT * ASPECT + 1.0f);
+				const float room = std::min(area.x - overlay.dragPosStart.x, (area.y - overlay.dragPosStart.y) * ASPECT);
+				const float newW = std::clamp(overlay.dragWidthStart + grow, minW, std::max(minW, std::min(maxW, room)));
+				config.previewOverlayWidth = newW / area.x;
+				config.previewOverlayX = overlay.dragPosStart.x / area.x;
+				config.previewOverlayY = overlay.dragPosStart.y / area.y;
+			});
+
+		overlay.dragging = dragging;
+		timeline.setMouseBlocked(dragging);
+	}
+
 	void ScorePreviewWindow::update(ScoreContext& context, ScoreEditorTimeline& timeline, std::unique_ptr<Renderer>& renderer)
 	{
 		updateBackgroundTexture();

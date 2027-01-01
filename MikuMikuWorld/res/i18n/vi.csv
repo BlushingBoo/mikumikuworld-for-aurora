@@ -317,4 +317,6 @@ preview_particle_size,Particle Size
 preview_lane_ball_size,Lane Balls Size
 preview_star_spray_distance,Star Spray Distance
 preview_lock_playback,Lock Playback
+preview_overlay,Lớp phủ xem trước
+preview_overlay_opacity,Độ mờ đục lớp phủ
 preview_stageskin,Giao diện sân khấu xem trước

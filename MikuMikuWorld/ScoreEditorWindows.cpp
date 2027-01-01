@@ -2677,6 +2677,17 @@ namespace MikuMikuWorld
 						UI::addPercentSliderProperty(getString("preview_connector_opacity"), config.previewConnectorOpacity);
 						UI::addCheckboxProperty(getString("preview_show_guides"), config.previewShowGuides);
 						UI::addCheckboxProperty(getString("preview_lock_playback"), config.previewLockPlayback);
+						UI::addCheckboxProperty(getString("preview_overlay"), config.previewOverlay);
+
+						float overlayOpacityPct = config.previewOverlayOpacity * 100.0f;
+						UI::propertyLabel(getString("preview_overlay_opacity"));
+						ImGui::BeginDisabled(!config.previewOverlay);
+						if (ImGui::SliderFloat("##settings_preview_overlay_opacity", &overlayOpacityPct, 15.0f, 100.0f, "%.0f%%"))
+						{
+							config.previewOverlayOpacity = std::clamp(overlayOpacityPct / 100.0f, 0.15f, 1.0f);
+						}
+						ImGui::EndDisabled();
+						ImGui::NextColumn();
 						UI::endPropertyColumns();
 					}
 
