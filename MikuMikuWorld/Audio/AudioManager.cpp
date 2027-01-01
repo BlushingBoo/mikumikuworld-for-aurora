@@ -422,7 +422,7 @@ namespace Audio
 			return;
 
 		const float absoluteStart = start + lastPlaybackTime;
-		const float absoluteEnd = end + lastPlaybackTime;
+		float absoluteEnd = end + lastPlaybackTime;
 		const int poolIndex = soundPool->getCurrentIndex();
 
 		if (soundPool->flags & SoundFlags::EXTENDABLE)
@@ -454,9 +454,19 @@ namespace Audio
 				currentInstance.extendDuration(currentTime, absoluteEnd, playbackSpeed);
 				return;
 			}
+
+			// Hold segments of the same frame come in no particular order. If this one starts before
+			// the one that's already scheduled, start from here but don't cut the later end short.
+			if (isCurrentInstancePlaying)
+			{
+				absoluteEnd = std::max(absoluteEnd, currentInstance.absoluteEnd);
+			}
 		}
 
-		const float scaledEnd = ((absoluteEnd - absoluteStart) / playbackSpeed) + getAudioEngineAbsoluteTime();
+		// Sounds are scheduled slightly ahead of their start, so the end has to be counted from the current time
+		// like in extendDuration. Counting it from the start ends the sound too early, right when its next
+		// segment is due to extend it.
+		const float scaledEnd = ((absoluteEnd - currentTime) / playbackSpeed) + getAudioEngineAbsoluteTime();
 
 		soundPool->pool[poolIndex].absoluteStart = absoluteStart;
 		soundPool->pool[poolIndex].absoluteEnd = absoluteEnd;
