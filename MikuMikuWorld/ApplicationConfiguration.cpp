@@ -1,6 +1,9 @@
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 
 #include "ApplicationConfiguration.h"
 #include "IO.h"
@@ -12,6 +15,34 @@ namespace MikuMikuWorld
 {
 	ApplicationConfiguration config{};
 	constexpr const char *const CONFIG_VERSION{"2.0.0"};
+
+	static std::string toHex(const Color& color)
+	{
+		auto channel = [](float value) { return static_cast<int>(std::lround(std::clamp(value, 0.0f, 1.0f) * 255.0f)); };
+		char buf[8];
+		std::snprintf(buf, sizeof(buf), "#%02x%02x%02x", channel(color.r), channel(color.g), channel(color.b));
+		return buf;
+	}
+
+	static std::string particleKey(const char* group, const char* name)
+	{
+		return std::string(group) + "." + name;
+	}
+
+	/// Reads js[group][name] as "#rrggbb". Files can be edited by hand, so anything else counts as not set.
+	static std::optional<Color> readHexColor(const json& js, const char* group, const char* name)
+	{
+		if (!js.is_object() || !js.contains(group) || !js[group].is_object() || !js[group].contains(name) ||
+		    !js[group][name].is_string())
+			return std::nullopt;
+
+		const std::string hex = js[group][name].get<std::string>();
+		if (hex.size() != 7 || hex[0] != '#' || hex.find_first_not_of("0123456789abcdefABCDEF", 1) != std::string::npos)
+			return std::nullopt;
+
+		const unsigned long rgb = std::stoul(hex.substr(1), nullptr, 16);
+		return Color(((rgb >> 16) & 0xff) / 255.0f, ((rgb >> 8) & 0xff) / 255.0f, (rgb & 0xff) / 255.0f);
+	}
 
 	ApplicationConfiguration::ApplicationConfiguration() : mmwCfgVersion{CONFIG_VERSION}
 	{
@@ -151,20 +182,32 @@ namespace MikuMikuWorld
 			previewBackgroundMask = jsonIO::tryGetValue(pCfg, "background_mask", Color{ 0.0f, 0.0f, 0.0f, 0x50 / 255.f });
 			previewConnectorColor = jsonIO::tryGetValue(pCfg, "connector_color", Color{ 0.85f, 0.90f, 0.98f, 1.0f });
 
-			auto readParticleSet = [&](const char* key, ParticleColorSet& dst, const ParticleColorSet& def) {
-				if (pCfg.contains(key))
+			if (pCfg.contains("particle_overrides"))
+			{
+				const json& skins = pCfg["particle_overrides"];
+				if (skins.is_object())
 				{
-					dst.ring  = jsonIO::tryGetValue(pCfg[key], "ring",  def.ring);
-					dst.star1 = jsonIO::tryGetValue(pCfg[key], "star1", def.star1);
-					dst.star2 = jsonIO::tryGetValue(pCfg[key], "star2", def.star2);
+					for (const auto& [skin, colors] : skins.items())
+					{
+						ParticleColors().forEach([&](const char* group, const char* name, Color&) {
+							if (const auto color = readHexColor(colors, group, name))
+								previewParticleOverrides[skin][particleKey(group, name)] = *color;
+						});
+					}
 				}
-			};
-			readParticleSet("tap_particles",        previewTapParticles,        previewTapParticles);
-			readParticleSet("hold_particles",       previewHoldParticles,       previewHoldParticles);
-			readParticleSet("flick_left_particles", previewFlickLeftParticles,  previewFlickLeftParticles);
-			readParticleSet("flick_right_particles",previewFlickRightParticles, previewFlickRightParticles);
-			readParticleSet("flick_up_particles",   previewFlickUpParticles,    previewFlickUpParticles);
-			readParticleSet("flick_down_particles", previewFlickDownParticles,  previewFlickDownParticles);
+			}
+			else
+			{
+				// Older versions saved one set for all noteskins, whether the user had changed it or not
+				ParticleColors().forEach([&](const char* group, const char* name, Color& standard) {
+					const std::string key = std::string(group) + "_particles";
+					if (!pCfg.contains(key))
+						return;
+					const Color color = jsonIO::tryGetValue(pCfg[key], name, standard);
+					if (toHex(color) != toHex(standard))
+						legacyParticleOverrides[particleKey(group, name)] = color;
+				});
+			}
 		}
 
 		if (config.contains("theme"))
@@ -401,13 +444,15 @@ namespace MikuMikuWorld
 		auto serializeColor = [](const Color& c) -> json {
 			return { { "r", c.r }, { "g", c.g }, { "b", c.b }, { "a", c.a } };
 		};
-		auto serializeParticleSet = [&](const ParticleColorSet& ps) -> json {
-			return {
-				{ "ring",  serializeColor(ps.ring)  },
-				{ "star1", serializeColor(ps.star1) },
-				{ "star2", serializeColor(ps.star2) },
-			};
-		};
+		json particleOverrides = json::object();
+		for (const auto& [skin, colors] : collectParticleOverrides())
+		{
+			for (const auto& [key, color] : colors)
+			{
+				const size_t dot = key.find('.');
+				particleOverrides[skin][key.substr(0, dot)][key.substr(dot + 1)] = toHex(color);
+			}
+		}
 
 		config["preview"] =
 		{
@@ -433,12 +478,7 @@ namespace MikuMikuWorld
 			{ "background_blur", previewBackgroundBlur },
 			{ "background_mask", serializeColor(previewBackgroundMask) },
 			{ "connector_color", serializeColor(previewConnectorColor) },
-			{ "tap_particles", serializeParticleSet(previewTapParticles) },
-			{ "hold_particles", serializeParticleSet(previewHoldParticles) },
-			{ "flick_left_particles", serializeParticleSet(previewFlickLeftParticles) },
-			{ "flick_right_particles", serializeParticleSet(previewFlickRightParticles) },
-			{ "flick_up_particles", serializeParticleSet(previewFlickUpParticles) },
-			{ "flick_down_particles", serializeParticleSet(previewFlickDownParticles) },
+			{ "particle_overrides", particleOverrides },
 		};
 
 		config["theme"] =
@@ -506,6 +546,60 @@ namespace MikuMikuWorld
 		configFile.close();
 	}
 
+	void ApplicationConfiguration::loadPreviewParticles(const std::string& appDir, const std::string& noteskinName)
+	{
+		previewParticleOverrides = collectParticleOverrides();
+
+		// Folder names come in the system's own encoding, but JSON only takes UTF-8
+		const std::filesystem::path folder(noteskinName);
+		previewParticleSkin = IO::wideStringToMb(folder.wstring());
+
+		json skin;
+		std::ifstream skinFile(std::filesystem::path(IO::mbToWideStr(appDir)) / "res" / "textures" / "timeline" / folder / "particles.json");
+		if (skinFile.is_open())
+			skin = json::parse(skinFile, nullptr, false);
+
+		auto& overrides = previewParticleOverrides[previewParticleSkin];
+		overrides.merge(legacyParticleOverrides);
+		legacyParticleOverrides.clear();
+
+		previewSkinParticles = {};
+		previewSkinParticles.forEach([&](const char* group, const char* name, Color& color) {
+			if (const auto skinColor = readHexColor(skin, group, name))
+				color = *skinColor;
+		});
+
+		previewParticles = previewSkinParticles;
+		previewParticles.forEach([&](const char* group, const char* name, Color& color) {
+			const auto it = overrides.find(particleKey(group, name));
+			if (it != overrides.end())
+				color = it->second;
+		});
+	}
+
+	ApplicationConfiguration::ParticleOverrides ApplicationConfiguration::collectParticleOverrides() const
+	{
+		ParticleOverrides result = previewParticleOverrides;
+		if (previewParticleSkin.empty())
+			return result;
+
+		std::map<std::string, Color> skinColors;
+		ParticleColors skin = previewSkinParticles;
+		skin.forEach([&](const char* group, const char* name, Color& color) { skinColors[particleKey(group, name)] = color; });
+
+		auto& overrides = result[previewParticleSkin];
+		overrides.clear();
+		ParticleColors current = previewParticles;
+		current.forEach([&](const char* group, const char* name, Color& color) {
+			const std::string key = particleKey(group, name);
+			if (toHex(color) != toHex(skinColors[key]))
+				overrides[key] = color;
+		});
+		if (overrides.empty())
+			result.erase(previewParticleSkin);
+		return result;
+	}
+
 	void ApplicationConfiguration::restoreDefault()
 	{
 		windowPos = Vector2(150, 100);
@@ -540,36 +634,11 @@ namespace MikuMikuWorld
 		previewBackgroundBlur = 0.20f;
 		previewBackgroundMask = Color{ 0.0f, 0.0f, 0.0f, 0x50 / 255.f };
 		previewConnectorColor = Color{ 0.85f, 0.90f, 0.98f, 1.0f };
-		previewTapParticles = {
-			{ 0x00 / 255.f, 0x50 / 255.f, 0xFF / 255.f, 1.f },
-			{ 0x26 / 255.f, 0x90 / 255.f, 0xFF / 255.f, 1.f },
-			{ 1.f, 1.f, 1.f, 1.f }
-		};
-		previewHoldParticles = {
-			{ 0x40 / 255.f, 0xFF / 255.f, 0x40 / 255.f, 1.f },
-			{ 0x01 / 255.f, 0xC3 / 255.f, 0x20 / 255.f, 1.f },
-			{ 1.f, 1.f, 1.f, 1.f }
-		};
-		previewFlickLeftParticles = {
-			{ 0xFF / 255.f, 0x00 / 255.f, 0x00 / 255.f, 1.f },
-			{ 0xFB / 255.f, 0x73 / 255.f, 0x73 / 255.f, 1.f },
-			{ 1.f, 1.f, 1.f, 1.f }
-		};
-		previewFlickRightParticles = {
-			{ 0xFF / 255.f, 0x80 / 255.f, 0x00 / 255.f, 1.f },
-			{ 0xFF / 255.f, 0xB4 / 255.f, 0x6F / 255.f, 1.f },
-			{ 1.f, 1.f, 1.f, 1.f }
-		};
-		previewFlickUpParticles = {
-			{ 0xFF / 255.f, 0x00 / 255.f, 0x80 / 255.f, 1.f },
-			{ 0xFB / 255.f, 0x73 / 255.f, 0xB7 / 255.f, 1.f },
-			{ 1.f, 1.f, 1.f, 1.f }
-		};
-		previewFlickDownParticles = {
-			{ 0x80 / 255.f, 0x00 / 255.f, 0xFF / 255.f, 1.f },
-			{ 0xB7 / 255.f, 0x73 / 255.f, 0xFB / 255.f, 1.f },
-			{ 1.f, 1.f, 1.f, 1.f }
-		};
+		previewParticles = {};
+		previewSkinParticles = {};
+		previewParticleSkin.clear();
+		previewParticleOverrides.clear();
+		legacyParticleOverrides.clear();
 		matchNoteHeightToLaneWidth = true;
 		division = 8;
 		zoom = 2.f;

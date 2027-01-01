@@ -1,5 +1,9 @@
 #pragma once
 
+#include <map>
+#include <string>
+#include <utility>
+
 #include "Constants.h"
 #include "InputBinding.h"
 #include "Math.h"
@@ -106,6 +110,57 @@ namespace MikuMikuWorld
 		Color star2{ 1.0f, 1.0f, 1.0f, 1.0f };
 	};
 
+	/// Hit effect colors of a noteskin. The values here are for skins that don't bring their own.
+	struct ParticleColors
+	{
+		ParticleColorSet tap{
+			{ 0x00 / 255.f, 0x50 / 255.f, 0xFF / 255.f, 1.f },
+			{ 0x26 / 255.f, 0x90 / 255.f, 0xFF / 255.f, 1.f },
+			{ 1.f, 1.f, 1.f, 1.f }
+		};
+		ParticleColorSet hold{
+			{ 0x40 / 255.f, 0xFF / 255.f, 0x40 / 255.f, 1.f },
+			{ 0x01 / 255.f, 0xC3 / 255.f, 0x20 / 255.f, 1.f },
+			{ 1.f, 1.f, 1.f, 1.f }
+		};
+		ParticleColorSet flickLeft{
+			{ 0xFF / 255.f, 0x00 / 255.f, 0x00 / 255.f, 1.f },
+			{ 0xFB / 255.f, 0x73 / 255.f, 0x73 / 255.f, 1.f },
+			{ 1.f, 1.f, 1.f, 1.f }
+		};
+		ParticleColorSet flickRight{
+			{ 0xFF / 255.f, 0x80 / 255.f, 0x00 / 255.f, 1.f },
+			{ 0xFF / 255.f, 0xB4 / 255.f, 0x6F / 255.f, 1.f },
+			{ 1.f, 1.f, 1.f, 1.f }
+		};
+		ParticleColorSet flickUp{
+			{ 0xFF / 255.f, 0x00 / 255.f, 0x80 / 255.f, 1.f },
+			{ 0xFB / 255.f, 0x73 / 255.f, 0xB7 / 255.f, 1.f },
+			{ 1.f, 1.f, 1.f, 1.f }
+		};
+		ParticleColorSet flickDown{
+			{ 0x80 / 255.f, 0x00 / 255.f, 0xFF / 255.f, 1.f },
+			{ 0xB7 / 255.f, 0x73 / 255.f, 0xFB / 255.f, 1.f },
+			{ 1.f, 1.f, 1.f, 1.f }
+		};
+
+		/// Calls f(group name, color name, color) for all of them, with the names used in the files
+		template <typename F>
+		void forEach(F&& f)
+		{
+			const std::pair<const char*, ParticleColorSet*> groups[] = {
+				{ "tap", &tap }, { "hold", &hold }, { "flick_left", &flickLeft },
+				{ "flick_right", &flickRight }, { "flick_up", &flickUp }, { "flick_down", &flickDown }
+			};
+			for (const auto& [name, set] : groups)
+			{
+				f(name, "ring", set->ring);
+				f(name, "star1", set->star1);
+				f(name, "star2", set->star2);
+			}
+		}
+	};
+
 	struct ApplicationConfiguration
 	{
 		std::string mmwCfgVersion;
@@ -163,36 +218,18 @@ namespace MikuMikuWorld
 		float previewBackgroundBlur{ 0.20f };
 		Color previewBackgroundMask{ 0.0f, 0.0f, 0.0f, 0x50 / 255.f };
 		Color previewConnectorColor{ 0.85f, 0.90f, 0.98f, 1.0f };
-		ParticleColorSet previewTapParticles{
-			{ 0x00 / 255.f, 0x50 / 255.f, 0xFF / 255.f, 1.f },
-			{ 0x26 / 255.f, 0x90 / 255.f, 0xFF / 255.f, 1.f },
-			{ 1.f, 1.f, 1.f, 1.f }
-		};
-		ParticleColorSet previewHoldParticles{
-			{ 0x40 / 255.f, 0xFF / 255.f, 0x40 / 255.f, 1.f },
-			{ 0x01 / 255.f, 0xC3 / 255.f, 0x20 / 255.f, 1.f },
-			{ 1.f, 1.f, 1.f, 1.f }
-		};
-		ParticleColorSet previewFlickLeftParticles{
-			{ 0xFF / 255.f, 0x00 / 255.f, 0x00 / 255.f, 1.f },
-			{ 0xFB / 255.f, 0x73 / 255.f, 0x73 / 255.f, 1.f },
-			{ 1.f, 1.f, 1.f, 1.f }
-		};
-		ParticleColorSet previewFlickRightParticles{
-			{ 0xFF / 255.f, 0x80 / 255.f, 0x00 / 255.f, 1.f },
-			{ 0xFF / 255.f, 0xB4 / 255.f, 0x6F / 255.f, 1.f },
-			{ 1.f, 1.f, 1.f, 1.f }
-		};
-		ParticleColorSet previewFlickUpParticles{
-			{ 0xFF / 255.f, 0x00 / 255.f, 0x80 / 255.f, 1.f },
-			{ 0xFB / 255.f, 0x73 / 255.f, 0xB7 / 255.f, 1.f },
-			{ 1.f, 1.f, 1.f, 1.f }
-		};
-		ParticleColorSet previewFlickDownParticles{
-			{ 0x80 / 255.f, 0x00 / 255.f, 0xFF / 255.f, 1.f },
-			{ 0xB7 / 255.f, 0x73 / 255.f, 0xFB / 255.f, 1.f },
-			{ 1.f, 1.f, 1.f, 1.f }
-		};
+
+		// The colors in use. They come from the preview noteskin's particles.json, with the user's own
+		// changes on top. Only those changes are saved, separately for every noteskin.
+		ParticleColors previewParticles;
+		ParticleColors previewSkinParticles;
+		/// Name of the noteskin the colors above belong to, empty until one is loaded
+		std::string previewParticleSkin;
+		/// Noteskin name -> "group.color" -> color
+		using ParticleOverrides = std::map<std::string, std::map<std::string, Color>>;
+		ParticleOverrides previewParticleOverrides;
+		/// Changed colors from before they were kept per noteskin. They go to the first noteskin loaded.
+		std::map<std::string, Color> legacyParticleOverrides;
 		bool matchNoteHeightToLaneWidth;
 		float laneOpacity;
 
@@ -288,6 +325,11 @@ namespace MikuMikuWorld
 		void read(const std::string &filename);
 		void write(const std::string &filename) const;
 		void restoreDefault();
+
+		/// Takes the hit effect colors of a noteskin into use, along with the user's changes to them
+		void loadPreviewParticles(const std::string& appDir, const std::string& noteskinName);
+		/// The saved overrides, updated with the changes made to the current noteskin's colors
+		ParticleOverrides collectParticleOverrides() const;
 	};
 
 	extern ApplicationConfiguration config;

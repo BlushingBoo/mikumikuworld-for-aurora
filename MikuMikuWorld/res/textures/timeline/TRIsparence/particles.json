@@ -1,0 +1,8 @@
+{
+    "tap": { "ring": "#0050ff", "star1": "#2690ff", "star2": "#ffffff" },
+    "hold": { "ring": "#40ff40", "star1": "#01c320", "star2": "#ffffff" },
+    "flick_left": { "ring": "#ff0000", "star1": "#fb7373", "star2": "#ffffff" },
+    "flick_right": { "ring": "#ff8000", "star1": "#ffb46f", "star2": "#ffffff" },
+    "flick_up": { "ring": "#ff0080", "star1": "#fb73b7", "star2": "#ffffff" },
+    "flick_down": { "ring": "#8000ff", "star1": "#b773fb", "star2": "#ffffff" }
+}

@@ -2625,6 +2625,7 @@ namespace MikuMikuWorld
 						{
 							config.previewNoteskinIndex = std::clamp(config.previewNoteskinIndex, 0, (int)ResourceManager::noteskinCount - 1);
 							ResourceManager::loadPreviewNoteskin(Application::getAppDir(), ResourceManager::noteskinNames[config.previewNoteskinIndex]);
+							config.loadPreviewParticles(Application::getAppDir(), ResourceManager::noteskinNames[config.previewNoteskinIndex]);
 						}
 						if (UI::addSelectProperty(getString("preview_stageskin"),
 												  config.previewStageskinIndex,
@@ -2750,19 +2751,25 @@ namespace MikuMikuWorld
 
 						addColorRow(getString("preview_connector_color"), "##preview_conn_col", config.previewConnectorColor);
 						ImGui::Separator();
-						addParticleGroup("Tap Particle Color",        "p_tap",   config.previewTapParticles);
+						addParticleGroup("Tap Particle Color",        "p_tap",   config.previewParticles.tap);
 						ImGui::Separator();
-						addParticleGroup("Hold Particle Color",       "p_hold",  config.previewHoldParticles);
+						addParticleGroup("Hold Particle Color",       "p_hold",  config.previewParticles.hold);
 						ImGui::Separator();
-						addParticleGroup("Left Flick Particle Color", "p_fl",    config.previewFlickLeftParticles);
+						addParticleGroup("Left Flick Particle Color", "p_fl",    config.previewParticles.flickLeft);
 						ImGui::Separator();
-						addParticleGroup("Right Flick Particle Color","p_fr",    config.previewFlickRightParticles);
+						addParticleGroup("Right Flick Particle Color","p_fr",    config.previewParticles.flickRight);
 						ImGui::Separator();
-						addParticleGroup("Up Flick Particle Color",   "p_fu",    config.previewFlickUpParticles);
+						addParticleGroup("Up Flick Particle Color",   "p_fu",    config.previewParticles.flickUp);
 						ImGui::Separator();
-						addParticleGroup("Down Flick Particle Color", "p_fd",    config.previewFlickDownParticles);
+						addParticleGroup("Down Flick Particle Color", "p_fd",    config.previewParticles.flickDown);
 
 						UI::endPropertyColumns();
+
+						const bool colorsChanged = config.collectParticleOverrides().contains(config.previewParticleSkin);
+						ImGui::BeginDisabled(!colorsChanged);
+						if (ImGui::Button(getString("preview_reset_colors")))
+							config.previewParticles = config.previewSkinParticles;
+						ImGui::EndDisabled();
 					}
 
 					ImGui::EndTabItem();

@@ -409,6 +409,7 @@ namespace MikuMikuWorld
 
 		config.previewNoteskinIndex = std::clamp(config.previewNoteskinIndex, 0, (int)ResourceManager::noteskinCount - 1);
 		ResourceManager::loadPreviewNoteskin(appDir, ResourceManager::noteskinNames[config.previewNoteskinIndex]);
+		config.loadPreviewParticles(appDir, ResourceManager::noteskinNames[config.previewNoteskinIndex]);
 
 		config.previewStageskinIndex = std::clamp(config.previewStageskinIndex, 0, (int)ResourceManager::stageskinCount - 1);
 		ResourceManager::loadStageskin(appDir, ResourceManager::stageskinNames[config.previewStageskinIndex]);

@@ -2322,11 +2322,11 @@ namespace MikuMikuWorld
 		for (const auto& fx : hitEffects)
 		{
 			const ParticleColorSet& ps =
-				fx.isFlick ? (fx.flickDir == FlickType::Left  ? config.previewFlickLeftParticles
-				            : fx.flickDir == FlickType::Right ? config.previewFlickRightParticles
-				            : fx.flickDir == FlickType::Up    ? config.previewFlickUpParticles
-				                                              : config.previewFlickDownParticles)
-				: (fx.isHold ? config.previewHoldParticles : config.previewTapParticles);
+				fx.isFlick ? (fx.flickDir == FlickType::Left  ? config.previewParticles.flickLeft
+				            : fx.flickDir == FlickType::Right ? config.previewParticles.flickRight
+				            : fx.flickDir == FlickType::Up    ? config.previewParticles.flickUp
+				                                              : config.previewParticles.flickDown)
+				: (fx.isHold ? config.previewParticles.hold : config.previewParticles.tap);
 
 			const float tickScale = fx.isHoldTick ? 0.60f : 1.0f;
 			const float unitR = stage.particleBaseUnit * tickScale * particleSizeScale;
@@ -2715,7 +2715,7 @@ namespace MikuMikuWorld
 		if (texStar != 0 && !activeHoldSprays.empty())
 		{
 			const float sprayUnit = stage.particleBaseUnit * 0.72f * particleSizeScale;
-			const ParticleColorSet& holdPs = config.previewHoldParticles;
+			const ParticleColorSet& holdPs = config.previewParticles.hold;
 
 			for (const auto& sp : activeHoldSprays)
 			{
