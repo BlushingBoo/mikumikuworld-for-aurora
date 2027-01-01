@@ -9,6 +9,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "Tempo.h"
 #include "TempoDetect/TempoDetectTypes.h"
 
 namespace MikuMikuWorld
@@ -26,6 +27,7 @@ namespace MikuMikuWorld
 		double beat{ 0.0 };
 		double bpm{ 160.0 };
 		double meter{ 4.0 };
+		double lane{ Tempo::DEFAULT_LANE }; // Not edited here, only carried over to the chart
 	};
 
 	struct TimingDraft

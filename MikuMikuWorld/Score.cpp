@@ -390,6 +390,7 @@ namespace MikuMikuWorld
 					measureID,
 					jsonIO::tryGetValueFromSonolusDataArray<int>(jEntityData, "numerator"),
 					jsonIO::tryGetValueFromSonolusDataArray<int>(jEntityData, "denominator"),
+					jsonIO::tryGetValueFromSonolusDataArray<double>(jEntityData, "lane", TimeSignature::DEFAULT_LANE),
 				};
 			}
 
@@ -400,6 +401,7 @@ namespace MikuMikuWorld
 				{
 					beatToTick(jsonIO::tryGetValueFromSonolusDataArray<double>(jEntityData, "#BEAT")),
 					jsonIO::tryGetValueFromSonolusDataArray<float>(jEntityData, "#BPM"),
+					jsonIO::tryGetValueFromSonolusDataArray<double>(jEntityData, "lane", Tempo::DEFAULT_LANE),
 				});
 			}
 
@@ -1392,6 +1394,9 @@ namespace MikuMikuWorld
 			entityData.push_back({{"name", "denominator"},
 								  {"value", timeSignature.denominator},
 								 });
+			entityData.push_back({{"name", "lane"},
+								  {"value", timeSignature.lane},
+								 });
 			entities.push_back({{"archetype", "TimeSignature"},
 								{"data", entityData},
 							   });
@@ -1406,6 +1411,9 @@ namespace MikuMikuWorld
 								 });
 			entityData.push_back({{"name", "#BPM"},
 								  {"value", tempoChange.bpm},
+								 });
+			entityData.push_back({{"name", "lane"},
+								  {"value", tempoChange.lane},
 								 });
 			entities.push_back({{"archetype", "#BPM_CHANGE"},
 							    {"data", entityData},

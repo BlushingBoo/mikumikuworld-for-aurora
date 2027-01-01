@@ -12,6 +12,13 @@ namespace MikuMikuWorld
 		int measure;
 		int numerator;
 		int denominator;
+
+		/// @brief The lane where Aurora Eclipse Editor shows this time signature, in the units of the chart file.
+		/// @brief Not used by this editor, only kept so that saving a chart doesn't lose it.
+		double lane{DEFAULT_LANE};
+
+		/// @brief The lane Aurora Eclipse Editor assumes when the file doesn't specify one
+		static constexpr double DEFAULT_LANE = 5.0;
 	};
 
 	struct Tempo
@@ -19,8 +26,15 @@ namespace MikuMikuWorld
 		int tick;
 		float bpm;
 
+		/// @brief The lane where Aurora Eclipse Editor shows this BPM change, in the units of the chart file.
+		/// @brief Not used by this editor, only kept so that saving a chart doesn't lose it.
+		double lane;
+
+		/// @brief The lane Aurora Eclipse Editor assumes when the file doesn't specify one
+		static constexpr double DEFAULT_LANE = 6.0;
+
 		Tempo();
-		Tempo(int tick, float bpm);
+		Tempo(int tick, float bpm, double lane = DEFAULT_LANE);
 	};
 
 	int snapTick(int tick, int div);

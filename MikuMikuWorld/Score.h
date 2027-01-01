@@ -57,6 +57,10 @@ namespace MikuMikuWorld
 		/// @brief Should always be empty as waypoints don't carry any other informations (hence the `bool` element data type).
 		std::vector<bool> data{};
 
+		/// @brief The lane where Aurora Eclipse Editor shows this waypoint, in the units of the chart file.
+		/// @brief Not used by this editor, only kept so that saving a chart doesn't lose it.
+		double lane{-6.0};
+
 		/// @brief The screen position of the waypoint editing control.
 		/// @brief Necessary because by default it's positioned where the mouse pointer is,
 		/// therefore when a new one is created it's confined to the lower right side of the screen,
@@ -65,7 +69,8 @@ namespace MikuMikuWorld
 		Vector2 waypoint_control_position{};
 	};
 
-	NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Waypoint, archetype, waypoint_name, tick, data)
+	// Missing members keep their default value, as charts saved by older versions have no lane
+	NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Waypoint, archetype, waypoint_name, tick, data, lane)
 
 	struct TimeSkip
 	{

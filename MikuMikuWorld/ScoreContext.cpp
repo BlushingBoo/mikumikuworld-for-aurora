@@ -1213,7 +1213,7 @@ namespace MikuMikuWorld
 			}
 			else if (tempo.tick == T1)
 			{
-				newTempos.push_back({ T1, newBpm });
+				newTempos.push_back({ T1, newBpm, tempo.lane });
 				hasT1 = true;
 			}
 			else if (tempo.tick > T1 && tempo.tick < T2)
@@ -1222,12 +1222,12 @@ namespace MikuMikuWorld
 			}
 			else if (tempo.tick == T2)
 			{
-				newTempos.push_back({ T2_prime, originalEndBpm });
+				newTempos.push_back({ T2_prime, originalEndBpm, tempo.lane });
 				hasT2 = true;
 			}
 			else // tempo.tick > T2
 			{
-				newTempos.push_back({ tempo.tick + diff, tempo.bpm });
+				newTempos.push_back({ tempo.tick + diff, tempo.bpm, tempo.lane });
 			}
 		}
 

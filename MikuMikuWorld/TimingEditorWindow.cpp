@@ -1502,7 +1502,7 @@ namespace MikuMikuWorld
 			int tsIdx = findTimeSignature(measure, context.score.timeSignatures);
 			if (context.score.timeSignatures.contains(tsIdx))
 				meter = beatsPerMeasure(context.score.timeSignatures.at(tsIdx));
-			byTick[tc.tick] = TimingAnchor{ seq++, beat, std::max(MIN_TIMING_BPM, static_cast<double>(tc.bpm)), std::max(0.25, meter) };
+			byTick[tc.tick] = TimingAnchor{ seq++, beat, std::max(MIN_TIMING_BPM, static_cast<double>(tc.bpm)), std::max(0.25, meter), tc.lane };
 		}
 
 		draft = {};
@@ -2034,7 +2034,7 @@ namespace MikuMikuWorld
 		for (const auto& a : draft.anchors)
 		{
 			int tick = static_cast<int>(std::llround(a.beat * static_cast<double>(TICKS_PER_BEAT)));
-			context.score.tempoChanges.emplace_back(tick, static_cast<float>(a.bpm));
+			context.score.tempoChanges.emplace_back(tick, static_cast<float>(a.bpm), a.lane);
 		}
 		std::sort(context.score.tempoChanges.begin(), context.score.tempoChanges.end(),
 			[](const Tempo& a, const Tempo& b) { return a.tick < b.tick; });
@@ -2042,8 +2042,13 @@ namespace MikuMikuWorld
 			context.score.tempoChanges.emplace_back(0, 160.0f);
 
 		// Update integer time signatures cleanly at measure boundaries
+		const auto timeSignatureLane = [&prevScore](int measure)
+		{
+			const auto it = prevScore.timeSignatures.find(measure);
+			return it != prevScore.timeSignatures.end() ? it->second.lane : TimeSignature::DEFAULT_LANE;
+		};
 		std::map<int, TimeSignature> newTs;
-		newTs[0] = TimeSignature{ 0, std::max(1, static_cast<int>(std::round(draft.anchors[0].meter))), 4 };
+		newTs[0] = TimeSignature{ 0, std::max(1, static_cast<int>(std::round(draft.anchors[0].meter))), 4, timeSignatureLane(0) };
 		for (size_t i = 1; i < draft.anchors.size(); ++i)
 		{
 			double m = draft.anchors[i].meter;
@@ -2051,7 +2056,7 @@ namespace MikuMikuWorld
 			{
 				int tick = static_cast<int>(std::llround(draft.anchors[i].beat * static_cast<double>(TICKS_PER_BEAT)));
 				int meas = accumulateMeasures(tick, TICKS_PER_BEAT, newTs);
-				newTs[meas] = TimeSignature{ meas, static_cast<int>(std::round(m)), 4 };
+				newTs[meas] = TimeSignature{ meas, static_cast<int>(std::round(m)), 4, timeSignatureLane(meas) };
 			}
 		}
 		context.score.timeSignatures = std::move(newTs);

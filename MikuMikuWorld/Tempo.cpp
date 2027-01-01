@@ -9,12 +9,14 @@ namespace MikuMikuWorld
 	Tempo::Tempo()
 		: tick{0}
 		, bpm{160}
+		, lane{DEFAULT_LANE}
 	{
 	}
 
-	Tempo::Tempo(int _tick, float _bpm)
+	Tempo::Tempo(int _tick, float _bpm, double _lane)
 		: tick{_tick}
 		, bpm{_bpm}
+		, lane{_lane}
 	{
 	}
 
