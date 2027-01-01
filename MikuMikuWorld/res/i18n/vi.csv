@@ -55,11 +55,11 @@ auto_save_count,Số lần lưu tối đa
 accent_color,Màu chủ đạo
 accent_color_help,Chọn một màu chủ đạo để áp dụng. Ô đầu tiên có thể chỉnh sửa từ bảng màu phía dưới
 select_accent_color,Chọn một màu chủ đạo.
-select_lane_color,Select a lane color.
-select_sublane_color,Select a sublane color.
-select_mainlane_color,Select a main lane color.
-select_measure_and_beat_color,Select a measure/beat color.
-select_divider_color,Select a divider color.
+select_lane_color,Lane Color
+select_sublane_color,Sublane Color
+select_mainlane_color,Main Lane Color
+select_measure_and_beat_color,Measure/Beat Color
+select_divider_color,Divider Color
 select_waveform_color,Select a waveform color.
 display_mode,Chế độ hiển thị
 theme,Chủ đề
@@ -84,6 +84,7 @@ background_image,Ảnh hình nền
 draw_background,Vẽ ảnh hình nền
 background_brightnes,Độ sáng hình nền
 lanes_opacity,Độ mờ đục của lane
+lane_extension,Mở rộng làn
 waveform_opacity,Waveform Opacity
 video,Video
 notes_se,Notes SE

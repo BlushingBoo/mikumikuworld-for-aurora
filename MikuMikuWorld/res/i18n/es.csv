@@ -55,11 +55,11 @@ auto_save_count, Límite de autoguardados
 accent_color,Accent Color
 accent_color_help,Select an accent color to apply. The first slot can be customized from the color controls below.
 select_accent_color,Select an accent color.
-select_lane_color,Select a lane color.
-select_sublane_color,Select a sublane color.
-select_mainlane_color,Select a main lane color.
-select_measure_and_beat_color,Select a measure/beat color.
-select_divider_color,Select a divider color.
+select_lane_color,Lane Color
+select_sublane_color,Sublane Color
+select_mainlane_color,Main Lane Color
+select_measure_and_beat_color,Measure/Beat Color
+select_divider_color,Divider Color
 select_waveform_color,Select a waveform color.
 display_mode, Mostrar
 theme, Tema
@@ -84,6 +84,7 @@ background_image, Imagen de fondo
 draw_background, Dibujar fondo
 background_brightnes, Brillo del fondo
 lanes_opacity, Opacidad del editor
+lane_extension,Extensión de carriles
 waveform_opacity,Waveform Opacity
 video, Video
 notes_se, Efecto de sonido de las notas

@@ -302,6 +302,11 @@ namespace MikuMikuWorld
 			}
 		}
 
+		if (context.appliedLaneExtension != config.laneExtension)
+		{
+			context.updateLaneExtension();
+		}
+
 		timeline.laneWidth = config.timelineWidth;
 		timeline.notesHeight = config.matchNoteHeightToLaneWidth ? config.timelineWidth : config.notesHeight;
 
@@ -556,6 +561,7 @@ namespace MikuMikuWorld
 		timeline.setPlaying(context, false);
 
 		context.score = {};
+		context.updateLaneExtension();
 		context.workingData = {};
 		context.history.clear();
 		context.scoreStats.resetStats();
@@ -639,6 +645,7 @@ namespace MikuMikuWorld
 			context.selectedLayer = 0;
 			context.history.clear();
 			context.score = deserializeScore(filename);
+			context.updateLaneExtension();
 
 			// If loading an autosave file (e.g. "Chart_autosave.gz"), target the non-autosave file on manual save
 			// so Save writes to "Chart.gz" and AutoSave continues writing to "Chart_autosave.gz"

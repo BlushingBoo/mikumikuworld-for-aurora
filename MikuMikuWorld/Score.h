@@ -127,6 +127,9 @@ namespace MikuMikuWorld
 	{
 		std::string musicFile;
 		float musicOffset = 0.f;
+
+		/// @brief How many half lanes the timeline shows past lane 5 on each side. Not saved in the chart.
+		/// @see ScoreContext::updateLaneExtension
 		uint8_t laneExtension = 2;
 
 		/// @brief The number of hitpoints associated to the score

@@ -232,6 +232,13 @@ namespace MikuMikuWorld
 
 		void lerpSpeedChanges(const int division);
 
+		/// @brief The lane extension setting the timeline was last adapted to
+		int appliedLaneExtension{};
+
+		/// @brief Make the timeline as wide as the lane extension setting says, or as wide as the chart needs if that's more.
+		/// @brief The lanes of BPM changes, time signatures and waypoints don't count, since this editor doesn't use them.
+		void updateLaneExtension();
+
 		/// @brief Keep the selected layer valid after the list of layers was replaced by another one
 		void clampSelectedLayer();
 

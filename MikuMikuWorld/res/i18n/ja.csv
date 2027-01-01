@@ -54,11 +54,11 @@ auto_save_count, オートセーブの最大保存数
 accent_color, アクセント色
 accent_color_help, 適用するアクセント色を選択して下さい。一番左の色は下の設定からカスタマイズできます。
 select_accent_color, カスタム色
-select_lane_color,Select a lane color.
-select_sublane_color,Select a sublane color.
-select_mainlane_color,Select a main lane color.
-select_measure_and_beat_color,Select a measure/beat color.
-select_divider_color,Select a divider color.
+select_lane_color,Lane Color
+select_sublane_color,Sublane Color
+select_mainlane_color,Main Lane Color
+select_measure_and_beat_color,Measure/Beat Color
+select_divider_color,Divider Color
 select_waveform_color,Select a waveform color.
 display_mode, 表示
 theme, テーマ
@@ -83,6 +83,7 @@ background_image, 背景画像
 draw_background, 背景画像を描く
 background_brightnes, 背景の明るさ
 lanes_opacity, レーンの不透明度
+lane_extension,レーン拡張
 waveform_opacity,Waveform Opacity
 video, 画面
 vsync_enable, VSync（垂直同期）

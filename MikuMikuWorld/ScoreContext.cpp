@@ -1,7 +1,9 @@
 #include <algorithm>
+#include <cmath>
 #include <unordered_map>
 #include <vector>
 
+#include "ApplicationConfiguration.h"
 #include "File.h"
 #include "IO.h"
 #include "JsonIO.h"
@@ -2783,6 +2785,30 @@ namespace MikuMikuWorld
 		pushHistory("Lerp speed changes", prev, score);
 	}
 
+	void ScoreContext::updateLaneExtension()
+	{
+		float reach = 0.f;
+		const auto measure = [&reach](const auto &objects)
+		{
+			for (const auto &[_, object] : objects)
+			{
+				reach = std::max(reach, std::abs(object.lane - NUM_LANES / 2) / 2.f);
+			}
+		};
+		measure(score.notes);
+		measure(score.speedChanges);
+		measure(score.timeSkips);
+		measure(score.hiders);
+
+		constexpr float furthestLane = BASE_OUTERMOST_LANE + MAX_LANE_EXTENSION;
+		const int outermostLane = std::max(BASE_OUTERMOST_LANE + config.laneExtension,
+										   static_cast<int>(std::ceil(std::min(reach, furthestLane))));
+
+		// The timeline always shows up to lane 5, and every lane is two half lanes wide
+		score.metadata.laneExtension = static_cast<uint8_t>(2 * (outermostLane - BASE_OUTERMOST_LANE - 1));
+		appliedLaneExtension = config.laneExtension;
+	}
+
 	void ScoreContext::clampSelectedLayer()
 	{
 		const int lastLayer = std::max(0, static_cast<int>(score.layers.size()) - 1);
@@ -2794,6 +2820,7 @@ namespace MikuMikuWorld
 		if (history.hasUndo())
 		{
 			score = history.undo();
+			updateLaneExtension();
 			clampSelectedLayer();
 			clearSelection();
 
@@ -2812,6 +2839,7 @@ namespace MikuMikuWorld
 		if (history.hasRedo())
 		{
 			score = history.redo();
+			updateLaneExtension();
 			clampSelectedLayer();
 			clearSelection();
 
@@ -2828,6 +2856,7 @@ namespace MikuMikuWorld
 	void ScoreContext::pushHistory(std::string_view description, const Score &prev, const Score &curr)
 	{
 		history.pushHistory(description, prev, curr);
+		updateLaneExtension();
 
 		UI::setWindowTitle((workingData.filename.size() ? File::getFilename(workingData.filename)
 							: windowUntitled) + "*");

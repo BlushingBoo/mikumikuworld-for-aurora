@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Constants.h"
 #include "InputBinding.h"
 #include "Math.h"
 #include "TimelineMode.h"
@@ -185,6 +186,10 @@ namespace MikuMikuWorld
 		};
 		bool matchNoteHeightToLaneWidth;
 		float laneOpacity;
+
+		/// @brief How many lanes are added on each side of the timeline. Charts that reach further out get more.
+		int laneExtension{ MIN_LANE_EXTENSION };
+
 		float waveformOpacity;
 		float backgroundBrightness;
 		bool drawBackground;

@@ -1989,6 +1989,20 @@ namespace MikuMikuWorld
 		ImGui::End();
 	}
 
+	/// @brief A property row with a color that is edited in hex only
+	static void addColorRow(const char* label, const char* id, Color& color)
+	{
+		UI::propertyLabel(label);
+		float col[3] = { color.r, color.g, color.b };
+		if (ImGui::ColorEdit3(id, col, ImGuiColorEditFlags_DisplayHex))
+		{
+			color.r = col[0];
+			color.g = col[1];
+			color.b = col[2];
+		}
+		ImGui::NextColumn();
+	}
+
 	void SettingsWindow::updateKeyConfig(MultiInputBinding *bindings[], int count)
 	{
 		if (count <= 0 || !bindings)
@@ -2402,325 +2416,25 @@ namespace MikuMikuWorld
 						UI::addPercentSliderProperty(getString("lanes_opacity"),
 													 config.laneOpacity);
 
-						ImGui::Separator();
-
-						// Lane color selector
-						static ColorDisplay colorCoordinatesModeForLaneColor = ColorDisplay::HEX;
-
-						UI::endPropertyColumns();
-
-						ImGui::Text("%s", getString("select_lane_color"));
-
-						UI::beginPropertyColumns("select_lane_color");
-						UI::propertyLabel(getString("display_mode"));
-						if (ImGui::BeginCombo("##lane_color_display_mode",
-											  colorDisplayStr[(int)colorCoordinatesModeForLaneColor]))
-						{
-							for (uint8_t i = 0; i < 3; ++i)
-							{
-								const bool selected = (int)colorCoordinatesModeForLaneColor == i;
-								if (ImGui::Selectable(colorDisplayStr[i], selected))
-									colorCoordinatesModeForLaneColor = (ColorDisplay)i;
-							}
-
-							ImGui::EndCombo();
-						}
-
-						ImGui::NextColumn();
-
-						UI::propertyLabel(getString("custom_color"));
-
-						ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
-											ImVec2(ImGui::GetStyle().ItemSpacing.x + 3, 15));
-						ImGuiColorEditFlags laneColorChoiceFlags = 1 << (20 + (int)colorCoordinatesModeForLaneColor);
-
-						float laneColor[]
-						{
-							config.laneColor.r,
-							config.laneColor.g,
-							config.laneColor.b,
-						};
-						if (ImGui::ColorEdit3("##custom_lane_color", laneColor, laneColorChoiceFlags))
-						{
-							config.laneColor.r = laneColor[0];
-							config.laneColor.g = laneColor[1];
-							config.laneColor.b = laneColor[2];
-						}
-
-						UI::endPropertyColumns();
-						ImGui::PopStyleVar();
+						const std::string laneExtensionFormat = IO::formatString("%%d (-%d / %d)",
+							BASE_OUTERMOST_LANE + config.laneExtension, BASE_OUTERMOST_LANE + config.laneExtension);
+						UI::addIntProperty(getString("lane_extension"),
+										   config.laneExtension,
+										   laneExtensionFormat.c_str(),
+										   MIN_LANE_EXTENSION,
+										   MAX_LANE_EXTENSION);
 
 						ImGui::Separator();
 
-						// Sublane color selector
-						static ColorDisplay colorCoordinatesModeForSubLaneColor = ColorDisplay::HEX;
+						addColorRow(getString("select_lane_color"), "##custom_lane_color", config.laneColor);
+						addColorRow(getString("select_sublane_color"), "##custom_sub_lane_color", config.subLaneColor);
+						addColorRow(getString("select_mainlane_color"), "##custom_main_lane_color", config.mainLaneColor);
+						addColorRow("Speed Change Lane Color 1 (-5 / 5)", "##custom_sc_lane_color1", config.speedChangeLaneColor1);
+						addColorRow("Speed Change Lane Color 2 (-4.5 / 4.5)", "##custom_sc_lane_color2", config.speedChangeLaneColor2);
+						addColorRow(getString("select_measure_and_beat_color"), "##custom_measure_and_beat_color", config.measureAndBeatColor);
+						addColorRow(getString("select_divider_color"), "##custom_divider_color", config.dividerColor);
 
 						UI::endPropertyColumns();
-						ImGui::Text("%s", getString("select_sublane_color"));
-						UI::beginPropertyColumns("select_sublane_color");
-						UI::propertyLabel(getString("display_mode"));
-						if (ImGui::BeginCombo("##sub_lane_color_display_mode",
-											  colorDisplayStr[(int)colorCoordinatesModeForSubLaneColor]))
-						{
-							for (uint8_t i = 0; i < 3; ++i)
-							{
-								const bool selected = (int)colorCoordinatesModeForSubLaneColor == i;
-								if (ImGui::Selectable(colorDisplayStr[i], selected))
-									colorCoordinatesModeForSubLaneColor = (ColorDisplay)i;
-							}
-
-							ImGui::EndCombo();
-						}
-
-						ImGui::NextColumn();
-
-						UI::propertyLabel(getString("custom_color"));
-
-						ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
-											ImVec2(ImGui::GetStyle().ItemSpacing.x + 3, 15));
-						ImGuiColorEditFlags subLaneColorChoiceFlags = 1 << (20 + (int)colorCoordinatesModeForSubLaneColor);
-
-						float subLaneColor[]
-						{
-							config.subLaneColor.r,
-							config.subLaneColor.g,
-							config.subLaneColor.b,
-						};
-						if (ImGui::ColorEdit3("##custom_sub_lane_color", subLaneColor, subLaneColorChoiceFlags))
-						{
-							config.subLaneColor.r = subLaneColor[0];
-							config.subLaneColor.g = subLaneColor[1];
-							config.subLaneColor.b = subLaneColor[2];
-						}
-
-						UI::endPropertyColumns();
-						ImGui::PopStyleVar();
-
-						ImGui::Separator();
-
-						// Main lane color selector
-						static ColorDisplay colorCoordinatesModeForMainLaneColor = ColorDisplay::HEX;
-
-						UI::endPropertyColumns();
-						ImGui::Text("%s", getString("select_mainlane_color"));
-						UI::beginPropertyColumns("select_mainlane_color");
-						UI::propertyLabel(getString("display_mode"));
-						if (ImGui::BeginCombo("##main_lane_color_display_mode",
-											  colorDisplayStr[(int)colorCoordinatesModeForMainLaneColor]))
-						{
-							for (uint8_t i = 0; i < 3; ++i)
-							{
-								const bool selected = (int)colorCoordinatesModeForMainLaneColor == i;
-								if (ImGui::Selectable(colorDisplayStr[i], selected))
-									colorCoordinatesModeForMainLaneColor = (ColorDisplay)i;
-							}
-
-							ImGui::EndCombo();
-						}
-
-						ImGui::NextColumn();
-
-						UI::propertyLabel(getString("custom_color"));
-
-						ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
-											ImVec2(ImGui::GetStyle().ItemSpacing.x + 3, 15));
-						ImGuiColorEditFlags mainLaneColorChoiceFlags = 1 << (20 + (int)colorCoordinatesModeForMainLaneColor);
-
-						float mainLaneColor[]
-						{
-							config.mainLaneColor.r,
-							config.mainLaneColor.g,
-							config.mainLaneColor.b,
-						};
-						if (ImGui::ColorEdit3("##custom_main_lane_color", mainLaneColor, mainLaneColorChoiceFlags))
-						{
-							config.mainLaneColor.r = mainLaneColor[0];
-							config.mainLaneColor.g = mainLaneColor[1];
-							config.mainLaneColor.b = mainLaneColor[2];
-						}
-
-						UI::endPropertyColumns();
-						ImGui::PopStyleVar();
-
-						ImGui::Separator();
-
-						// Speed Change Lane Color 1 selector
-						static ColorDisplay colorCoordinatesModeForScLaneColor1 = ColorDisplay::HEX;
-						ImGui::Text("Speed Change Lane Color 1 (-5 / 5)");
-						UI::beginPropertyColumns("select_sc_lane_color1");
-						UI::propertyLabel(getString("display_mode"));
-						if (ImGui::BeginCombo("##sc_lane_color1_display_mode",
-											  colorDisplayStr[(int)colorCoordinatesModeForScLaneColor1]))
-						{
-							for (uint8_t i = 0; i < 3; ++i)
-							{
-								const bool selected = (int)colorCoordinatesModeForScLaneColor1 == i;
-								if (ImGui::Selectable(colorDisplayStr[i], selected))
-									colorCoordinatesModeForScLaneColor1 = (ColorDisplay)i;
-							}
-
-							ImGui::EndCombo();
-						}
-
-						ImGui::NextColumn();
-
-						UI::propertyLabel(getString("custom_color"));
-
-						ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
-											ImVec2(ImGui::GetStyle().ItemSpacing.x + 3, 15));
-						ImGuiColorEditFlags scLaneColor1Flags = 1 << (20 + (int)colorCoordinatesModeForScLaneColor1);
-
-						float scLaneColor1[]
-						{
-							config.speedChangeLaneColor1.r,
-							config.speedChangeLaneColor1.g,
-							config.speedChangeLaneColor1.b,
-						};
-						if (ImGui::ColorEdit3("##custom_sc_lane_color1", scLaneColor1, scLaneColor1Flags))
-						{
-							config.speedChangeLaneColor1.r = scLaneColor1[0];
-							config.speedChangeLaneColor1.g = scLaneColor1[1];
-							config.speedChangeLaneColor1.b = scLaneColor1[2];
-						}
-
-						UI::endPropertyColumns();
-						ImGui::PopStyleVar();
-
-						ImGui::Separator();
-
-						// Speed Change Lane Color 2 selector
-						static ColorDisplay colorCoordinatesModeForScLaneColor2 = ColorDisplay::HEX;
-						ImGui::Text("Speed Change Lane Color 2 (-4.5 / 4.5)");
-						UI::beginPropertyColumns("select_sc_lane_color2");
-						UI::propertyLabel(getString("display_mode"));
-						if (ImGui::BeginCombo("##sc_lane_color2_display_mode",
-											  colorDisplayStr[(int)colorCoordinatesModeForScLaneColor2]))
-						{
-							for (uint8_t i = 0; i < 3; ++i)
-							{
-								const bool selected = (int)colorCoordinatesModeForScLaneColor2 == i;
-								if (ImGui::Selectable(colorDisplayStr[i], selected))
-									colorCoordinatesModeForScLaneColor2 = (ColorDisplay)i;
-							}
-
-							ImGui::EndCombo();
-						}
-
-						ImGui::NextColumn();
-
-						UI::propertyLabel(getString("custom_color"));
-
-						ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
-											ImVec2(ImGui::GetStyle().ItemSpacing.x + 3, 15));
-						ImGuiColorEditFlags scLaneColor2Flags = 1 << (20 + (int)colorCoordinatesModeForScLaneColor2);
-
-						float scLaneColor2[]
-						{
-							config.speedChangeLaneColor2.r,
-							config.speedChangeLaneColor2.g,
-							config.speedChangeLaneColor2.b,
-						};
-						if (ImGui::ColorEdit3("##custom_sc_lane_color2", scLaneColor2, scLaneColor2Flags))
-						{
-							config.speedChangeLaneColor2.r = scLaneColor2[0];
-							config.speedChangeLaneColor2.g = scLaneColor2[1];
-							config.speedChangeLaneColor2.b = scLaneColor2[2];
-						}
-
-						UI::endPropertyColumns();
-						ImGui::PopStyleVar();
-
-						ImGui::Separator();
-
-						// Measure/beat color selector
-						static ColorDisplay colorCoordinatesModeForMeasureAndBeatColor = ColorDisplay::HEX;
-
-						UI::endPropertyColumns();
-						ImGui::Text("%s", getString("select_measure_and_beat_color"));
-						UI::beginPropertyColumns("select_measure_and_beat_color");
-						UI::propertyLabel(getString("display_mode"));
-						if (ImGui::BeginCombo("##measure_and_beat_color_display_mode",
-											  colorDisplayStr[(int)colorCoordinatesModeForMeasureAndBeatColor]))
-						{
-							for (uint8_t i = 0; i < 3; ++i)
-							{
-								const bool selected = (int)colorCoordinatesModeForMeasureAndBeatColor == i;
-								if (ImGui::Selectable(colorDisplayStr[i], selected))
-									colorCoordinatesModeForMeasureAndBeatColor = (ColorDisplay)i;
-							}
-
-							ImGui::EndCombo();
-						}
-
-						ImGui::NextColumn();
-
-						UI::propertyLabel(getString("custom_color"));
-
-						ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
-											ImVec2(ImGui::GetStyle().ItemSpacing.x + 3, 15));
-						ImGuiColorEditFlags measureAndBeatColorChoiceFlags = 1 << (20 + (int)colorCoordinatesModeForMeasureAndBeatColor);
-
-						float measureAndBeatColor[]
-						{
-							config.measureAndBeatColor.r,
-							config.measureAndBeatColor.g,
-							config.measureAndBeatColor.b,
-						};
-						if (ImGui::ColorEdit3("##custom_measure_and_beat_color", measureAndBeatColor, measureAndBeatColorChoiceFlags))
-						{
-							config.measureAndBeatColor.r = measureAndBeatColor[0];
-							config.measureAndBeatColor.g = measureAndBeatColor[1];
-							config.measureAndBeatColor.b = measureAndBeatColor[2];
-						}
-
-						UI::endPropertyColumns();
-						ImGui::PopStyleVar();
-
-						ImGui::Separator();
-
-						// Divider color selector
-						static ColorDisplay colorCoordinatesModeForDividerColor = ColorDisplay::HEX;
-
-						UI::endPropertyColumns();
-						ImGui::Text("%s", getString("select_divider_color"));
-						UI::beginPropertyColumns("select_divider_color");
-						UI::propertyLabel(getString("display_mode"));
-						if (ImGui::BeginCombo("##divider_color_display_mode",
-											  colorDisplayStr[(int)colorCoordinatesModeForDividerColor]))
-						{
-							for (uint8_t i = 0; i < 3; ++i)
-							{
-								const bool selected = (int)colorCoordinatesModeForDividerColor == i;
-								if (ImGui::Selectable(colorDisplayStr[i], selected))
-									colorCoordinatesModeForDividerColor = (ColorDisplay)i;
-							}
-
-							ImGui::EndCombo();
-						}
-
-						ImGui::NextColumn();
-
-						UI::propertyLabel(getString("custom_color"));
-
-						ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
-											ImVec2(ImGui::GetStyle().ItemSpacing.x + 3, 15));
-						ImGuiColorEditFlags dividerColorChoiceFlags = 1 << (20 + (int)colorCoordinatesModeForDividerColor);
-
-						float dividerColor[]
-						{
-							config.dividerColor.r,
-							config.dividerColor.g,
-							config.dividerColor.b,
-						};
-						if (ImGui::ColorEdit3("##custom_divider_color", dividerColor, dividerColorChoiceFlags))
-						{
-							config.dividerColor.r = dividerColor[0];
-							config.dividerColor.g = dividerColor[1];
-							config.dividerColor.b = dividerColor[2];
-						}
-
-						UI::endPropertyColumns();
-						ImGui::PopStyleVar();
 
 						ImGui::Separator();
 
@@ -3011,17 +2725,6 @@ namespace MikuMikuWorld
 					if (ImGui::CollapsingHeader(getString("preview_effect_colors"), ImGuiTreeNodeFlags_DefaultOpen))
 					{
 						UI::beginPropertyColumns("preview_colors_cols");
-						auto addColorRow = [](const char* label, const char* id, Color& c) {
-							UI::propertyLabel(label);
-							float col[3] = { c.r, c.g, c.b };
-							if (ImGui::ColorEdit3(id, col, ImGuiColorEditFlags_DisplayHex))
-							{
-								c.r = col[0];
-								c.g = col[1];
-								c.b = col[2];
-							}
-							ImGui::NextColumn();
-						};
 						auto addParticleGroup = [&](const char* prefix, const char* idPrefix, ParticleColorSet& ps) {
 							std::string l1 = std::string(prefix) + " 1 (Ring)";
 							std::string l2 = std::string(prefix) + " 2 (Star)";

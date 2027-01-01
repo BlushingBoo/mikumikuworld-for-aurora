@@ -9,6 +9,14 @@ namespace MikuMikuWorld
 	static constexpr uint8_t DEFAULT_LANE_WIDTH = 45;
 	static constexpr uint8_t MIN_LANE_WIDTH = 24;
 	static constexpr uint8_t MAX_LANE_WIDTH = 250;
+
+	/// @brief The outermost lane on each side before the lane extension, in the units of the chart file
+	static constexpr int BASE_OUTERMOST_LANE = 4;
+
+	/// @brief The least and the most lanes that can be added on each side. The screen of the game ends at lane 8.
+	static constexpr int MIN_LANE_EXTENSION = 2;
+	static constexpr int MAX_LANE_EXTENSION = 4;
+
 	static constexpr uint8_t MIN_NOTES_HEIGHT = 24;
 	static constexpr uint8_t MAX_NOTES_HEIGHT = 250;
 

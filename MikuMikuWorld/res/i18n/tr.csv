@@ -55,11 +55,11 @@ auto_save_count, Maksimum otomatik kayit limiti
 accent_color, Vurgu rengi
 accent_color_help, Bir vurgu rengi seçin. Ilk slot asagidaki renk kontrollerinden özellestirilebilir.
 select_accent_color, Bir vurgu rengi seçin.
-select_lane_color,Select a lane color.
-select_sublane_color,Select a sublane color.
-select_mainlane_color,Select a main lane color.
-select_measure_and_beat_color,Select a measure/beat color.
-select_divider_color,Select a divider color.
+select_lane_color,Lane Color
+select_sublane_color,Sublane Color
+select_mainlane_color,Main Lane Color
+select_measure_and_beat_color,Measure/Beat Color
+select_divider_color,Divider Color
 select_waveform_color,Select a waveform color.
 display_mode, Görünüm modu
 theme, Tema
@@ -84,6 +84,7 @@ background_image, Arka plan resmi
 draw_background, Arka plan resmini çiz
 background_brightnes, Arka Plan Parlakligi
 lanes_opacity, Yol Opakligi
+lane_extension,Şerit uzantısı
 waveform_opacity,Waveform Opacity
 video, Video
 notes_se, Not SE

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 
@@ -73,6 +74,8 @@ namespace MikuMikuWorld
 			zoom = jsonIO::tryGetValue<float>(config["timeline"], "zoom", 2.f);
 			snapMode = jsonIO::tryGetValue<SnapMode>(config["timeline"], "snapMode", SnapMode::Absolute);
 			laneOpacity = jsonIO::tryGetValue<float>(config["timeline"], "lane_opacity", 1.f);
+			laneExtension = std::clamp(jsonIO::tryGetValue<int>(config["timeline"], "lane_extension", MIN_LANE_EXTENSION),
+									   MIN_LANE_EXTENSION, MAX_LANE_EXTENSION);
 			laneColor = jsonIO::tryGetValue(config["timeline"], "lane_color", Color{0x32 / 255.f, 0x32 / 255.f, 0x32 / 255.f});
 			subLaneColor = jsonIO::tryGetValue(config["timeline"], "sub_lane_color", Color{0x2a / 255.f, 0x2a / 255.f, 0x2a / 255.f});
 			mainLaneColor = jsonIO::tryGetValue(config["timeline"], "main_lane_color", Color{0x3a / 255.f, 0x3a / 255.f, 0x3a / 255.f});
@@ -307,6 +310,7 @@ namespace MikuMikuWorld
 			{ "zoom", zoom },
 			{ "snapMode", snapMode },
 			{ "lane_opacity", laneOpacity },
+			{ "lane_extension", laneExtension },
 			{ "lane_color",
 				{ { "r", laneColor.r },
 				{ "g", laneColor.g },
@@ -556,6 +560,7 @@ namespace MikuMikuWorld
 		zoom = 2.f;
 		snapMode = SnapMode::Absolute;
 		laneOpacity = 1.f;
+		laneExtension = MIN_LANE_EXTENSION;
 		laneColor = Color(0x32 / 255.f, 0x32 / 255.f, 0x32 / 255.f);
 		subLaneColor = Color(0x2a / 255.f, 0x2a / 255.f, 0x2a / 255.f);
 		mainLaneColor = Color(0x3a / 255.f, 0x3a / 255.f, 0x3a / 255.f);
