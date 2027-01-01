@@ -1856,10 +1856,14 @@ namespace MikuMikuWorld
 			// sorted after each addition), is by its tick.
 			const auto newWaypoint =
 			    std::ranges::find(context.score.waypoints, context.cursorTick, &Waypoint::tick);
-			eventEdit.editIndex = newWaypoint - context.score.waypoints.begin();
-			eventEdit.editWaypointName = newWaypoint->waypoint_name;
-			eventEdit.editEventType = EventType::Waypoint;
-			ImGui::OpenPopup("edit_event");
+			// It may be gone already if its creation was undone in the meantime
+			if (newWaypoint != context.score.waypoints.end())
+			{
+				eventEdit.editIndex = newWaypoint - context.score.waypoints.begin();
+				eventEdit.editWaypointName = newWaypoint->waypoint_name;
+				eventEdit.editEventType = EventType::Waypoint;
+				ImGui::OpenPopup("edit_event");
+			}
 			newWaypointCreated = false;
 		}
 

@@ -232,6 +232,9 @@ namespace MikuMikuWorld
 
 		void lerpSpeedChanges(const int division);
 
+		/// @brief Keep the selected layer valid after the list of layers was replaced by another one
+		void clampSelectedLayer();
+
 		void undo();
 		void redo();
 		void pushHistory(std::string_view description, const Score &prev, const Score &current);

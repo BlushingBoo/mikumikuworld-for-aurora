@@ -3508,17 +3508,28 @@ namespace MikuMikuWorld
 		{
 			if (layerIndex >= 0)
 			{
-				context.score.layers[layerIndex].layer_name = getUniqueLayerName(context.score, layerName, layerIndex);
-				context.score.layers[layerIndex].note_speed = layerNoteSpeed;
+				const std::string uniqueName = getUniqueLayerName(context.score, layerName, layerIndex);
+				const Layer &layer = context.score.layers[layerIndex];
+
+				// Don't leave an undo step behind when nothing was changed
+				if (layer.layer_name != uniqueName || layer.note_speed != layerNoteSpeed)
+				{
+					Score prev = context.score;
+					context.score.layers[layerIndex].layer_name = uniqueName;
+					context.score.layers[layerIndex].note_speed = layerNoteSpeed;
+					context.pushHistory("Edit layer", prev, context.score);
+				}
 				layerIndex = -1;
 			}
 			else
 			{
+				Score prev = context.score;
 				std::string uniqueName = getUniqueLayerName(context.score, layerName);
 				context.score.layers.push_back(Layer{
 					uniqueName,
 					layerNoteSpeed
 				});
+				context.pushHistory("Create layer", prev, context.score);
 				layerName.clear();
 				layerNoteSpeed.clear();
 			}
@@ -3553,8 +3564,6 @@ namespace MikuMikuWorld
 			ImGui::SetNextItemWidth(-1); // Match the dialog width
 			if (ImGui::InputText("##layer_note_speed", &layerNoteSpeed))
 			{
-				Score prev = context.score;
-
 				// Note speed validation
 
 				if (layerNoteSpeed.size() > 4)
@@ -3585,8 +3594,6 @@ namespace MikuMikuWorld
 						layerNoteSpeed.clear();
 					}
 				}
-
-				context.pushHistory("Change layer note speed", prev, context.score);
 			}
 
 			const auto padding = ImGui::GetStyle().WindowPadding;
@@ -3660,10 +3667,12 @@ namespace MikuMikuWorld
 			if (ImGui::Button(getString("create_waypoint"), ImVec2(-1, waypointButtonHeight)))
 			{
 				// TODO: store the waypoints in a set with a custom comparator instead of sorting the vector after each addition.
+				Score prev = context.score;
 				context.score.waypoints.emplace_back(Waypoint{.waypoint_name = "New Waypoint",
 															  .tick = context.cursorTick,
 															  .waypoint_control_position = {ImGui::GetWindowPos().x, ImGui::GetCursorScreenPos().y - 120}});
 				std::ranges::sort(context.score.waypoints, {}, &Waypoint::tick);
+				context.pushHistory("Create waypoint", prev, context.score);
 				timeline.newWaypointCreated = true;
 			}
 			ImGui::EndDisabled();

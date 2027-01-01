@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <unordered_map>
 #include <vector>
 
@@ -2782,11 +2783,18 @@ namespace MikuMikuWorld
 		pushHistory("Lerp speed changes", prev, score);
 	}
 
+	void ScoreContext::clampSelectedLayer()
+	{
+		const int lastLayer = std::max(0, static_cast<int>(score.layers.size()) - 1);
+		selectedLayer = std::clamp(selectedLayer, 0, lastLayer);
+	}
+
 	void ScoreContext::undo()
 	{
 		if (history.hasUndo())
 		{
 			score = history.undo();
+			clampSelectedLayer();
 			clearSelection();
 
 			UI::setWindowTitle((workingData.filename.size()
@@ -2804,6 +2812,7 @@ namespace MikuMikuWorld
 		if (history.hasRedo())
 		{
 			score = history.redo();
+			clampSelectedLayer();
 			clearSelection();
 
 			UI::setWindowTitle((workingData.filename.size()
