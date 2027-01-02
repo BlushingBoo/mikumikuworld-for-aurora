@@ -36,6 +36,8 @@ namespace MikuMikuWorld::Live
 		constexpr size_t MAX_SEND = 1'500'000;
 		constexpr size_t MAX_ENTRIES = 100;
 		constexpr size_t MAX_MAIL = 8;
+		/// @brief Someone who was away for so long has come anew, and didn't just lose the connection
+		constexpr double NEW_VISIT = 600'000;
 		constexpr size_t MAX_UNPACKED = 200'000'000;
 
 		double now()
@@ -123,7 +125,7 @@ namespace MikuMikuWorld::Live
 			if (reply.status >= 200 && reply.status < 300)
 				return Why::None;
 			const std::string why = text(answer, "why");
-			return why == "gone" ? Why::Gone : why == "full" ? Why::Full : why == "left" ? Why::Left :
+			return why == "gone" ? Why::Gone : why == "full" ? Why::Full : why == "left" ? Why::Left : why == "kicked" ? Why::Kicked :
 			       why == "database" ? Why::Database : reply.status >= 500 ? Why::Offline : Why::Other;
 		}
 
@@ -163,7 +165,9 @@ namespace MikuMikuWorld::Live
 			Join,
 			Sync,
 			Save,
-			Leave
+			Leave,
+			Host,
+			Kick
 		};
 		struct Request
 		{
@@ -307,10 +311,49 @@ namespace MikuMikuWorld::Live
 		return std::nullopt;
 	}
 
+	// ---- Visits --------------------------------------------------------------------------------------------------
+
+	void Visits::see(const std::string& id, const std::string& me, double now)
+	{
+		Visit& visit = known[id];
+		if (now - visit.seen > NEW_VISIT)
+			visit.mes.clear();
+		visit.mes.insert(me);
+		visit.seen = now;
+	}
+
+	std::pair<Visits::Kind, const Before*> Visits::of(const std::string& id, const BeforeList& before) const
+	{
+		const auto visit = known.find(id);
+		const Before* first = nullptr;
+		if (visit != known.end())
+			for (const auto& [me, chart] : before)
+			{
+				if (!visit->second.mes.contains(me))
+					continue;
+				if (!chart)
+					return { Kind::Unknown, nullptr };
+				if (!first || chart->at < first->at)
+					first = &*chart;
+			}
+		return { first ? Kind::Known : Kind::NoEdits, first };
+	}
+
+	void Visits::early(const std::vector<Person>& people, BeforeList& before) const
+	{
+		for (const auto& person : people)
+		{
+			const auto visit = known.find(person.id);
+			if ((visit == known.end() || !visit->second.mes.contains(person.me)) &&
+			    std::ranges::find(before, person.me, &BeforeList::value_type::first) == before.end())
+				before.push_back({ person.me, std::nullopt });
+		}
+	}
+
 	// ---- Session -------------------------------------------------------------------------------------------------
 
-	Session::Session(Address address, std::unique_ptr<Transport> transport)
-	    : address{ std::move(address) }, me{ makeId(16) }, link{ Link::open(std::move(transport)) },
+	Session::Session(Address address, std::unique_ptr<Transport> transport, std::string known)
+	    : address{ std::move(address) }, me{ makeId(16) }, key{ isRoom(known) ? std::move(known) : makeId(22) }, link{ Link::open(std::move(transport)) },
 	      post{ { [this](const std::string& to, const json& letter)
 	              {
 		              mail.push_back({ { "to", to }, { "body", dump(letter) } });
@@ -324,28 +367,66 @@ namespace MikuMikuWorld::Live
 	Session::~Session()
 	{
 		if (state == State::On)
-			leave();
+			leave(false);
 		link->close();
 	}
 
 	std::unique_ptr<Session> Session::start(const Address& address, std::unique_ptr<Transport> transport, Score score,
 	                                        const std::optional<Song>& song, const std::string& name)
 	{
-		std::unique_ptr<Session> session{ new Session({ address.server, makeId(22) }, std::move(transport)) };
-		session->starting = true;
+		std::unique_ptr<Session> session{ new Session({ address.server, makeId(22) }, std::move(transport), "") };
+		session->starting = session->host = true;
 		session->name = name;
 		session->doc.emplace(score, song, 0, session->me);
 		session->link->ask(Link::Purpose::Start,
-		                   [room = session->address.room, me = session->me, name, song, score = std::move(score)]
-		                   { return dump({ { "op", "create" }, { "room", room }, { "me", me }, { "name", name }, { "doc", encode(pack(score, song)) } }); });
+		                   [body = session->request("create"), name, song, score = std::move(score)]() mutable
+		                   {
+			                   body["name"] = name;
+			                   body["doc"] = encode(pack(score, song));
+			                   return dump(body);
+		                   });
 		return session;
 	}
 
-	std::unique_ptr<Session> Session::join(const Address& address, std::unique_ptr<Transport> transport)
+	std::unique_ptr<Session> Session::join(const Address& address, std::unique_ptr<Transport> transport, const std::string& key,
+	                                       const Session* earlier)
 	{
-		std::unique_ptr<Session> session{ new Session(address, std::move(transport)) };
-		session->link->ask(Link::Purpose::Join, json{ { "op", "join" }, { "room", address.room }, { "me", session->me } });
+		std::unique_ptr<Session> session{ new Session(address, std::move(transport), key) };
+		if (earlier && earlier->doc)
+		{
+			session->visits = earlier->visits;
+			session->earlierBefore = earlier->doc->before;
+		}
+		session->link->ask(Link::Purpose::Join, session->request("join"));
 		return session;
+	}
+
+	json Session::request(const char* op) const
+	{
+		return { { "op", op }, { "room", address.room }, { "me", me }, { "key", key } };
+	}
+
+	void Session::makeHost(const std::string& whom)
+	{
+		json body = request("host");
+		body["whom"] = whom;
+		link->ask(Link::Purpose::Host, body);
+	}
+
+	void Session::kick(const std::string& whom)
+	{
+		json body = request("kick");
+		body["whom"] = whom;
+		link->ask(Link::Purpose::Kick, body);
+	}
+
+	std::optional<Session::Outcome> Session::nextOutcome()
+	{
+		if (outcomes.empty())
+			return std::nullopt;
+		const Outcome outcome = outcomes.front();
+		outcomes.pop_front();
+		return outcome;
 	}
 
 	void Session::update(const Here& here, double wish)
@@ -381,7 +462,9 @@ namespace MikuMikuWorld::Live
 						name = shortened(answer->body, "name", 200);
 						seq = static_cast<int64_t>(number(answer->body, "seq"));
 						doc.emplace(unpack(packed), songFrom(packed), std::clamp(static_cast<int>(number(answer->body, "slot")), 0, SLOTS - 1), me);
+						doc->before = std::move(earlierBefore);
 						// The saved chart may be older than the last edits
+						doc->replaying = true;
 						due = now();
 						break;
 					}
@@ -400,6 +483,23 @@ namespace MikuMikuWorld::Live
 
 					case Link::Purpose::Leave:
 						break;
+
+					case Link::Purpose::Host:
+					case Link::Purpose::Kick:
+					{
+						const bool isKick = answer->purpose == Link::Purpose::Kick;
+						Outcome outcome{ isKick ? Outcome::Kind::Kick : Outcome::Kind::Host, answer->why == Why::None };
+						if (outcome.done)
+						{
+							outcome.missing = truth(answer->body, "missing");
+							outcome.address = truth(answer->body, "address");
+							// The next answer has everything from before they went
+							caughtUp = caughtUp && !isKick;
+						}
+						outcomes.push_back(outcome);
+						tell();
+						break;
+					}
 				}
 			}
 			catch (const std::exception&)
@@ -429,8 +529,12 @@ namespace MikuMikuWorld::Live
 		for (const auto& entry : waitingEntries())
 			entries.push_back(toJson(entry));
 		asking = true;
-		link->ask(Link::Purpose::Sync, json{ { "op", "sync" }, { "room", address.room }, { "me", me }, { "since", seq },
-		                                     { "here", place }, { "entries", std::move(entries) }, { "mail", json(std::vector<json>(mail.begin(), mail.begin() + static_cast<std::ptrdiff_t>(mailSent))) } });
+		json body = request("sync");
+		body["since"] = seq;
+		body["here"] = place;
+		body["entries"] = std::move(entries);
+		body["mail"] = std::vector<json>(mail.begin(), mail.begin() + static_cast<std::ptrdiff_t>(mailSent));
+		link->ask(Link::Purpose::Sync, body);
 	}
 
 	std::vector<Entry> Session::waitingEntries() const
@@ -471,12 +575,16 @@ namespace MikuMikuWorld::Live
 			lastAction = now();
 		lastHere = shown;
 
+		hosts = answer.contains("host");
+		host = truth(answer, "host");
 		people.clear();
 		for (const auto& p : list)
 		{
 			const json& here = p.at("here");
 			Person person;
 			person.me = text(p, "me");
+			person.id = text(p, "id");
+			person.host = truth(p, "host");
 			person.slot = std::clamp(static_cast<int>(number(p, "slot")), 0, SLOTS - 1);
 			if (here.is_object())
 			{
@@ -508,8 +616,13 @@ namespace MikuMikuWorld::Live
 				due = now();
 				return;
 			}
+			doc->replaying = false;
+			visits.early(people, doc->before);
 			state = State::On;
 		}
+		for (const auto& person : people)
+			visits.see(person.id, person.me, now());
+		caughtUp = caughtUp || seq >= last;
 		// One of those present saves for everyone
 		if (truth(answer, "long") && seq == last && heldBack.empty() &&
 		    std::ranges::all_of(people, [this](const Person& p) { return p.slot > getSlot(); }))
@@ -546,8 +659,12 @@ namespace MikuMikuWorld::Live
 			return;
 		saving = true;
 		link->ask(Link::Purpose::Save,
-		          [room = address.room, me = me, seq = seq, score = doc->agreed, song = doc->agreedSong]
-		          { return dump({ { "op", "save" }, { "room", room }, { "me", me }, { "seq", seq }, { "doc", encode(pack(score, song)) } }); });
+		          [body = request("save"), seq = seq, score = doc->agreed, song = doc->agreedSong]() mutable
+		          {
+			          body["seq"] = seq;
+			          body["doc"] = encode(pack(score, song));
+			          return dump(body);
+		          });
 	}
 
 	Doc::News Session::receive(bool busy)
@@ -555,19 +672,11 @@ namespace MikuMikuWorld::Live
 		Doc::News news;
 		if (heldBack.empty() || !doc)
 			return news;
-		std::vector<Entry> ready;
+		// Messages don't touch the chart, so they needn't wait for it
 		if (busy)
-		{
-			// Messages don't touch the chart, so they needn't wait for it
-			std::vector<Entry> later;
-			for (auto& e : heldBack)
-				(e.change.is_object() && e.change.contains("chat") ? ready : later).push_back(std::move(e));
-			heldBack = std::move(later);
-		}
-		else
-		{
-			ready.swap(heldBack);
-		}
+			return doc->receive(heldBack, true);
+		std::vector<Entry> ready;
+		ready.swap(heldBack);
 		return doc->receive(ready);
 	}
 
@@ -611,7 +720,7 @@ namespace MikuMikuWorld::Live
 		return still < 30'000 ? quick() : std::max(CALM, quick());
 	}
 
-	void Session::leave()
+	void Session::leave(bool forGood)
 	{
 		if (left)
 			return;
@@ -623,7 +732,11 @@ namespace MikuMikuWorld::Live
 			if (doc && state == State::On)
 				for (const auto& entry : waitingEntries())
 					entries.push_back(toJson(entry));
-			link->ask(Link::Purpose::Leave, json{ { "op", "leave" }, { "room", address.room }, { "me", me }, { "entries", std::move(entries) } });
+			json body = request("leave");
+			body["entries"] = std::move(entries);
+			if (forGood)
+				body["bye"] = true;
+			link->ask(Link::Purpose::Leave, body);
 		}
 		end(Why::None);
 	}

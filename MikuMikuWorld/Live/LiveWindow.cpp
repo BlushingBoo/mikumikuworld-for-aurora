@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <ctime>
 
 #include "ImGui/imgui.h"
@@ -34,6 +35,7 @@ namespace MikuMikuWorld::Live
 				case Why::None: return "";
 				case Why::Gone: return getString("live_gone");
 				case Why::Full: return getString("live_full");
+				case Why::Kicked: return getString("live_kicked");
 				case Why::Database: return getString("live_database");
 				default: return getString("live_failed");
 			}
@@ -56,6 +58,23 @@ namespace MikuMikuWorld::Live
 			ImGui::Dummy({ size, height });
 			ImGui::SameLine();
 			ImGui::AlignTextToFramePadding();
+		}
+
+		/// @brief A text with somebody's name in it
+		std::string named(const char* key, const std::string& name, const char* mark = "{name}")
+		{
+			std::string text = getString(key);
+			if (const size_t at = text.find(mark); at != std::string::npos)
+				text.replace(at, std::strlen(mark), name);
+			return text;
+		}
+
+		/// @brief The crown behind the name of the host
+		void drawCrown()
+		{
+			ImGui::SameLine();
+			ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.3f, 1.0f), "%s", ICON_FA_CROWN);
+			UI::tooltip(getString("live_host"));
 		}
 
 		std::string timeOf(double at)
@@ -156,9 +175,10 @@ namespace MikuMikuWorld::Live
 		std::string tip;
 		if (status == Editor::Status::On || status == Editor::Status::Interrupted)
 		{
-			tip = nameOf(live.getSlot(), config.liveName) + " (" + getString("live_you") + ")";
+			const std::string crown = std::string(" ") + ICON_FA_CROWN;
+			tip = nameOf(live.getSlot(), config.liveName) + " (" + getString("live_you") + ")" + (live.isHost() ? crown : "");
 			for (const auto& person : live.getPeople())
-				tip += "\n" + nameOf(person.slot, person.here.name);
+				tip += "\n" + nameOf(person.slot, person.here.name) + (person.host ? crown : "");
 			if (status == Editor::Status::Interrupted)
 				tip += std::string("\n") + getString("live_offline");
 		}
@@ -199,11 +219,12 @@ namespace MikuMikuWorld::Live
 		const bool needsSong = live.needsSongFile() || live.hasSongSaveFailed();
 		open = open || (needsSong && !neededSong);
 		neededSong = needsSong;
-		if (live.notice != lastNotice)
+		if (live.getNoticeCount() != lastNotice)
 		{
-			lastNotice = live.notice;
+			lastNotice = live.getNoticeCount();
 			noticeUntil = ImGui::GetTime() + STAY;
 		}
+		drawQuestion();
 		if (!open)
 			return;
 
@@ -247,8 +268,8 @@ namespace MikuMikuWorld::Live
 				hint(linkError.c_str(), true);
 			else if (live.getWhy() != Why::None)
 				hint(describe(live.getWhy()), true);
-			else if (!live.notice.empty() && ImGui::GetTime() < noticeUntil)
-				hint(getString(live.notice), true);
+			else if (ImGui::GetTime() < noticeUntil)
+				hint(live.getNotice().c_str(), true);
 			hint(getString("live_song_hint"));
 		}
 		else
@@ -265,6 +286,8 @@ namespace MikuMikuWorld::Live
 			ImGui::InputText("##live_own_link", &shown, ImGuiInputTextFlags_ReadOnly | ImGuiInputTextFlags_AutoSelectAll);
 
 			drawPeople(live, context, timeline);
+			if (live.isGuest())
+				hint(getString("live_host_hint"));
 			if (status == Editor::Status::Interrupted)
 				hint(getString("live_offline"), true);
 			if (const auto progress = live.getSongProgress())
@@ -311,26 +334,114 @@ namespace MikuMikuWorld::Live
 			live.setSongFile(dialog.outputFilename);
 	}
 
+	void Window::askToKick(Editor& live, const Person& person)
+	{
+		Question question{ .text = named("live_kick_ask", nameOf(person.slot, person.here.name)), .yes = getString("live_kick"), .no = getString("cancel") };
+		const auto [kind, before] = live.getBefore(person);
+		if (before)
+		{
+			const std::string time = timeOf(before->at);
+			question.option = getString("live_back") + (time.empty() ? "" : " (" + time + ")");
+		}
+		question.hint = getString(before ? "live_back_hint" : kind == Visits::Kind::NoEdits ? "live_back_none" : "live_back_unknown");
+		question.answered = [&live, person](bool isYes, bool isOptionSet)
+		{
+			if (isYes)
+				live.kick(person, isOptionSet);
+		};
+		ask(std::move(question));
+	}
+
+	void Window::drawQuestion()
+	{
+		if (questions.empty())
+			return;
+		const std::string title = std::string(getString("live")) + "###live_question";
+		if (!ImGui::IsPopupOpen(title.c_str()))
+		{
+			isOptionSet = false;
+			ImGui::OpenPopup(title.c_str());
+		}
+		const ImGuiViewport* viewport = ImGui::GetMainViewport();
+		ImGui::SetNextWindowPos(viewport->GetWorkCenter(), ImGuiCond_Always, { 0.5f, 0.5f });
+		ImGui::SetNextWindowSize({ ImGui::GetFontSize() * 28, 0 }, ImGuiCond_Always);
+		ImGui::SetNextWindowViewport(viewport->ID);
+		if (!ImGui::BeginPopupModal(title.c_str(), nullptr, ImGuiWindowFlags_NoResize))
+			return;
+		const Question& question = questions.front();
+		ImGui::PushTextWrapPos(0.0f);
+		ImGui::TextUnformatted(question.text.c_str());
+		ImGui::Spacing();
+		if (!question.option.empty())
+		{
+			ImGui::Checkbox("##option", &isOptionSet);
+			ImGui::SameLine();
+			ImGui::TextUnformatted(question.option.c_str());
+			if (ImGui::IsItemClicked())
+				isOptionSet = !isOptionSet;
+		}
+		ImGui::PopTextWrapPos();
+		if (!question.hint.empty())
+			hint(question.hint.c_str());
+		ImGui::Spacing();
+
+		const ImVec2 size{ (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f, 0 };
+		const bool isYes = ImGui::Button(question.yes.c_str(), size);
+		ImGui::SameLine();
+		const bool isNo = ImGui::Button(question.no.c_str(), size) || (question.canEscape && ImGui::IsKeyPressed(ImGuiKey_Escape));
+		if (isYes || isNo)
+			ImGui::CloseCurrentPopup();
+		ImGui::EndPopup();
+		if (isYes || isNo)
+		{
+			// What follows may ask something else
+			const auto answered = std::move(questions.front().answered);
+			questions.pop_front();
+			if (answered)
+				answered(isYes, isOptionSet);
+		}
+	}
+
 	void Window::drawPeople(Editor& live, ScoreContext& context, ScoreEditorTimeline& timeline)
 	{
 		ImGui::Spacing();
 		drawDot(colorOf(live.getSlot()));
 		ImGui::TextUnformatted((nameOf(live.getSlot(), config.liveName) + " (" + getString("live_you") + ")").c_str());
+		if (live.isHost())
+			drawCrown();
 		for (const auto& person : live.getPeople())
 		{
 			ImGui::PushID(person.me.c_str());
 			drawDot(colorOf(person.slot));
-			const float button = ImGui::CalcTextSize(getString("live_goto")).x + ImGui::GetStyle().FramePadding.x * 2;
-			const float right = ImGui::GetContentRegionMax().x - button;
+			// The host may be here a second time
+			const bool canOrder = live.isHost() && !person.host;
+			const float button = ImGui::GetFrameHeight() * 1.2f, gap = ImGui::GetStyle().ItemInnerSpacing.x;
+			const float right = ImGui::GetContentRegionMax().x - button * (canOrder ? 3 : 1) - gap * (canOrder ? 2 : 0);
 			const ImVec2 at = ImGui::GetCursorScreenPos();
 			ImGui::PushClipRect(at, { ImGui::GetWindowPos().x + right - 4, at.y + ImGui::GetFrameHeight() }, true);
-			ImGui::TextUnformatted(nameOf(person.slot, person.here.name).c_str());
+			const std::string name = nameOf(person.slot, person.here.name);
+			ImGui::TextUnformatted(name.c_str());
+			if (person.host)
+				drawCrown();
 			ImGui::PopClipRect();
 			ImGui::SameLine(right);
-			if (ImGui::Button(getString("live_goto")))
+			if (ImGui::Button(ICON_FA_MAP_MARKER_ALT, { button, 0 }))
 			{
 				timeline.setPlaying(context, false);
 				timeline.scrollTimeline(context, person.here.tick);
+			}
+			UI::tooltip(getString("live_goto"));
+			if (canOrder)
+			{
+				ImGui::SameLine(0, gap);
+				if (ImGui::Button(ICON_FA_CROWN, { button, 0 }))
+					ask({ .text = named("live_host_ask", name), .yes = getString("live_host_give"), .no = getString("cancel"),
+					      .answered = [&live, person](bool isYes, bool) { if (isYes) live.makeHost(person); } });
+				UI::tooltip(getString("live_host_give"));
+				ImGui::SameLine(0, gap);
+				if (ImGui::Button(ICON_FA_USER_TIMES, { button, 0 }))
+					askToKick(live, person);
+				UI::tooltip(getString("live_kick"));
 			}
 			ImGui::PopID();
 		}
@@ -662,7 +773,8 @@ namespace MikuMikuWorld::Live
 			for (const auto& line : lines)
 				if (fresh.contains(line.id))
 					shown.push_back(&line);
-		if (shown.empty())
+		const bool hasNotice = ImGui::GetTime() < noticeUntil;
+		if (shown.empty() && !hasNotice)
 			return;
 		if (shown.size() > AT_ONCE)
 			shown.erase(shown.begin(), shown.end() - AT_ONCE);
@@ -681,6 +793,8 @@ namespace MikuMikuWorld::Live
 		                 ImGuiWindowFlags_NoFocusOnAppearing);
 		UI::keepAbovePanels();
 		drawLines(shown, width - pad * 3);
+		if (hasNotice)
+			hint(live.getNotice().c_str(), true);
 		ImGui::End();
 		ImGui::PopStyleColor();
 		ImGui::PopStyleVar(4);

@@ -354,6 +354,26 @@ live_failed,Không thể kết nối. Hãy thử lại.
 live_join,Tham gia
 live_song_loading,Đang nhận bài hát…
 live_song_again,Thử lại
+live_kicked,Chủ phòng đã mời bạn ra khỏi chart chung này. Bạn vẫn giữ bản sao của mình.
+live_host,Chủ phòng
+live_host_hint,Chỉ chủ phòng (người có vương miện) mới đổi được bài hát hoặc mở chart khác cho mọi người.
+live_host_give,Chuyển chủ phòng
+live_host_ask,Chuyển quyền chủ phòng cho {name}? Khi đó chỉ người này đổi được bài hát và mời người khác ra.
+live_host_given,{name} hiện là chủ phòng
+live_host_now,Bây giờ bạn là chủ phòng
+live_not_here,{name} không còn ở đây
+live_kick,Mời ra khỏi phiên
+live_kick_ask,Mời {name} ra? Người này không thể quay lại bằng liên kết này, kể cả với tên khác.
+live_kick_done,Đã mời {name} ra
+live_back,Đưa chart về như trước thay đổi đầu tiên của người này
+live_back_hint,Những gì bạn và người khác làm từ đó cũng bị hoàn lại. Bạn có thể hoàn tác việc này.
+live_back_none,Người này chưa thay đổi gì trong chart.
+live_back_unknown,Người này có mặt trước bạn nên không có bản chart cũ hơn để quay lại.
+live_song_host,Chỉ chủ phòng mới đổi được bài hát. Nếu tiếp tục, bạn sẽ rời chart chung và làm tiếp trên bản sao của mình.
+live_go_on,Rời và tiếp tục
+live_chart_all,Giờ mọi người trong phiên đều mở chart này
+live_chart_to,Chủ phòng đã mở chart khác: {name}
+live_chart_skip,Không, tiếp tục
 live_open_song,Mở bài hát
 live_status_off,Ngoại tuyến
 live_status_on,Đã kết nối
@@ -374,5 +394,8 @@ live_song_folder,Thư mục bài hát
 live_song_waiting,Có người ở đây có thể gửi cho bạn bài hát của chart này:
 live_song_save,Chọn nơi lưu
 live_song_unsaved,Không thể lưu bài hát vào đó. Hãy chọn nơi khác:
+live_kick_same,Đã mời {name} ra, nhưng chỉ chặn được trình chỉnh sửa của họ: địa chỉ internet không rõ hoặc trùng với của bạn.
+live_leave_ask,Chỉ chủ phòng mới mở được chart khác cho mọi người. Nếu tiếp tục, bạn sẽ rời chart chung.
+live_chart_new,Chủ phòng đã mở chart khác: {name}. Bạn có muốn lưu chart trước đó ({old}) không?
 chat_reset,Đưa trò chuyện về dòng thời gian
 live_song_failed,Không thể gửi trực tiếp bài hát. Hãy thử lại hoặc tự mở tệp:

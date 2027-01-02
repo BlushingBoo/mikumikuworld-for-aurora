@@ -11,6 +11,7 @@
 #include "../File.h"
 #include "../IO.h"
 #include "../Localization.h"
+#include "../UI.h"
 
 namespace MikuMikuWorld::Live
 {
@@ -73,7 +74,34 @@ namespace MikuMikuWorld::Live
 		}
 	}
 
-	Editor::~Editor() { stop(); }
+	namespace
+	{
+		const std::string& keyFor(const std::string& room)
+		{
+			static const std::string none;
+			const auto known = std::ranges::find(config.liveKeys, room, &std::pair<std::string, std::string>::first);
+			return known == config.liveKeys.end() ? none : known->second;
+		}
+
+		void keepKey(const std::string& room, const std::string& key)
+		{
+			auto& keys = config.liveKeys;
+			std::erase_if(keys, [&room](const auto& known) { return known.first == room; });
+			keys.insert(keys.begin(), { room, key });
+			if (keys.size() > config.MAX_LIVE_KEYS)
+				keys.resize(config.MAX_LIVE_KEYS);
+		}
+	}
+
+	Editor::~Editor() { stop(false); }
+
+	void Editor::notify(const char* key, const std::string& name)
+	{
+		notice = getString(key);
+		if (const size_t at = notice.find("{name}"); at != std::string::npos)
+			notice.replace(at, 6, name);
+		++noticeCount;
+	}
 
 	Editor::Status Editor::getStatus() const
 	{
@@ -114,7 +142,6 @@ namespace MikuMikuWorld::Live
 			return;
 		}
 		why = Why::None;
-		notice.clear();
 		Converter::mendLayerKeys(context.score);
 		converter.emplace([note = Id{ 1 }, other = OTHER_ID_BASE](bool isNote) mutable { return isNote ? note++ : other++; });
 		baseline = {};
@@ -135,9 +162,8 @@ namespace MikuMikuWorld::Live
 		if (session || next || !hooks.mayReplace())
 			return;
 		why = Why::None;
-		notice.clear();
 		joinRevision = context.history.revision;
-		next = Session::join(address, makeTransport(address.server));
+		next = Session::join(address, makeTransport(address.server), keyFor(address.room));
 	}
 
 	void Editor::begin()
@@ -147,6 +173,8 @@ namespace MikuMikuWorld::Live
 		context.takeStep = [this](const MikuMikuWorld::Score& from, const MikuMikuWorld::Score& to) { takeStep(from, to); };
 		session->songFile = [this](const std::string& song) { return openSong && openSong->id == song ? songFile : std::string{}; };
 		config.liveLastLink = getLink();
+		keepKey(session->getAddress().room, session->getKey());
+		wasHost = session->isHost();
 		++chatRevision;
 	}
 
@@ -155,15 +183,19 @@ namespace MikuMikuWorld::Live
 		if (context.takeStep)
 		{
 			// Back in the chart that was already open
-			joined->doc->takeOver(*session->doc);
+			const bool isOther = joined->doc->takeOver(*session->doc);
+			const std::string name = joined->getName();
 			session = std::move(joined);
 			begin();
-			show(session->doc->view());
+			if (isOther)
+				openOtherChart(name);
+			else
+				show(session->doc->view());
 			return;
 		}
 		if (context.history.revision != joinRevision && !hooks.mayReplace())
 		{
-			joined->leave();
+			joined->leave(true);
 			return;
 		}
 		const std::string lastSong = context.workingData.musicFilename;
@@ -171,22 +203,29 @@ namespace MikuMikuWorld::Live
 		suggestedName = joined->getName();
 		session = std::move(joined);
 		converter.emplace(nullptr);
-		songFile.clear();
-		openSong.reset();
-		wantedSong.reset();
-		missingSong.reset();
-		ownSong = false;
+		forgetSong();
 		earlierSong = lastSong;
 		begin();
 		show(session->doc->view());
 	}
 
-	void Editor::stop()
+	void Editor::forgetSong()
+	{
+		songFile.clear();
+		openSong.reset();
+		wantedSong.reset();
+		missingSong.reset();
+		ownSong = false;
+		songTarget.clear();
+		retrySong();
+	}
+
+	void Editor::stop(bool forGood)
 	{
 		if (session)
-			session->leave();
+			session->leave(forGood);
 		if (next)
-			next->leave();
+			next->leave(forGood);
 		session.reset();
 		next.reset();
 		converter.reset();
@@ -197,32 +236,190 @@ namespace MikuMikuWorld::Live
 		retrySong();
 		baseline = {};
 		selections.clear();
+		isReplaced = wasHost = false;
+		orders.clear();
+		rollBackTo.reset();
 		++chatRevision;
 	}
 
-	void Editor::leave()
+	void Editor::leave(bool forGood)
 	{
 		sendEdits(false);
-		stop();
+		stop(forGood);
 		why = Why::None;
-		notice.clear();
 	}
 
-	void Editor::leaveForAnotherChart()
+	void Editor::beforeAnotherChart(bool leaveAnyway)
 	{
 		suggestedName.clear();
 		if (!session && !next)
 			return;
+		if (isHost() && !leaveAnyway)
+		{
+			sendEdits(false);
+			return;
+		}
+		leaveWithCopy();
+	}
+
+	void Editor::leaveWithCopy()
+	{
 		const bool wasIn = context.takeStep != nullptr;
 		leave();
 		if (wasIn)
-			notice = "live_left";
+			notify("live_left");
+	}
+
+	void Editor::shareOtherChart()
+	{
+		isReplaced = false;
+		const bool wasUpToDate = context.upToDate;
+		rollBackTo.reset();
+		forgetSong();
+		songFile = context.workingData.musicFilename;
+		openSong = wantedSong = identifySong(songFile);
+
+		Converter::mendLayerKeys(context.score);
+		Converter plain{ [note = Id{ 1 }, other = OTHER_ID_BASE](bool isNote) mutable { return isNote ? note++ : other++; } };
+		const Score chart = plain.toLive(context.score, Converter::toLife(context.workingData.life), exact(context.workingData.musicOffset), {});
+		const std::string name = IO::File::getFilenameWithoutExtension(context.workingData.filename);
+		session->doc->replace(chart, shorten(name.empty() ? "Chart" : name, 200), openSong);
+		session->sentSomething();
+
+		// From here on it has the numbers and the layer keys that everyone else gets to see
+		const Score view = session->doc->view();
+		for (size_t i = 0; i < context.score.layers.size() && i < view.layers.size(); ++i)
+			context.score.layers[i].key = view.layers[i].key;
+		converter.emplace([this](bool isNote) { return session->doc->newId(isNote); });
+		show(view);
+		if (wasUpToDate)
+		{
+			context.upToDate = true;
+			UI::setWindowTitle(name.empty() ? windowUntitled : IO::File::getFilename(context.workingData.filename));
+		}
+		if (!getPeople().empty())
+			notify("live_chart_all");
+	}
+
+	void Editor::openOtherChart(const std::string& name)
+	{
+		OldChart old{ context.score, context.workingData, IO::File::getFilenameWithoutExtension(context.workingData.filename) };
+		if (old.name.empty())
+			old.name = suggestedName;
+		// The first tempo and time signature are always there
+		old.isEmpty = baseline.objs.size() <= 2;
+		rollBackTo.reset();
+
+		const std::string lastSong = context.workingData.musicFilename;
+		const auto song = session->doc->song();
+		const bool isSameSong = song && wantedSong && song->id == wantedSong->id;
+		hooks.reset();
+		if (isSameSong)
+		{
+			// What is open stays, even if it is only one's own copy
+			songFile = lastSong;
+			if (!lastSong.empty())
+				hooks.openMusic(lastSong);
+		}
+		else
+		{
+			forgetSong();
+			earlierSong = lastSong;
+		}
+		suggestedName = IO::File::getFilenameWithoutExtension(name);
+		converter.emplace([this](bool isNote) { return session->doc->newId(isNote); });
+		show(session->doc->view());
+		if (old.isEmpty)
+			notify("live_chart_to", name);
+		if (hooks.replaced)
+			hooks.replaced(old, name);
+	}
+
+	const Person* Editor::findPerson(const std::string& id) const
+	{
+		const auto& people = getPeople();
+		const auto person = std::ranges::find(people, id, &Person::id);
+		return person == people.end() ? nullptr : &*person;
+	}
+
+	void Editor::makeHost(const Person& person)
+	{
+		// They may have got another connection since
+		const Person* now = findPerson(person.id);
+		const std::string name = nameOf(person.slot, person.here.name);
+		if (!now || !isHost())
+			return notify("live_not_here", name);
+		orders.push_back({ name });
+		session->makeHost(now->me);
+	}
+
+	void Editor::kick(const Person& person, bool rollBack)
+	{
+		const Person* now = findPerson(person.id);
+		const std::string name = nameOf(person.slot, person.here.name);
+		if (!now || !isHost())
+			return notify("live_not_here", name);
+		const Before* before = rollBack ? getBefore(person).second : nullptr;
+		orders.push_back({ name, before ? std::optional{ before->score } : std::nullopt });
+		session->kick(now->me);
+	}
+
+	std::pair<Visits::Kind, const Before*> Editor::getBefore(const Person& person) const
+	{
+		if (!session || !session->doc)
+			return { Visits::Kind::Unknown, nullptr };
+		return session->getVisits().of(person.id, session->doc->before);
+	}
+
+	void Editor::updateOrders(bool busy)
+	{
+		while (const auto outcome = session->nextOutcome())
+		{
+			if (orders.empty())
+				break;
+			Order order = std::move(orders.front());
+			orders.pop_front();
+			if (!outcome->done)
+				notify("live_failed");
+			else if (outcome->missing)
+				notify("live_not_here", order.name);
+			else if (outcome->kind == Session::Outcome::Kind::Host)
+				notify("live_host_given", order.name);
+			else
+				notify(outcome->address ? "live_kick_done" : "live_kick_same", order.name);
+			if (outcome->done && order.rollBack)
+				rollBackTo = std::move(order.rollBack);
+		}
+		if (rollBackTo && !busy && session->isCaughtUp())
+		{
+			const Score then = std::move(*rollBackTo);
+			rollBackTo.reset();
+			rollBack(then);
+		}
+		if (session->isHost() != wasHost)
+		{
+			wasHost = session->isHost();
+			if (wasHost)
+				notify("live_host_now");
+		}
+	}
+
+	void Editor::rollBack(const Score& then)
+	{
+		const MikuMikuWorld::Score last = context.score;
+		const int life = Converter::toLife(then.life);
+		const auto offset = static_cast<float>(then.musicOffset);
+		context.replaceScore(converter->toEditor(then, last), life, offset);
+		context.pushHistory("Roll back", last, context.score);
+		sendEdits(false);
+		if (hooks.changed)
+			hooks.changed();
 	}
 
 	void Editor::shutDown()
 	{
 		if (session || next)
-			leave();
+			leave(false);
 		Session::finish(2500);
 	}
 
@@ -263,7 +460,9 @@ namespace MikuMikuWorld::Live
 				if (time >= rejoinAt)
 				{
 					rejoinAt = time + std::chrono::seconds(5);
-					next = Session::join(session->getAddress(), makeTransport(session->getAddress().server));
+					// Orders that weren't answered are lost
+					orders.clear();
+					next = Session::join(session->getAddress(), makeTransport(session->getAddress().server), session->getKey(), session.get());
 				}
 			}
 		}
@@ -293,19 +492,25 @@ namespace MikuMikuWorld::Live
 
 		if (!session || !context.takeStep)
 			return;
+		if (isReplaced)
+			shareOtherChart();
 		converter->raiseCounters();
 		sendEdits(busy);
 		const Doc::News news = session->receive(busy);
-		if (news.chart)
+		if (news.newChart)
+			openOtherChart(*news.newChart);
+		else if (news.chart)
 			show(session->doc->view());
 		if (news.chat)
 			++chatRevision;
+		updateOrders(busy);
 		updateSong(busy);
 	}
 
 	void Editor::sendEdits(bool busy)
 	{
-		if (!session || !context.takeStep)
+		// Another chart isn't an edit of the one from before
+		if (!session || !context.takeStep || isReplaced)
 			return;
 		const double life = busy ? baseline.life : Converter::toLife(context.workingData.life);
 		const double offset = busy ? baseline.musicOffset : exact(context.workingData.musicOffset);
@@ -504,9 +709,9 @@ namespace MikuMikuWorld::Live
 			openSong = identifySong(songFile);
 			if (openSong && (!song || song->id != openSong->id))
 			{
-				if (missingSong)
+				if (missingSong || isGuest())
 				{
-					// With the shared song missing here, this is only one's own copy of it
+					// With the shared song missing here, this is only one's own copy of it. And only the host changes it.
 					ownSong = true;
 				}
 				else
@@ -534,6 +739,12 @@ namespace MikuMikuWorld::Live
 					hooks.openMusic(file);
 				}
 			}
+		}
+		if (!wanted && wantedSong)
+		{
+			// The host opened a chart without a song
+			forgetSong();
+			hooks.openMusic("");
 		}
 		const bool isMissing = wanted && !ownSong && (!openSong || openSong->id != wanted->id);
 		missingSong = isMissing ? wanted : std::nullopt;

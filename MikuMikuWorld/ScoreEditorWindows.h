@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include "InputBinding.h"
 #include "NotesPreset.h"
 #include "ScoreEditorTimeline.h"
@@ -23,6 +25,8 @@ namespace MikuMikuWorld
 		public:
 		std::string pendingLoadMusicFilename;
 		bool isPendingLoadMusic{};
+		/// @brief The song file that the person wants to have, which a shared chart may not allow
+		std::optional<std::string> chosenMusicFilename;
 		void update(ScoreContext &context);
 	};
 

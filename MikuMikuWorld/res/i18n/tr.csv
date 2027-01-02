@@ -354,6 +354,26 @@ live_failed,Bağlanılamadı. Tekrar dene.
 live_join,Katıl
 live_song_loading,Şarkı alınıyor…
 live_song_again,Tekrar dene
+live_kicked,Kurucu seni bu ortak charttan çıkardı. Kendi kopyan sende kalır.
+live_host,Kurucu
+live_host_hint,Şarkıyı değiştirmeyi ve herkes için başka bir chart açmayı yalnızca kurucu (taçlı kişi) yapabilir.
+live_host_give,Kuruculuğu devret
+live_host_ask,{name} kurucu olsun mu? O zaman şarkıyı yalnızca o değiştirebilir ve başkalarını yalnızca o çıkarabilir.
+live_host_given,Artık kurucu {name}
+live_host_now,Artık kurucu sensin
+live_not_here,{name} artık burada değil
+live_kick,Oturumdan çıkar
+live_kick_ask,{name} çıkarılsın mı? Bu bağlantıyla başka bir adla bile geri dönemez.
+live_kick_done,{name} çıkarıldı
+live_back,Chartı bu kişinin ilk değişikliğinden önceki hâline döndür
+live_back_hint,O zamandan beri senin ve diğerlerinin yaptıkları da geri alınır. Bunu geri alabilirsin.
+live_back_none,Bu kişi henüz chartta bir şey değiştirmedi.
+live_back_unknown,Bu kişi senden önce buradaydı, bu yüzden dönülecek daha eski bir chart yok.
+live_song_host,Şarkıyı yalnızca kurucu değiştirebilir. Devam edersen ortak charttan ayrılır ve kendi kopyanla sürdürürsün.
+live_go_on,Ayrıl ve devam et
+live_chart_all,Artık oturumdaki herkeste bu chart açık
+live_chart_to,Kurucu başka bir chart açtı: {name}
+live_chart_skip,Hayır, devam et
 live_open_song,Şarkı aç
 live_status_off,Çevrimdışı
 live_status_on,Bağlı
@@ -374,5 +394,8 @@ live_song_folder,Şarkı klasörü
 live_song_waiting,Buradaki biri sana bu chartın şarkısını gönderebilir:
 live_song_save,Nereye kaydedileceğini seç
 live_song_unsaved,Şarkı oraya kaydedilemedi. Başka bir yer seç:
+live_kick_same,{name} çıkarıldı ama yalnızca kullandığı editör engellendi: internet adresi bilinmiyor ya da seninkiyle aynı.
+live_leave_ask,Herkes için başka bir chartı yalnızca kurucu açabilir. Devam edersen ortak charttan ayrılırsın.
+live_chart_new,Kurucu başka bir chart açtı: {name}. Öncekini ({old}) kaydetmek ister misin?
 chat_reset,Sohbeti zaman çizelgesine geri taşı
 live_song_failed,Şarkı doğrudan gönderilemedi. Tekrar dene ya da dosyayı kendin aç:

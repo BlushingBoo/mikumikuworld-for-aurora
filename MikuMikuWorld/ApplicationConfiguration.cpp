@@ -163,6 +163,11 @@ namespace MikuMikuWorld
 			livePolling = std::clamp(jsonIO::tryGetValue<float>(live, "polling", 1.0f), 0.2f, 2.0f);
 			liveServer = jsonIO::tryGetValue<std::string>(live, "server", DEFAULT_LIVE_SERVER);
 			liveLastLink = jsonIO::tryGetValue<std::string>(live, "last_link", "");
+			liveKeys.clear();
+			if (live.contains("keys") && live["keys"].is_array())
+				for (const auto& entry : live["keys"])
+					if (entry.is_array() && entry.size() == 2 && entry[0].is_string() && entry[1].is_string() && liveKeys.size() < MAX_LIVE_KEYS)
+						liveKeys.emplace_back(entry[0].get<std::string>(), entry[1].get<std::string>());
 			songAskWhere = jsonIO::tryGetValue<bool>(live, "song_ask_where", false);
 			songFolder = jsonIO::tryGetValue<std::string>(live, "song_folder", "");
 			receivedSongs.clear();
@@ -509,6 +514,7 @@ namespace MikuMikuWorld
 			{ "polling", livePolling },
 			{ "server", liveServer },
 			{ "last_link", liveLastLink },
+			{ "keys", liveKeys },
 			{ "song_ask_where", songAskWhere },
 			{ "song_folder", songFolder },
 			{ "received_songs", receivedSongs },
@@ -671,6 +677,7 @@ namespace MikuMikuWorld
 		livePolling = 1.0f;
 		liveServer = DEFAULT_LIVE_SERVER;
 		liveLastLink = "";
+		liveKeys.clear();
 		songAskWhere = false;
 		songFolder.clear();
 		receivedSongs.clear();

@@ -220,6 +220,9 @@ namespace MikuMikuWorld
 		std::string liveServer{ DEFAULT_LIVE_SERVER };
 		/// @brief The invite link of the last shared chart
 		std::string liveLastLink;
+		/// @brief What the server knows one by in each shared chart, latest first. It keeps the role of the host, so nobody else should see it.
+		std::vector<std::pair<std::string, std::string>> liveKeys;
+		static constexpr size_t MAX_LIVE_KEYS = 20;
 		/// @brief Whether to choose a place for each song that others send, and not put them all in one folder
 		bool songAskWhere{ false };
 		/// @brief Where songs from others go. Empty for a folder next to the program.

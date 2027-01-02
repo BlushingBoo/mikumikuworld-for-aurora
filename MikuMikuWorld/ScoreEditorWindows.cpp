@@ -75,9 +75,7 @@ namespace MikuMikuWorld
 			const auto filePickResult = UI::addFileProperty(getString("music_file"), musicFileName);
 			if (filePickResult == 1 && musicFileName != context.workingData.musicFilename)
 			{
-				isPendingLoadMusic = true;
-				pendingLoadMusicFilename = musicFileName;
-				context.workingData.musicFilename = pendingLoadMusicFilename;
+				chosenMusicFilename = musicFileName;
 			}
 			else if (filePickResult == 2)
 			{
@@ -85,9 +83,7 @@ namespace MikuMikuWorld
 
 				if (fileDialog.openFile() == IO::FileDialogResult::OK)
 				{
-					pendingLoadMusicFilename = fileDialog.outputFilename;
-					isPendingLoadMusic = true;
-					context.workingData.musicFilename = pendingLoadMusicFilename;
+					chosenMusicFilename = fileDialog.outputFilename;
 				}
 			}
 

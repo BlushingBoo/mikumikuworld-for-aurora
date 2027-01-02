@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <deque>
 #include <map>
 #include <optional>
 #include <string>
@@ -31,6 +32,16 @@ namespace MikuMikuWorld::Live
 			Interrupted
 		};
 
+		/// @brief A chart that was open until the host opened another one
+		struct OldChart
+		{
+			MikuMikuWorld::Score score;
+			EditorScoreData data;
+			std::string name;
+			/// @brief There is nothing in it
+			bool isEmpty{};
+		};
+
 		/// @brief Something the rest of the program has to do
 		struct Hooks
 		{
@@ -38,6 +49,8 @@ namespace MikuMikuWorld::Live
 			std::function<bool()> mayReplace;
 			/// @brief Put an empty chart in place of the open one
 			std::function<void()> reset;
+			/// @brief The host has opened another chart. Gets the one from before, which is no longer open.
+			std::function<void(const OldChart& old, const std::string& name)> replaced;
 			/// @brief The chart has changed without the person doing anything
 			std::function<void()> changed;
 			std::function<void(const std::string& filename)> openMusic;
@@ -56,9 +69,15 @@ namespace MikuMikuWorld::Live
 		/// @brief Edit the chart behind an invite link together with others
 		void join(const Address& address);
 		/// @brief The chart stays here as one's own copy
-		void leave();
-		/// @brief Leave because another chart gets opened
-		void leaveForAnotherChart();
+		/// @param forGood A host hands over the role right away. Otherwise it is kept for a while.
+		void leave(bool forGood = true);
+		/// @brief Leave and go on with one's own copy, which a notice tells
+		void leaveWithCopy();
+		/// @brief Another chart is about to be opened. A host takes everyone along, anybody else leaves.
+		/// @param leaveAnyway Leave even as the host
+		void beforeAnotherChart(bool leaveAnyway);
+		/// @brief Another chart was opened. A host shares it with the next update, when its song is known as well.
+		void afterAnotherChart() { isReplaced = isHost(); }
 		/// @brief Leave because the program ends, and wait a moment for the last edits to be sent
 		void shutDown();
 
@@ -71,6 +90,20 @@ namespace MikuMikuWorld::Live
 		/// @brief Why the last attempt failed or the session ended
 		Why getWhy() const { return why; }
 		std::string getLink() const { return session ? session->getAddress().link() : ""; }
+
+		/// @brief Whether one is the host of a shared chart
+		bool isHost() const { return session && context.takeStep && session->isHost(); }
+		/// @brief Whether somebody else is, so that one can't change the song or open another chart without leaving
+		bool isGuest() const { return session && context.takeStep && session->hasHosts() && !session->isHost(); }
+		/// @brief Whether the song may be changed. That goes for one's own copy of a song that is missing here as well.
+		bool mayChangeSong() const { return !isGuest() || missingSong || ownSong; }
+		/// @brief Hand over the role of the host
+		void makeHost(const Person& person);
+		/// @brief Send someone away
+		/// @param rollBack Also go back to the chart from before their first edit
+		void kick(const Person& person, bool rollBack);
+		/// @brief What the chart was like before somebody's first edit
+		std::pair<Visits::Kind, const Before*> getBefore(const Person& person) const;
 
 		const std::vector<Person>& getPeople() const;
 		int getSlot() const { return session ? session->getSlot() : 0; }
@@ -106,8 +139,10 @@ namespace MikuMikuWorld::Live
 		std::string getSongFilename() const;
 		const std::string& getDefaultSongFolder() const { return hooks.songFolder; }
 
-		/// @brief A short notice for the status, such as that one has left because another chart was opened
-		std::string notice;
+		/// @brief A short notice, such as that one has left because another chart was opened
+		const std::string& getNotice() const { return notice; }
+		/// @brief Raised with every notice
+		int getNoticeCount() const { return noticeCount; }
 
 	  private:
 		ScoreContext& context;
@@ -123,6 +158,20 @@ namespace MikuMikuWorld::Live
 		Why why{};
 		int chatRevision{};
 		std::string suggestedName;
+		std::string notice;
+		int noticeCount{};
+		/// @brief The host has opened another chart that the others don't have yet
+		bool isReplaced{};
+		bool wasHost{};
+		/// @brief The persons that the host's orders are about, in the order of these
+		struct Order
+		{
+			std::string name;
+			std::optional<Score> rollBack;
+		};
+		std::deque<Order> orders;
+		/// @brief The chart to go back to as soon as the last edits of the one who was sent away are here
+		std::optional<Score> rollBackTo;
 		/// @brief When to try again to get back into a chart
 		std::chrono::steady_clock::time_point rejoinAt{};
 
@@ -140,8 +189,15 @@ namespace MikuMikuWorld::Live
 		mutable std::map<std::string, std::pair<std::vector<Id>, std::vector<std::pair<Converter::Kind, int>>>> selections;
 
 		Here here() const;
+		void notify(const char* key, const std::string& name = "");
+		const Person* findPerson(const std::string& id) const;
 		void begin();
-		void stop();
+		void forgetSong();
+		void shareOtherChart();
+		void openOtherChart(const std::string& name);
+		void updateOrders(bool busy);
+		void rollBack(const Score& then);
+		void stop(bool forGood = true);
 		void enter(std::unique_ptr<Session> joined);
 		void sendEdits(bool busy);
 		void show(const Score& view, const MikuMikuWorld::Score* hiddenAs = nullptr);

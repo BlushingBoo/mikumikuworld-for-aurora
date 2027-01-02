@@ -185,6 +185,10 @@ namespace MikuMikuWorld::Live
 	/// @brief Go from `from` back to `to` in a chart that others have changed since. Whatever they touched stays as it is.
 	Score takeBack(const Score& now, const Score& from, const Score& to);
 
+	/// @brief Turns a chart into quite another one. No object keeps its number, so an edit that was meant for the
+	/// old chart and comes late finds nothing to change.
+	Change replaceAll(const Score& now, const Score& then);
+
 	nlohmann::json pack(const Score& s, const std::optional<Song>& song);
 	Score unpack(const nlohmann::json& packed);
 	std::optional<Song> songFrom(const nlohmann::json& o);
@@ -208,6 +212,17 @@ namespace MikuMikuWorld::Live
 		bool waiting{};
 	};
 
+	/// @brief The chart as it was before someone began to change it, in case they have to be sent away
+	struct Before
+	{
+		Score score;
+		/// @brief When that was, in milliseconds since 1970. 0 if it was before one came.
+		double at{};
+	};
+	/// @brief By the name that someone has got for the time of a connection. Nothing stands there for those who were
+	/// at it before one saw their first edit.
+	using BeforeList = std::vector<std::pair<std::string, std::optional<Before>>>;
+
 	/// @brief One person's view of a shared chart.
 	/// @brief `agreed` is what everybody has got, in the order the server gave the edits. One's own edits
 	/// that are still on their way lie on top, so nobody waits for the server.
@@ -227,22 +242,34 @@ namespace MikuMikuWorld::Live
 
 		void send(Change change);
 		void setSong(const Song& song);
+		/// @brief Open another chart for everyone. Only the host may do that.
+		void replace(const Score& next, const std::string& name, const std::optional<Song>& song);
+		/// @brief The edit that brought the chart that is open now. Empty for the first one.
+		std::string chartId() const;
 		void say(const std::string& name, const std::string& text, double at);
 
 		struct News
 		{
 			bool chart{};
 			bool chat{};
+			/// @brief The name of another chart that the host has opened
+			std::optional<std::string> newChart;
 		};
 		/// @brief Take in what the server sent
-		News receive(const std::vector<Entry>& entries);
+		/// @param onlyChat Leave out everything but messages. All of it has to be given again later.
+		News receive(const std::vector<Entry>& entries, bool onlyChat = false);
 
 		Score view() const;
 		std::optional<Song> song() const;
 		/// @brief All messages, one's own right away
 		std::vector<ChatLine> lines() const;
 		/// @brief Take over from an earlier connection to the same chart: edits the server may not have, and messages it has forgotten
-		void takeOver(const Doc& earlier);
+		/// @return Whether the host has opened another chart since. Edits of the old one are dropped then.
+		bool takeOver(const Doc& earlier);
+
+		BeforeList before;
+		/// @brief Taking in edits from before one came
+		bool replaying{};
 
 	  private:
 		int slot;
@@ -252,5 +279,13 @@ namespace MikuMikuWorld::Live
 		Id nextOther{ OTHER_ID_BASE };
 		std::unordered_set<std::string> seen;
 		std::deque<ChatLine> chat;
+		std::string agreedChart;
+		/// @brief Those who have only written messages so far
+		std::unordered_set<std::string> talked;
+		/// @brief No edit from before one came is left in the chart
+		bool allNew{};
+
+		void dropWaiting();
+		void noteBefore(const Entry& entry);
 	};
 }

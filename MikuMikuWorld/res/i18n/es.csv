@@ -354,6 +354,26 @@ live_failed,No se pudo conectar. Inténtalo de nuevo.
 live_join,Unirse
 live_song_loading,Recibiendo la canción…
 live_song_again,Reintentar
+live_kicked,El anfitrión te quitó de este chart compartido. Conservas tu propia copia.
+live_host,Anfitrión
+live_host_hint,Solo el anfitrión (quien tiene la corona) puede cambiar la canción o abrir otro chart para todos.
+live_host_give,Transferir anfitrión
+live_host_ask,¿Hacer anfitrión a {name}? Entonces solo esa persona podrá cambiar la canción y quitar a otros.
+live_host_given,{name} es ahora el anfitrión
+live_host_now,Ahora eres el anfitrión
+live_not_here,{name} ya no está aquí
+live_kick,Quitar de la sesión
+live_kick_ask,¿Quitar a {name}? No podrá volver con este enlace, tampoco con otro nombre.
+live_kick_done,Se quitó a {name}
+live_back,Devolver el chart a como estaba antes de su primer cambio
+live_back_hint,También revierte lo que tú y los demás hicieron desde entonces. Puedes deshacerlo.
+live_back_none,Aún no ha cambiado nada en el chart.
+live_back_unknown,Estaba aquí antes que tú, así que no hay una versión anterior del chart a la que volver.
+live_song_host,Solo el anfitrión puede cambiar la canción. Si sigues, sales del chart compartido y continúas con tu propia copia.
+live_go_on,Salir y seguir
+live_chart_all,Ahora todos en la sesión tienen este chart
+live_chart_to,El anfitrión abrió otro chart: {name}
+live_chart_skip,No, seguir
 live_open_song,Abrir canción
 live_status_off,Sin conexión
 live_status_on,Conectado
@@ -374,5 +394,8 @@ live_song_folder,Carpeta de canciones
 live_song_waiting,Alguien aquí puede enviarte la canción de este chart:
 live_song_save,Elegir dónde guardarla
 live_song_unsaved,La canción no se pudo guardar ahí. Elige otro lugar:
+live_kick_same,Se quitó a {name}, pero solo se bloqueó su editor: su dirección de internet es desconocida o igual a la tuya.
+live_leave_ask,Solo el anfitrión puede abrir otro chart para todos. Si sigues, sales del compartido.
+live_chart_new,El anfitrión abrió otro chart: {name}. ¿Quieres guardar el anterior ({old})?
 chat_reset,Devolver el chat a la línea de tiempo
 live_song_failed,La canción no se pudo enviar directamente. Inténtalo de nuevo o abre el archivo tú mismo:

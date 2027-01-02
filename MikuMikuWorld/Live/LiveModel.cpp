@@ -1,6 +1,7 @@
 #include "LiveModel.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <limits>
 #include <map>
@@ -14,6 +15,9 @@ namespace MikuMikuWorld::Live
 	{
 		/// @brief How many of the latest messages are kept
 		constexpr size_t CHAT_LINES = 200;
+		constexpr size_t MAX_BEFORE = 30;
+		/// @brief Numbers this far beyond the last one are left to edits that others are just making
+		constexpr Id ROOM_FOR_OTHERS = 4096;
 
 		using Objs = OrderedMap<Obj>;
 		using Holds = OrderedMap<Hold>;
@@ -535,6 +539,19 @@ namespace MikuMikuWorld::Live
 			const json* chat = change.is_object() ? find(change, "chat") : nullptr;
 			return chat && !chat->is_null();
 		}
+
+		/// @brief Whether the host opened another chart with it
+		bool isNewChart(const json& change)
+		{
+			const json* chart = change.is_object() ? find(change, "chart") : nullptr;
+			return chart && chart->is_object();
+		}
+
+		double timeNow()
+		{
+			using namespace std::chrono;
+			return static_cast<double>(duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count());
+		}
 	}
 
 	std::string shorten(const std::string& s, size_t units)
@@ -760,6 +777,59 @@ namespace MikuMikuWorld::Live
 		return c.is_null() ? now : applyChange(now, c);
 	}
 
+	Change replaceAll(const Score& now, const Score& then)
+	{
+		Id note = 0, other = OTHER_ID_BASE;
+		for (const auto& [id, _] : now.objs)
+		{
+			Id& highest = id < OTHER_ID_BASE ? note : other;
+			highest = std::max(highest, id);
+		}
+		note += ROOM_FOR_OTHERS;
+		other += ROOM_FOR_OTHERS;
+		std::vector<Id> old = then.objs.ids();
+		std::ranges::sort(old);
+		std::unordered_map<Id, Id> numbers;
+		for (const Id id : old)
+			numbers[id] = id < OTHER_ID_BASE ? note++ : other++;
+
+		Score to;
+		to.life = then.life;
+		to.musicOffset = then.musicOffset;
+		// Layers of the same name go on, as two of that name cannot be there for a moment
+		std::unordered_set<std::string> keys, used;
+		for (const auto& layer : now.layers)
+			keys.insert(layer.key);
+		int n = 0;
+		for (const auto& layer : then.layers)
+		{
+			const auto same = std::ranges::find(now.layers, layer.name, &Layer::name);
+			std::string key = same == now.layers.end() ? "" : same->key;
+			while (key.empty() || used.contains(key))
+				if (key = "n" + std::to_string(n++); !keys.insert(key).second)
+					key.clear();
+			used.insert(key);
+			to.layers.push_back({ std::move(key), layer.name, layer.speed });
+		}
+		for (const auto& [id, o] : then.objs)
+		{
+			json next = *o;
+			next["id"] = numbers.at(id);
+			if (isNote(next) && holdOf(next))
+				next["hold"] = numbers.at(holdOf(next));
+			to.objs.set(numbers.at(id), make(std::move(next)));
+		}
+		for (const auto& [id, h] : then.holds)
+		{
+			Hold hold{ numbers.at(h.start), {}, numbers.at(h.end) };
+			for (const Id mid : h.mids)
+				hold.mids.push_back(numbers.at(mid));
+			to.holds.set(numbers.at(id), std::move(hold));
+		}
+		Change change = diff(now, to);
+		return change.is_null() ? json::object() : change;
+	}
+
 	json pack(const Score& s, const std::optional<Song>& song)
 	{
 		json layers = json::array(), objs = json::array(), holds = json::array();
@@ -841,17 +911,64 @@ namespace MikuMikuWorld::Live
 		send({ { "song", { { "id", song.id }, { "name", song.name } } } });
 	}
 
+	void Doc::replace(const Score& next, const std::string& name, const std::optional<Song>& song)
+	{
+		Change change = replaceAll(view(), next);
+		if (song)
+			change["song"] = { { "id", song->id }, { "name", song->name } };
+		change["chart"] = { { "name", name } };
+		send(std::move(change));
+	}
+
+	std::string Doc::chartId() const
+	{
+		for (auto it = waiting.rbegin(); it != waiting.rend(); ++it)
+			if (isNewChart(it->change))
+				return it->id;
+		return agreedChart;
+	}
+
+	void Doc::dropWaiting()
+	{
+		std::erase_if(waiting, [](const Entry& w) { return !isChat(w.change); });
+	}
+
+	void Doc::noteBefore(const Entry& entry)
+	{
+		const size_t at = entry.id.rfind(':');
+		if (at == std::string::npos)
+			return;
+		const std::string who = entry.id.substr(0, at);
+		if (who == me || std::ranges::find(before, who, &BeforeList::value_type::first) != before.end())
+			return;
+		if (entry.id.substr(at + 1) != "1" && !talked.contains(who) && !allNew)
+			before.push_back({ who, std::nullopt });
+		// Words change nothing, so the first edit is still to come
+		else if (isChat(entry.change))
+			talked.insert(who);
+		else
+			before.push_back({ who, Before{ agreed, replaying ? 0.0 : timeNow() } });
+		if (before.size() > MAX_BEFORE)
+			before.erase(before.begin());
+	}
+
 	void Doc::say(const std::string& name, const std::string& text, double at)
 	{
 		send({ { "chat",
 		         { { "name", shorten(name, 40) }, { "slot", slot }, { "text", shorten(text, 500) }, { "at", toJson(at) } } } });
 	}
 
-	Doc::News Doc::receive(const std::vector<Entry>& entries)
+	Doc::News Doc::receive(const std::vector<Entry>& entries, bool onlyChat)
 	{
 		News news;
 		for (const auto& e : entries)
 		{
+			const bool isMessage = isChat(e.change);
+			if (onlyChat && !isMessage)
+				continue;
+			// A message may have been shown before the edits that came ahead of it
+			if (isMessage && !onlyChat)
+				noteBefore(e);
 			// Sent again after a lost answer
 			if (!seen.insert(e.id).second)
 				continue;
@@ -859,7 +976,7 @@ namespace MikuMikuWorld::Live
 			const bool isMine = mine != waiting.end();
 			if (isMine)
 				waiting.erase(mine);
-			if (isChat(e.change))
+			if (isMessage)
 			{
 				news.chat = true;
 				chat.push_back(toLine(e.id, e.change["chat"], isMine));
@@ -867,15 +984,30 @@ namespace MikuMikuWorld::Live
 					chat.pop_front();
 				continue;
 			}
+			const bool isOther = isNewChart(e.change);
+			if (!isOther)
+				noteBefore(e);
 			agreed = attemptChange(agreed, e.change);
-			if (const auto song = songFrom(e.change))
+			if (const auto song = songFrom(e.change); song || isOther)
 				agreedSong = song;
+			if (isOther)
+			{
+				agreedChart = e.id;
+				before.clear();
+				allNew = true;
+				// While replaying it may be one that was here already
+				if (!isMine && !replaying)
+				{
+					dropWaiting();
+					news.newChart = shorten(text(e.change["chart"], "name"), 200);
+				}
+			}
 			news.chart |= !isMine;
 		}
 		return news;
 	}
 
-	void Doc::takeOver(const Doc& earlier)
+	bool Doc::takeOver(const Doc& earlier)
 	{
 		for (const auto& entry : earlier.waiting)
 			if (!seen.contains(entry.id))
@@ -890,6 +1022,11 @@ namespace MikuMikuWorld::Live
 		chat = std::move(all);
 		nextNote = std::max(nextNote, earlier.nextNote);
 		nextOther = std::max(nextOther, earlier.nextOther);
+		const std::string now = chartId();
+		const bool isOther = !now.empty() && now != earlier.chartId();
+		if (isOther)
+			dropWaiting();
+		return isOther;
 	}
 
 	Score Doc::view() const
@@ -903,7 +1040,7 @@ namespace MikuMikuWorld::Live
 	std::optional<Song> Doc::song() const
 	{
 		for (auto it = waiting.rbegin(); it != waiting.rend(); ++it)
-			if (const auto song = songFrom(it->change))
+			if (const auto song = songFrom(it->change); song || isNewChart(it->change))
 				return song;
 		return agreedSong;
 	}

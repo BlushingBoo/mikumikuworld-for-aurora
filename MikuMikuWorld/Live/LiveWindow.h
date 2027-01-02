@@ -1,5 +1,7 @@
 #pragma once
 
+#include <deque>
+#include <functional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -23,6 +25,21 @@ namespace MikuMikuWorld::Live
 		/// @brief Whether the window with the invite link and the settings is open
 		bool open{ false };
 
+		/// @brief Something that has to be answered before anything else goes on
+		struct Question
+		{
+			std::string text;
+			std::string yes;
+			std::string no;
+			/// @brief A choice that goes along with the answer, if this isn't empty
+			std::string option;
+			std::string hint;
+			/// @brief Whether Escape is a no
+			bool canEscape{ true };
+			std::function<void(bool isYes, bool isOptionSet)> answered;
+		};
+		void ask(Question question) { questions.push_back(std::move(question)); }
+
 		void drawToolbar(Editor& live);
 		/// @param openSong Called when the person wants to choose the song file of the shared chart
 		void update(Editor& live, ScoreContext& context, ScoreEditorTimeline& timeline, const std::function<void()>& openSong);
@@ -44,8 +61,11 @@ namespace MikuMikuWorld::Live
 		Why lastWhy{};
 		double copiedUntil{ 0 };
 		bool neededSong{ false };
-		std::string lastNotice;
+		int lastNotice{ 0 };
 		double noticeUntil{ 0 };
+
+		std::deque<Question> questions;
+		bool isOptionSet{ false };
 
 		// Chat
 		bool started{ false };
@@ -65,6 +85,8 @@ namespace MikuMikuWorld::Live
 		void quickConnect(Editor& live);
 		void drawStatus(Editor& live);
 		void chooseSongFile(Editor& live);
+		void drawQuestion();
+		void askToKick(Editor& live, const Person& person);
 		void drawPeople(Editor& live, ScoreContext& context, ScoreEditorTimeline& timeline);
 		void drawSettings(Editor& live);
 		void join(Editor& live, const std::string& text);

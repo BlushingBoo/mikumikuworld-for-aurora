@@ -5,8 +5,10 @@
 
 #include <deque>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -25,6 +27,8 @@ namespace MikuMikuWorld::Live
 		Full,
 		/// @brief Away for too long, so the place is gone
 		Left,
+		/// @brief Sent away by the host
+		Kicked,
 		/// @brief The server can't store shared charts, or isn't one of these at all
 		Database,
 		/// @brief No answer
@@ -86,8 +90,40 @@ namespace MikuMikuWorld::Live
 	struct Person
 	{
 		std::string me;
+		/// @brief Stays the same when they come back after losing the connection
+		std::string id;
 		int slot{};
+		/// @brief The only one who changes the song, opens another chart and sends others away
+		bool host{};
 		Here here;
+	};
+
+	/// @brief Finds the chart from before someone began to change it, over all the times that they connected
+	class Visits
+	{
+	  public:
+		enum class Kind
+		{
+			/// @brief They had begun before one came
+			Unknown,
+			/// @brief They haven't changed anything
+			NoEdits,
+			Known
+		};
+
+		/// @param now In milliseconds, by any clock
+		void see(const std::string& id, const std::string& me, double now);
+		std::pair<Kind, const Before*> of(const std::string& id, const BeforeList& before) const;
+		/// @brief Those who were here already, and whose first edit isn't among the ones that the server still has
+		void early(const std::vector<Person>& people, BeforeList& before) const;
+
+	  private:
+		struct Visit
+		{
+			std::set<std::string> mes;
+			double seen{};
+		};
+		std::map<std::string, Visit> known;
 	};
 
 	class Session
@@ -103,7 +139,10 @@ namespace MikuMikuWorld::Live
 		/// @brief Share a chart
 		static std::unique_ptr<Session> start(const Address& address, std::unique_ptr<Transport> transport, Score score,
 		                                      const std::optional<Song>& song, const std::string& name);
-		static std::unique_ptr<Session> join(const Address& address, std::unique_ptr<Transport> transport);
+		/// @param key What the server knew one by in this chart before, or an empty text
+		/// @param earlier A connection to the same chart that was lost
+		static std::unique_ptr<Session> join(const Address& address, std::unique_ptr<Transport> transport, const std::string& key,
+		                                     const Session* earlier = nullptr);
 
 		~Session();
 
@@ -121,7 +160,33 @@ namespace MikuMikuWorld::Live
 		void sentSomething();
 
 		/// @brief Give the place back along with the last edits. Doesn't wait for it.
-		void leave();
+		/// @param forGood A host hands over the role right away. Otherwise it is kept for a while.
+		void leave(bool forGood);
+
+		/// @brief What came of an order of the host
+		struct Outcome
+		{
+			enum class Kind
+			{
+				Host,
+				Kick
+			};
+			Kind kind{};
+			/// @brief The server did it
+			bool done{};
+			/// @brief The person was gone already
+			bool missing{};
+			/// @brief Nobody else can come back from their internet address either
+			bool address{};
+		};
+		/// @brief Hand over the role of the host
+		void makeHost(const std::string& whom);
+		/// @brief Send someone away for as long as the room exists
+		void kick(const std::string& whom);
+		/// @brief The next answer to such an order
+		std::optional<Outcome> nextOutcome();
+		/// @brief Whether everything that the server had when it last sent someone away is in the chart here
+		bool isCaughtUp() const { return caughtUp && heldBack.empty(); }
 		/// @brief Wait for the last requests when the program is about to end
 		static void finish(int milliseconds);
 
@@ -133,6 +198,12 @@ namespace MikuMikuWorld::Live
 		/// @brief The name of the chart, without anything to go by when it was started here
 		const std::string& getName() const { return name; }
 		const std::vector<Person>& getPeople() const { return people; }
+		/// @brief What the server knows one by. Nobody else learns it, so nobody can pass as the host.
+		const std::string& getKey() const { return key; }
+		bool isHost() const { return host; }
+		/// @brief Whether the server knows hosts at all. An older one lets everybody change the song.
+		bool hasHosts() const { return hosts; }
+		const Visits& getVisits() const { return visits; }
 		/// @brief Sends and receives songs. Its hook for files is set by the one who knows them.
 		SongPost& getPost() { return post; }
 		const SongPost& getPost() const { return post; }
@@ -146,11 +217,18 @@ namespace MikuMikuWorld::Live
 	  private:
 		struct Link;
 
-		Session(Address address, std::unique_ptr<Transport> transport);
+		Session(Address address, std::unique_ptr<Transport> transport, std::string key);
 
 		Address address;
 		std::string me;
+		std::string key;
 		std::string name;
+		bool host{};
+		bool hosts{ true };
+		Visits visits;
+		BeforeList earlierBefore;
+		std::deque<Outcome> outcomes;
+		bool caughtUp{ true };
 		State state{ State::Joining };
 		Why why{};
 		std::shared_ptr<Link> link;
@@ -175,6 +253,8 @@ namespace MikuMikuWorld::Live
 		std::string lastHere;
 		std::string sentHere;
 
+		/// @brief The beginning of every request
+		nlohmann::json request(const char* op) const;
 		void acted(double soon);
 		void wake(double milliseconds);
 		double quick() const;

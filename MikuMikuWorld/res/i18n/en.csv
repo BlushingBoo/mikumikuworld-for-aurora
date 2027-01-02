@@ -630,6 +630,26 @@ live_failed,Could not connect. Try again.
 live_join,Join
 live_song_loading,Getting the song…
 live_song_again,Try again
+live_kicked,The host removed you from this shared chart. You keep your own copy.
+live_host,Host
+live_host_hint,Only the host (the one with the crown) can change the song or open another chart for everyone.
+live_host_give,Transfer host
+live_host_ask,Make {name} the host? Then only they can change the song and remove people.
+live_host_given,{name} is the host now
+live_host_now,You are the host now
+live_not_here,{name} is not here any more
+live_kick,Remove from the session
+live_kick_ask,Remove {name}? They cannot come back with this link, also not under another name.
+live_kick_done,{name} was removed
+live_back,Put the chart back to how it was before their first change
+live_back_hint,This also takes back what you and the others did since then. You can undo it.
+live_back_none,They have not changed anything in the chart yet.
+live_back_unknown,They were here before you, so there is no earlier version of the chart to go back to.
+live_song_host,Only the host can change the song. If you go on, you leave the shared chart and continue with your own copy.
+live_go_on,Leave and go on
+live_chart_all,Everyone in the session has this chart now
+live_chart_to,The host opened another chart: {name}
+live_chart_skip,No, go on
 live_open_song,Open song
 live_status_off,Offline
 live_status_on,Connected
@@ -650,5 +670,8 @@ live_song_folder,Song folder
 live_song_waiting,Someone here can send you the song of this chart:
 live_song_save,Choose where to save it
 live_song_unsaved,The song could not be saved there. Choose another place:
+live_kick_same,{name} was removed, but only their copy of the editor is blocked: their internet address is unknown or the same as yours.
+live_leave_ask,Only the host can open another chart for everyone. If you go on, you leave the shared one.
+live_chart_new,The host opened another chart: {name}. Do you want to save the one from before ({old})?
 chat_reset,Move the chat back to the timeline
 live_song_failed,The song could not be sent directly. Try again, or open the file yourself:

@@ -186,9 +186,10 @@ namespace MikuMikuWorld
 			pendingLoadScoreFile = scoreFile;
 		}
 
-		if (!musicFile.empty())
+		// In a shared chart, the song would reach the others before the chart does
+		if (!musicFile.empty() && (scoreFile.empty() || !editor->isSharing()))
 		{
-			editor->loadMusic(musicFile);
+			editor->changeMusic(musicFile);
 		}
 
 		pendingOpenFiles.clear();
@@ -252,7 +253,8 @@ namespace MikuMikuWorld
 			imgui->setBaseTheme(config.baseTheme);
 		}
 
-		if ((windowState.closing || windowState.resetting) &&
+		const bool mayReset = windowState.resetting && editor->mayReplaceChart();
+		if ((windowState.closing || mayReset) &&
 			!editor->isUpToDate() &&
 			!unsavedChangesDialog.open)
 		{
@@ -291,7 +293,7 @@ namespace MikuMikuWorld
 			}
 		}
 
-		if (windowState.resetting)
+		if (mayReset)
 		{
 			if (!editor->isUpToDate())
 			{

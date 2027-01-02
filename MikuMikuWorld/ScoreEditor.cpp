@@ -63,14 +63,19 @@ namespace MikuMikuWorld
 				const auto result = IO::messageBox(APP_NAME, getString("live_unsaved"), IO::MessageBoxButtons::YesNoCancel, IO::MessageBoxIcon::Warning);
 				return result == IO::MessageBoxResult::No || (result == IO::MessageBoxResult::Yes && trySave(context.workingData.filename));
 			},
-			.reset = [this] { create(); },
-			.changed = [this] { timeline.calculateMaxOffsetFromScore(context.score); },
-			.openMusic = [this](const std::string& filename)
+			.reset = [this] { clear(); },
+			.replaced = [this](const Live::Editor::OldChart& old, const std::string& name)
 			{
-				context.workingData.musicFilename = filename;
-				propertiesWindow.pendingLoadMusicFilename = filename;
-				propertiesWindow.isPendingLoadMusic = true;
+				if (old.isEmpty)
+					return;
+				std::string text = getString("live_chart_new");
+				for (const auto& [mark, value] : { std::pair{ "{name}"s, name }, std::pair{ "{old}"s, old.name.empty() ? windowUntitled : old.name } })
+					if (const size_t at = text.find(mark); at != std::string::npos)
+						text.replace(at, mark.size(), value);
+				offerOldChart(old, text);
 			},
+			.changed = [this] { timeline.calculateMaxOffsetFromScore(context.score); },
+			.openMusic = [this](const std::string& filename) { openMusic(filename); },
 			.knownMusic = []
 			{
 				std::vector<std::string> files;
@@ -105,6 +110,95 @@ namespace MikuMikuWorld
 		live.update(isItemInUse || timeline.isBusy() || UI::isAnyPopupOpen() || timingEditorWindow.isModalOpen() || previewWindow.isExporting());
 	}
 
+	bool ScoreEditor::mayReplaceChart()
+	{
+		if (!live.isGuest() || isLeaveAgreed)
+			return true;
+		if (!isLeaveAsked)
+		{
+			isLeaveAsked = true;
+			liveWindow.ask({ .text = getString("live_leave_ask"), .yes = getString("live_go_on"), .no = getString("cancel"),
+			                 .answered = [this](bool isYes, bool)
+			                 {
+				                 isLeaveAsked = false;
+				                 isLeaveAgreed = isYes;
+				                 if (isYes)
+					                 return;
+				                 Application::windowState.resetting = Application::windowState.shouldPickScore = false;
+				                 Application::pendingLoadScoreFile.clear();
+				                 pendingSonolusFiles.reset();
+			                 } });
+		}
+		return false;
+	}
+
+	void ScoreEditor::openMusic(const std::string& filename)
+	{
+		context.workingData.musicFilename = filename;
+		propertiesWindow.pendingLoadMusicFilename = filename;
+		propertiesWindow.isPendingLoadMusic = true;
+	}
+
+	void ScoreEditor::changeMusic(const std::string& filename)
+	{
+		if (live.mayChangeSong())
+			return openMusic(filename);
+		liveWindow.ask({ .text = getString("live_song_host"), .yes = getString("live_go_on"), .no = getString("cancel"),
+		                 .answered = [this, filename](bool isYes, bool)
+		                 {
+			                 if (!isYes)
+				                 return;
+			                 // One may have become the host by now
+			                 if (!live.mayChangeSong())
+				                 live.leaveWithCopy();
+			                 openMusic(filename);
+		                 } });
+	}
+
+	void ScoreEditor::offerOldChart(const Live::Editor::OldChart& old, const std::string& text)
+	{
+		liveWindow.ask({ .text = text, .yes = getString("save"), .no = getString("live_chart_skip"), .canEscape = false,
+		                 .answered = [this, old, text](bool isYes, bool)
+		                 {
+			                 // Nothing else has it anymore, so a cancelled dialog isn't the end of it
+			                 if (isYes && !saveOldChart(old))
+				                 offerOldChart(old, text);
+		                 } });
+	}
+
+	bool ScoreEditor::saveOldChart(const Live::Editor::OldChart& old)
+	{
+		IO::FileDialog fileDialog("Save Chart", Application::windowState.windowHandle);
+		fileDialog.inputFilename = old.name;
+		fileDialog.defaultExtension = AURORA_EXTENSION;
+		if (fileDialog.saveFile() != IO::FileDialogResult::OK)
+			return false;
+		return writeOldChart(old, fileDialog.outputFilename);
+	}
+
+	bool ScoreEditor::writeOldChart(const Live::Editor::OldChart& old, const std::string& filename)
+	{
+		try
+		{
+			Score score = old.score;
+			score.metadata = old.data.toScoreMetadata();
+			score.metadata.laneExtension = old.score.metadata.laneExtension;
+			score.metadata.life = old.data.life;
+			serializeScore(score, filename);
+		}
+		catch (const std::exception& err)
+		{
+			IO::messageBox(APP_NAME, IO::formatString("An error occurred while saving the score file\n%s", err.what()),
+			               IO::MessageBoxButtons::Ok, IO::MessageBoxIcon::Error);
+			return false;
+		}
+		std::erase_if(config.recentFiles, [&filename](const auto& recent) { return recent.first == filename; });
+		config.recentFiles.insert(config.recentFiles.begin(), { filename, old.data.musicFilename });
+		if (config.recentFiles.size() > maxRecentFilesEntries)
+			config.recentFiles.resize(maxRecentFilesEntries);
+		return true;
+	}
+
 	void ScoreEditor::uninitialize()
 	{
 		live.shutDown();
@@ -128,6 +222,8 @@ namespace MikuMikuWorld
 	{
 		ImGui::SetKeyOwner(ImGuiKey_Tab, ImGui::GetID("##layer_tab_nav"), ImGuiInputFlags_LockThisFrame);
 
+		if (!Application::windowState.resetting && !pendingSonolusFiles)
+			isLeaveAgreed = false;
 		updateLive();
 
 		drawMenubar();
@@ -420,9 +516,14 @@ namespace MikuMikuWorld
 			help();
 		}
 
-		SonolusImportedFiles sonolusFiles{};
-		if (sonolusImporter.updateModal(sonolusFiles))
+		if (SonolusImportedFiles files{}; sonolusImporter.updateModal(files))
 		{
+			pendingSonolusFiles = std::move(files);
+		}
+		if (pendingSonolusFiles && mayReplaceChart())
+		{
+			const SonolusImportedFiles sonolusFiles = std::move(*pendingSonolusFiles);
+			pendingSonolusFiles.reset();
 			bool proceed = true;
 			if (!context.upToDate)
 			{
@@ -437,42 +538,7 @@ namespace MikuMikuWorld
 					proceed = false;
 			}
 			if (proceed)
-			{
-				loadScore(sonolusFiles.chartPath);
-				context.workingData.musicFilename = sonolusFiles.bgmPath;
-				auto it = std::find_if(config.recentFiles.begin(), config.recentFiles.end(),
-					[&](const auto& elem) { return elem.first == sonolusFiles.chartPath; });
-				if (it != config.recentFiles.end())
-					it->second = sonolusFiles.bgmPath;
-				propertiesWindow.pendingLoadMusicFilename = sonolusFiles.bgmPath;
-				propertiesWindow.isPendingLoadMusic = true;
-				previewWindow.resetIntroDefaults();
-
-				if (sonolusFiles.hasRating && !sonolusFiles.rating.empty())
-				{
-					previewWindow.setIntroLevelOverride(context.workingData.filename, sonolusFiles.rating);
-				}
-				if (!sonolusFiles.coverPath.empty())
-				{
-					previewWindow.setIntroCoverPath(sonolusFiles.coverPath);
-				}
-				if (!sonolusFiles.bgImagePath.empty())
-				{
-					config.previewDrawBackground = true;
-					config.previewBackgroundImage = sonolusFiles.bgImagePath;
-					if (sonolusFiles.hasBgConfig)
-					{
-						config.previewBackgroundBlur = std::clamp(sonolusFiles.bgBlur, 0.0f, 1.0f);
-						config.previewBackgroundMask = Color{
-							sonolusFiles.bgMask[0],
-							sonolusFiles.bgMask[1],
-							sonolusFiles.bgMask[2],
-							sonolusFiles.bgMask[3]
-						};
-					}
-					previewWindow.resetCustomBgDefaultsSync();
-				}
-			}
+				openSonolusFiles(sonolusFiles);
 		}
 
 		ImGui::Begin(IMGUI_TITLE(ICON_FA_MUSIC, "notes_timeline"),
@@ -491,6 +557,11 @@ namespace MikuMikuWorld
 						 ImGuiWindowFlags_Static))
 		{
 			propertiesWindow.update(context);
+			if (propertiesWindow.chosenMusicFilename)
+			{
+				changeMusic(*propertiesWindow.chosenMusicFilename);
+				propertiesWindow.chosenMusicFilename.reset();
+			}
 		}
 		ImGui::End();
 
@@ -552,11 +623,8 @@ namespace MikuMikuWorld
 		liveWindow.update(live, context, timeline, [this]
 		{
 			IO::FileDialog fileDialog("Open Audio File", Application::windowState.windowHandle);
-			if (fileDialog.openFile() != IO::FileDialogResult::OK)
-				return;
-			context.workingData.musicFilename = fileDialog.outputFilename;
-			propertiesWindow.pendingLoadMusicFilename = fileDialog.outputFilename;
-			propertiesWindow.isPendingLoadMusic = true;
+			if (fileDialog.openFile() == IO::FileDialogResult::OK)
+				openMusic(fileDialog.outputFilename);
 		});
 		liveWindow.updateChat(live, timeline.getArea());
 		if (liveWindow.isDragging())
@@ -585,6 +653,44 @@ namespace MikuMikuWorld
 		if (showImGuiDemoWindow)
 			ImGui::ShowDemoWindow(&showImGuiDemoWindow);
 #endif
+	}
+
+	void ScoreEditor::openSonolusFiles(const SonolusImportedFiles& files)
+	{
+		loadScore(files.chartPath);
+		context.workingData.musicFilename = files.bgmPath;
+		auto it = std::find_if(config.recentFiles.begin(), config.recentFiles.end(),
+			[&](const auto& elem) { return elem.first == files.chartPath; });
+		if (it != config.recentFiles.end())
+			it->second = files.bgmPath;
+		propertiesWindow.pendingLoadMusicFilename = files.bgmPath;
+		propertiesWindow.isPendingLoadMusic = true;
+		previewWindow.resetIntroDefaults();
+
+		if (files.hasRating && !files.rating.empty())
+		{
+			previewWindow.setIntroLevelOverride(context.workingData.filename, files.rating);
+		}
+		if (!files.coverPath.empty())
+		{
+			previewWindow.setIntroCoverPath(files.coverPath);
+		}
+		if (!files.bgImagePath.empty())
+		{
+			config.previewDrawBackground = true;
+			config.previewBackgroundImage = files.bgImagePath;
+			if (files.hasBgConfig)
+			{
+				config.previewBackgroundBlur = std::clamp(files.bgBlur, 0.0f, 1.0f);
+				config.previewBackgroundMask = Color{
+					files.bgMask[0],
+					files.bgMask[1],
+					files.bgMask[2],
+					files.bgMask[3]
+				};
+			}
+			previewWindow.resetCustomBgDefaultsSync();
+		}
 	}
 
 	void ScoreEditor::updateRecentFilesList(const std::string &entry)
@@ -617,7 +723,13 @@ namespace MikuMikuWorld
 
 	void ScoreEditor::create()
 	{
-		live.leaveForAnotherChart();
+		live.beforeAnotherChart(isLeaveAgreed);
+		clear();
+		live.afterAnotherChart();
+	}
+
+	void ScoreEditor::clear()
+	{
 		timeline.setPlaying(context, false);
 
 		context.score = {};
@@ -691,7 +803,7 @@ namespace MikuMikuWorld
 			return;
 		}
 
-		live.leaveForAnotherChart();
+		live.beforeAnotherChart(isLeaveAgreed);
 		context.isLoadingScore = true;
 
 		// Backup next note ID in case of an import failure
@@ -722,6 +834,7 @@ namespace MikuMikuWorld
 			UI::setWindowTitle((context.workingData.filename.size()
 								? IO::File::getFilename(context.workingData.filename)
 								: windowUntitled));
+			live.afterAnotherChart();
 		}
 		catch (const std::exception &error)
 		{
@@ -738,6 +851,10 @@ namespace MikuMikuWorld
 						   errorMessage,
 						   IO::MessageBoxButtons::Ok,
 						   IO::MessageBoxIcon::Error);
+
+			// The song of this file would reach everybody in a shared chart
+			if (isSharing())
+				return;
 		}
 
 		updateRecentFilesList(filename);
