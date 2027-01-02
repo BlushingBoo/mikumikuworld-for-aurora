@@ -322,8 +322,8 @@ preview_overlay_opacity,Opacidad de la vista superpuesta
 preview_reset_colors,Restablecer colores de la skin
 preview_stageskin,Preview Stageskin
 
-# editing together (from Aurora Eclipse Editor)
-live,Editar juntos
+# charting together (from Aurora Eclipse Editor)
+live,Chartear juntos
 live_hint,Edita este chart con otras personas a la vez. Recibes un enlace para enviárselo. Quien lo tenga puede editar.
 live_name,Tu nombre de charter
 live_person,Charter

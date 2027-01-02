@@ -323,8 +323,8 @@ preview_overlay_opacity,オーバーレイの不透明度
 preview_reset_colors,スキンの色に戻す
 preview_stageskin,プレビューステージスキン
 
-# editing together (from Aurora Eclipse Editor)
-live,一緒に編集
+# charting together (from Aurora Eclipse Editor)
+live,一緒に譜面制作
 live_hint,この譜面を他の人と同時に編集できます。送るためのリンクが作られ、リンクを知っている人は誰でも編集できます。
 live_name,譜面作者名
 live_person,作者

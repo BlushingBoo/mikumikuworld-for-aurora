@@ -322,8 +322,8 @@ preview_overlay_opacity,Độ mờ đục lớp phủ
 preview_reset_colors,Khôi phục màu của skin
 preview_stageskin,Giao diện sân khấu xem trước
 
-# editing together (from Aurora Eclipse Editor)
-live,Cùng chỉnh sửa
+# charting together (from Aurora Eclipse Editor)
+live,Cùng làm chart
 live_hint,Chỉnh sửa chart này cùng người khác một lúc. Bạn sẽ có một liên kết để gửi. Ai có liên kết đều chỉnh sửa được.
 live_name,Tên charter của bạn
 live_person,Charter

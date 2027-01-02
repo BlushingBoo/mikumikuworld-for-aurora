@@ -322,8 +322,8 @@ preview_overlay_opacity,Непрозрачность превью
 preview_reset_colors,Вернуть цвета скина
 preview_stageskin,Скин сцены предпросмотра
 
-# editing together (from Aurora Eclipse Editor)
-live,Править вместе
+# charting together (from Aurora Eclipse Editor)
+live,Чартить вместе
 live_hint,Правьте этот чарт вместе с другими одновременно. Вы получите ссылку, и править сможет любой, у кого она есть.
 live_name,Ваше имя чартера
 live_person,Чартер
