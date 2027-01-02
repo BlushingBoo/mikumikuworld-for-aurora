@@ -10,6 +10,7 @@
 
 #include "../ApplicationConfiguration.h"
 #include "../IconsFontAwesome5.h"
+#include "../IO.h"
 #include "../Localization.h"
 #include "../ScoreEditorTimeline.h"
 #include "../UI.h"
@@ -112,8 +113,11 @@ namespace MikuMikuWorld::Live
 	void Window::drawStatus(Editor& live)
 	{
 		const auto status = live.getStatus();
-		const char* text = getString(status == Editor::Status::Off ? "live_status_off" : status == Editor::Status::Connecting ? "live_joining" :
+		std::string label = getString(status == Editor::Status::Off ? "live_status_off" : status == Editor::Status::Connecting ? "live_joining" :
 		                             status == Editor::Status::On ? "live_status_on" : "live_status_interrupted");
+		if (const auto progress = live.getSongProgress(); progress && status == Editor::Status::On)
+			label = IO::formatString("%s %d%%", getString("live_song_loading"), static_cast<int>(*progress * 100));
+		const char* text = label.c_str();
 		std::vector<ImU32> dots;
 		if (status == Editor::Status::On)
 		{
@@ -257,9 +261,20 @@ namespace MikuMikuWorld::Live
 			drawPeople(live, context, timeline);
 			if (status == Editor::Status::Interrupted)
 				hint(getString("live_offline"), true);
-			if (const auto& song = live.getMissingSong())
+			if (const auto progress = live.getSongProgress())
 			{
-				hint((std::string(getString("live_song_missing")) + " " + song->name).c_str(), true);
+				hint(getString("live_song_loading"));
+				ImGui::ProgressBar(*progress, { -1, 0 }, IO::formatString("%d%%", static_cast<int>(*progress * 100)).c_str());
+			}
+			else if (const auto& song = live.getMissingSong())
+			{
+				const bool canAsk = live.canAskForSong();
+				hint((std::string(getString(canAsk && live.hasSongFailed() ? "live_song_failed" : "live_song_missing")) + " " + song->name).c_str(), true);
+				const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+				if (canAsk && ImGui::Button(getString("live_song_again"), { half, 0 }))
+					live.retrySong();
+				if (canAsk)
+					ImGui::SameLine();
 				if (ImGui::Button(getString("live_open_song"), full))
 					openSong();
 			}

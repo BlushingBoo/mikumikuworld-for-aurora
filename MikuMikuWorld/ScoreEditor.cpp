@@ -79,6 +79,7 @@ namespace MikuMikuWorld
 						files.push_back(music);
 				return files;
 			},
+			.songFolder = Application::getAppDir() + "shared_songs",
 		});
 
 		autoSavePath = Application::getAppDir() + "auto_save";

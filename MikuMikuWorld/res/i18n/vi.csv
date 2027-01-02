@@ -352,6 +352,8 @@ live_full,Đã có tám người trong chart này.
 live_database,Bản trình chỉnh sửa này không có cơ sở dữ liệu để cùng chỉnh sửa.
 live_failed,Không thể kết nối. Hãy thử lại.
 live_join,Tham gia
+live_song_loading,Đang nhận bài hát…
+live_song_again,Thử lại
 live_open_song,Mở bài hát
 live_status_off,Ngoại tuyến
 live_status_on,Đã kết nối
@@ -362,7 +364,8 @@ live_link,Liên kết mời
 live_bad_link,Đây không phải liên kết mời. Liên kết cần có ?live= và một mã.
 live_server,Địa chỉ máy chủ
 live_server_hint,Địa chỉ của Aurora Eclipse Editor lưu các chart bạn chia sẻ.
-live_song_hint,Chỉ chia sẻ chart. Mỗi người tự mở tệp bài hát.
+live_song_hint,Bài hát được gửi trực tiếp giữa hai người. Để làm vậy, họ sẽ biết địa chỉ IP của nhau.
 live_song_missing,Bài hát của chart này chưa được mở ở đây:
 live_unsaved,Chart đang mở có thay đổi chưa lưu. Lưu trước khi tham gia chart được chia sẻ?
 chat_reset,Đưa trò chuyện về dòng thời gian
+live_song_failed,Không thể gửi trực tiếp bài hát. Hãy thử lại hoặc tự mở tệp:

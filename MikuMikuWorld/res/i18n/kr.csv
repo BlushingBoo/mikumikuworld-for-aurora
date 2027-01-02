@@ -352,6 +352,8 @@ live_full,이 채보에는 이미 8명이 있습니다.
 live_database,이 편집기에는 함께 편집하기 위한 데이터베이스가 없습니다.
 live_failed,연결하지 못했습니다. 다시 시도하세요.
 live_join,참여
+live_song_loading,노래 받는 중…
+live_song_again,다시 시도
 live_open_song,곡 열기
 live_status_off,오프라인
 live_status_on,연결됨
@@ -362,7 +364,8 @@ live_link,초대 링크
 live_bad_link,초대 링크가 아닙니다. ?live=와 코드가 있어야 합니다.
 live_server,서버 주소
 live_server_hint,공유하는 채보를 저장하는 Aurora Eclipse Editor의 주소입니다.
-live_song_hint,채보만 공유됩니다. 곡 파일은 각자 열어야 합니다.
+live_song_hint,노래는 상대방에게 직접 전송됩니다. 이를 위해 서로의 IP 주소를 알게 됩니다.
 live_song_missing,이 채보의 곡이 여기 열려 있지 않습니다:
 live_unsaved,열려 있는 채보에 저장하지 않은 변경 사항이 있습니다. 공유 채보에 참여하기 전에 저장할까요?
 chat_reset,채팅을 타임라인으로 되돌리기
+live_song_failed,노래를 직접 보낼 수 없었습니다. 다시 시도하거나 파일을 직접 여세요:

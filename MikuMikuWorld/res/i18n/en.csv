@@ -628,6 +628,8 @@ live_full,Eight people are already in this chart.
 live_database,This copy of the editor has no database for editing together.
 live_failed,Could not connect. Try again.
 live_join,Join
+live_song_loading,Getting the song…
+live_song_again,Try again
 live_open_song,Open song
 live_status_off,Offline
 live_status_on,Connected
@@ -638,7 +640,8 @@ live_link,Invite link
 live_bad_link,This is not an invite link. It should contain ?live= and a code.
 live_server,Server address
 live_server_hint,The address of the Aurora Eclipse Editor that stores the charts you share.
-live_song_hint,Only the chart is shared. Everyone opens the song file themselves.
+live_song_hint,The song goes directly from one person to the other. For that, the two learn each other’s IP address.
 live_song_missing,The song of this chart isn't open here:
 live_unsaved,The open chart has unsaved changes. Save it before joining the shared chart?
 chat_reset,Move the chat back to the timeline
+live_song_failed,The song could not be sent directly. Try again, or open the file yourself:

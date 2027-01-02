@@ -43,6 +43,8 @@ namespace MikuMikuWorld::Live
 			std::function<void(const std::string& filename)> openMusic;
 			/// @brief Music files that were open before, to look for the song of a shared chart
 			std::function<std::vector<std::string>()> knownMusic;
+			/// @brief Where songs from others are kept
+			std::string songFolder;
 		};
 
 		explicit Editor(ScoreContext& context) : context{ context } {}
@@ -86,6 +88,14 @@ namespace MikuMikuWorld::Live
 		const std::string& getSuggestedName() const { return suggestedName; }
 		/// @brief The song of the shared chart, if it isn't open here
 		const std::optional<Song>& getMissingSong() const { return missingSong; }
+		/// @brief How much of the song has arrived, if somebody is sending it
+		std::optional<float> getSongProgress() const { return session ? session->getPost().getProgress() : std::nullopt; }
+		/// @brief Whether the song couldn't be sent
+		bool hasSongFailed() const { return !songAsked.empty(); }
+		/// @brief Whether anyone there has it
+		bool canAskForSong() const;
+		/// @brief Ask for the song again
+		void retrySong() { songAsked.clear(); }
 
 		/// @brief A short notice for the status, such as that one has left because another chart was opened
 		std::string notice;
@@ -115,6 +125,8 @@ namespace MikuMikuWorld::Live
 		std::optional<Song> missingSong;
 		/// @brief A file that was opened here because the shared song is missing
 		bool ownSong{};
+		/// @brief How often each person was asked for the song
+		std::map<std::string, int> songAsked;
 
 		mutable std::map<std::string, std::pair<std::vector<Id>, std::vector<std::pair<Converter::Kind, int>>>> selections;
 
@@ -125,7 +137,11 @@ namespace MikuMikuWorld::Live
 		void sendEdits(bool busy);
 		void show(const Score& view, const MikuMikuWorld::Score* hiddenAs = nullptr);
 		void takeStep(const MikuMikuWorld::Score& from, const MikuMikuWorld::Score& to);
-		void updateSong();
+		void updateSong(bool busy);
+		void askForSong();
+		/// @brief Where a song from others is kept
+		std::string receivedFile(const Song& song) const;
+		void keepSong(const SongPost::Arrival& arrival);
 	};
 
 	/// @brief Tell a song file apart from others by its name, its size and its beginning

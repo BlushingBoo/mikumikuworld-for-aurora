@@ -223,6 +223,7 @@ xcopy "$(OutDir)res\" "$(SolutionDir)..\MMW4A_v4.3.1_Output\res\" /E /Y /Q</Comm
     <ClCompile Include="Live\LiveModel.cpp" />
     <ClCompile Include="Live\LiveSession.cpp" />
     <ClCompile Include="Live\LiveWindow.cpp" />
+    <ClCompile Include="Live\SongPost.cpp" />
     <ClCompile Include="SonolusImporter.cpp" />
     <ClCompile Include="TimingEditorWindow.cpp" />
     <ClCompile Include="TempoDetect\TempoDetectAssets.cpp" />
@@ -259,6 +260,7 @@ xcopy "$(OutDir)res\" "$(SolutionDir)..\MMW4A_v4.3.1_Output\res\" /E /Y /Q</Comm
     <ClInclude Include="Live\LiveModel.h" />
     <ClInclude Include="Live\LiveSession.h" />
     <ClInclude Include="Live\LiveWindow.h" />
+    <ClInclude Include="Live\SongPost.h" />
     <ClInclude Include="SonolusImporter.h" />
     <ClInclude Include="TimingEditorWindow.h" />
     <ClInclude Include="TempoDetect\TempoDetectTypes.h" />

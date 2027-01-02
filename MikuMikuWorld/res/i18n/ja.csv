@@ -353,6 +353,8 @@ live_full,この譜面にはすでに8人います。
 live_database,このエディターには共同編集用のデータベースがありません。
 live_failed,接続できませんでした。もう一度お試しください。
 live_join,参加
+live_song_loading,曲を受信中…
+live_song_again,再試行
 live_open_song,曲を開く
 live_status_off,オフライン
 live_status_on,接続済み
@@ -363,7 +365,8 @@ live_link,招待リンク
 live_bad_link,招待リンクではありません。?live= とコードが必要です。
 live_server,サーバーのアドレス
 live_server_hint,共有する譜面を保存する Aurora Eclipse Editor のアドレスです。
-live_song_hint,共有されるのは譜面だけです。曲のファイルは各自で開いてください。
+live_song_hint,曲は相手に直接送られます。そのため、互いのIPアドレスが相手に伝わります。
 live_song_missing,この譜面の曲がここでは開かれていません：
 live_unsaved,開いている譜面に未保存の変更があります。共有譜面に参加する前に保存しますか？
 chat_reset,チャットをタイムラインに戻す
+live_song_failed,曲を直接送れませんでした。もう一度試すか、自分でファイルを開いてください：

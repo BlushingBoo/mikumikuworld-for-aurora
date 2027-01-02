@@ -352,6 +352,8 @@ live_full,Bu chartta zaten sekiz kişi var.
 live_database,Editörün bu kopyasında birlikte düzenleme için veritabanı yok.
 live_failed,Bağlanılamadı. Tekrar dene.
 live_join,Katıl
+live_song_loading,Şarkı alınıyor…
+live_song_again,Tekrar dene
 live_open_song,Şarkı aç
 live_status_off,Çevrimdışı
 live_status_on,Bağlı
@@ -362,7 +364,8 @@ live_link,Davet bağlantısı
 live_bad_link,Bu bir davet bağlantısı değil. İçinde ?live= ve bir kod olmalı.
 live_server,Sunucu adresi
 live_server_hint,Paylaştığın chartları saklayan Aurora Eclipse Editor adresi.
-live_song_hint,Yalnızca chart paylaşılır. Şarkı dosyasını herkes kendisi açar.
+live_song_hint,Şarkı doğrudan bir kişiden diğerine gider. Bunun için ikisi birbirinin IP adresini öğrenir.
 live_song_missing,Bu chartın şarkısı burada açık değil:
 live_unsaved,Açık chartta kaydedilmemiş değişiklikler var. Paylaşılan charta katılmadan önce kaydedilsin mi?
 chat_reset,Sohbeti zaman çizelgesine geri taşı
+live_song_failed,Şarkı doğrudan gönderilemedi. Tekrar dene ya da dosyayı kendin aç:

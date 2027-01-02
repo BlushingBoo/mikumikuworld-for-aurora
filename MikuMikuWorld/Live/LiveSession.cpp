@@ -35,6 +35,7 @@ namespace MikuMikuWorld::Live
 		/// @brief A server refuses what is too big
 		constexpr size_t MAX_SEND = 1'500'000;
 		constexpr size_t MAX_ENTRIES = 100;
+		constexpr size_t MAX_MAIL = 8;
 		constexpr size_t MAX_UNPACKED = 200'000'000;
 
 		double now()
@@ -129,7 +130,10 @@ namespace MikuMikuWorld::Live
 		json toJson(const Entry& entry) { return { { "id", entry.id }, { "change", entry.change } }; }
 		json toJson(const Here& here)
 		{
-			return { { "name", here.name }, { "tick", here.tick }, { "sel", here.selection }, { "layer", here.layer } };
+			json out{ { "name", here.name }, { "tick", here.tick }, { "sel", here.selection }, { "layer", here.layer } };
+			if (!here.song.empty())
+				out["song"] = here.song;
+			return out;
 		}
 
 		std::string shortened(const json& o, const char* key, size_t length)
@@ -306,7 +310,14 @@ namespace MikuMikuWorld::Live
 	// ---- Session -------------------------------------------------------------------------------------------------
 
 	Session::Session(Address address, std::unique_ptr<Transport> transport)
-	    : address{ std::move(address) }, me{ makeId(16) }, link{ Link::open(std::move(transport)) }, lastAction{ now() }
+	    : address{ std::move(address) }, me{ makeId(16) }, link{ Link::open(std::move(transport)) },
+	      post{ { [this](const std::string& to, const json& letter)
+	              {
+		              mail.push_back({ { "to", to }, { "body", dump(letter) } });
+		              wake(0);
+	              },
+	              [this](const std::string& song) { return songFile ? songFile(song) : std::string{}; } } },
+	      lastAction{ now() }
 	{
 	}
 
@@ -413,12 +424,13 @@ namespace MikuMikuWorld::Live
 	{
 		const json place = toJson(here);
 		sentHere = dump(place);
+		mailSent = std::min(mail.size(), MAX_MAIL);
 		json entries = json::array();
 		for (const auto& entry : waitingEntries())
 			entries.push_back(toJson(entry));
 		asking = true;
 		link->ask(Link::Purpose::Sync, json{ { "op", "sync" }, { "room", address.room }, { "me", me }, { "since", seq },
-		                                     { "here", place }, { "entries", std::move(entries) }, { "mail", json::array() } });
+		                                     { "here", place }, { "entries", std::move(entries) }, { "mail", json(std::vector<json>(mail.begin(), mail.begin() + static_cast<std::ptrdiff_t>(mailSent))) } });
 	}
 
 	std::vector<Entry> Session::waitingEntries() const
@@ -442,6 +454,8 @@ namespace MikuMikuWorld::Live
 	{
 		fails = 0;
 		offline = false;
+		mail.erase(mail.begin(), mail.begin() + static_cast<std::ptrdiff_t>(std::min(mailSent, mail.size())));
+		mailSent = 0;
 
 		int count = 0;
 		for (const auto& e : answer.at("entries"))
@@ -469,6 +483,7 @@ namespace MikuMikuWorld::Live
 				person.here.name = shortened(here, "name", 160);
 				person.here.tick = static_cast<int>(std::clamp(number(here, "tick"), 0.0, 1e8));
 				person.here.layer = text(here, "layer");
+				person.here.song = text(here, "song");
 				if (here.contains("sel") && here["sel"].is_array())
 					for (const auto& id : here["sel"])
 						if (id.is_number() && person.here.selection.size() < 1000)
@@ -476,6 +491,13 @@ namespace MikuMikuWorld::Live
 			}
 			people.push_back(std::move(person));
 		}
+		std::vector<std::string> present;
+		for (const auto& person : people)
+			present.push_back(person.me);
+		post.present(present);
+		if (const auto letters = answer.find("mail"); letters != answer.end() && letters->is_array())
+			for (const auto& letter : *letters)
+				post.receive(text(letter, "from"), json::parse(text(letter, "body"), nullptr, false));
 
 		const auto last = static_cast<int64_t>(number(answer, "last"));
 		if (state == State::Joining)
@@ -576,8 +598,12 @@ namespace MikuMikuWorld::Live
 	{
 		if (fails)
 			return std::min(15'000.0, 1000 * std::pow(2, std::min(fails, 10) - 1));
+		if (!mail.empty())
+			return 0;
 		if (!doc->waiting.empty())
 			return sendAfter();
+		if (post.isActive())
+			return std::min(QUICK, quick());
 		const double still = now() - lastAction;
 		// Someone who has just gone may only be opening the page again
 		if (people.empty())
@@ -604,6 +630,7 @@ namespace MikuMikuWorld::Live
 
 	void Session::finish(int milliseconds)
 	{
+		SongPost::finish();
 		std::unique_lock lock{ openMutex };
 		const auto isDone = [] { return openCount == 0; };
 		if (openChanged.wait_for(lock, std::chrono::milliseconds(milliseconds), isDone))

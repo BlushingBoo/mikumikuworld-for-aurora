@@ -23,7 +23,7 @@ A C++20 / OpenGL rhythm game chart editor forked from [MikuMikuWorld](https://gi
 ### Editing Together
 - **Cross-Platform Sessions**: Edit the same chart at the same time with others in MMW4A or the web editor [Aurora Eclipse Editor](https://github.com/BlushingBoo/aurora-eclipse-editor), through the same invite links. The toolbar has the network menu, **Quick connect**, disconnect and the connection status.
 - **Others at a Glance**: Everyone's cursor, name and selection on the timeline, and a **Chat** that can be moved and resized anywhere in the window.
-- Only the chart is shared. Everyone opens the song file themselves.
+- **Songs Come Along**: The song goes directly from one person to the other (WebRTC), not through the server. Received songs are kept in `shared_songs`.
 
 ### In-Editor Game Preview
 - **Accurate 9-Receptor Aurora Bowl**: Calibrated curved judgment arc, top-center spawn portal, ESM approach curve, reverse-speed note support, and FBO-fused seamless hold connectors (zero segment overlap artifacts).

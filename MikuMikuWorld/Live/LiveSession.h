@@ -3,6 +3,7 @@
 /// Talks to the server of Aurora Eclipse Editor about a shared chart.
 /// Translated from src/live/session.ts of that editor (AGPL-3.0, https://github.com/BlushingBoo/aurora-eclipse-editor).
 
+#include <deque>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -10,6 +11,7 @@
 #include <vector>
 
 #include "LiveModel.h"
+#include "SongPost.h"
 
 namespace MikuMikuWorld::Live
 {
@@ -77,6 +79,8 @@ namespace MikuMikuWorld::Live
 		std::vector<Id> selection;
 		/// @brief The layer's key
 		std::string layer;
+		/// @brief Id of the song that is open, which others can ask for
+		std::string song;
 	};
 
 	struct Person
@@ -129,6 +133,11 @@ namespace MikuMikuWorld::Live
 		/// @brief The name of the chart, without anything to go by when it was started here
 		const std::string& getName() const { return name; }
 		const std::vector<Person>& getPeople() const { return people; }
+		/// @brief Sends and receives songs. Its hook for files is set by the one who knows them.
+		SongPost& getPost() { return post; }
+		const SongPost& getPost() const { return post; }
+		/// @brief Gives the file of a song, or an empty name if it isn't open here
+		std::function<std::string(const std::string& song)> songFile;
 		int getSlot() const { return doc ? doc->getSlot() : 0; }
 
 		/// @brief Valid from the moment the state is `On`
@@ -146,6 +155,10 @@ namespace MikuMikuWorld::Live
 		Why why{};
 		std::shared_ptr<Link> link;
 		std::vector<Person> people;
+		/// @brief Letters for others, which the server only passes on
+		std::deque<nlohmann::json> mail;
+		size_t mailSent{};
+		SongPost post;
 		bool offline{};
 
 		int64_t seq{};

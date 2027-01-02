@@ -67,6 +67,41 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(brotli)
 
+# WebRTC, to hand songs directly from one person to the other when editing together
+set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
+set(ENABLE_PROGRAMS OFF CACHE BOOL "" FORCE)
+set(GEN_FILES OFF CACHE BOOL "" FORCE)
+set(MBEDTLS_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
+set(DISABLE_PACKAGE_CONFIG_AND_INSTALL OFF CACHE BOOL "" FORCE)
+set(USE_MBEDTLS ON CACHE BOOL "" FORCE)
+set(NO_WEBSOCKET ON CACHE BOOL "" FORCE)
+set(NO_MEDIA ON CACHE BOOL "" FORCE)
+set(NO_EXAMPLES ON CACHE BOOL "" FORCE)
+set(NO_TESTS ON CACHE BOOL "" FORCE)
+FetchContent_Declare(
+    mbedtls
+    GIT_REPOSITORY https://github.com/Mbed-TLS/mbedtls.git
+    GIT_TAG        v3.6.8
+    GIT_SHALLOW    TRUE
+)
+FetchContent_Declare(
+    libdatachannel
+    GIT_REPOSITORY https://github.com/paullouisageneau/libdatachannel.git
+    GIT_TAG        v0.25.1
+    GIT_SHALLOW    TRUE
+    GIT_SUBMODULES deps/plog deps/usrsctp deps/libjuice
+)
+FetchContent_MakeAvailable(mbedtls)
+# Off by default, but libdatachannel doesn't compile without it
+target_compile_definitions(mbedcrypto PUBLIC MBEDTLS_SSL_DTLS_SRTP)
+# The name under which libdatachannel looks for it
+if(NOT TARGET MbedTLS::MbedTLS)
+    add_library(MbedTLS::MbedTLS ALIAS mbedtls)
+endif()
+FetchContent_MakeAvailable(libdatachannel)
+# It is always linked statically, so the other variant needn't be built
+set_target_properties(datachannel PROPERTIES EXCLUDE_FROM_ALL TRUE EXCLUDE_FROM_DEFAULT_BUILD TRUE)
+
 # Source Files
 set(SOURCES
     Depends/glad/src/glad.c
@@ -97,6 +132,7 @@ set(SOURCES
     MikuMikuWorld/Live/LiveModel.cpp
     MikuMikuWorld/Live/LiveSession.cpp
     MikuMikuWorld/Live/LiveWindow.cpp
+    MikuMikuWorld/Live/SongPost.cpp
     MikuMikuWorld/Localization.cpp
     MikuMikuWorld/main.cpp
     MikuMikuWorld/Math.cpp
@@ -162,6 +198,7 @@ target_compile_definitions(MikuMikuWorld PRIVATE
     _ENABLE_EXTENDED_ALIGNED_STORAGE
     NOMINMAX
     MMW_VERSION="5.2.0.0"
+    MMW_SONG_TRANSFER
 )
 
 # OpenGL Find & Link
@@ -194,6 +231,7 @@ target_link_libraries(MikuMikuWorld PRIVATE
     opus
     opusfile
     brotlidec
+    datachannel-static
 )
 
 # Platform Specific Link Libraries
