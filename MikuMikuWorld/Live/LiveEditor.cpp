@@ -193,7 +193,8 @@ namespace MikuMikuWorld::Live
 		context.takeStep = nullptr;
 		MikuMikuWorld::Score::sublayerShare = -1;
 		missingSong.reset();
-		songAsked.clear();
+		songTarget.clear();
+		retrySong();
 		baseline = {};
 		selections.clear();
 		++chatRevision;
@@ -374,7 +375,7 @@ namespace MikuMikuWorld::Live
 	void Editor::askForSong()
 	{
 		constexpr int TRIES = 3;
-		if (!canAskForSong() || session->getPost().getProgress())
+		if (!canAskForSong() || needsSongFile() || songUnsaved || session->getPost().getProgress())
 			return;
 		const Person* from = nullptr;
 		for (const auto& person : getPeople())
@@ -386,10 +387,27 @@ namespace MikuMikuWorld::Live
 		session->getPost().ask(from->me, missingSong->id);
 	}
 
-	std::string Editor::receivedFile(const Song& song) const
+	void Editor::retrySong()
+	{
+		songAsked.clear();
+		songUnsaved = false;
+	}
+
+	bool Editor::needsSongFile() const
+	{
+		return config.songAskWhere && songTarget.empty() && canAskForSong() && !getSongProgress();
+	}
+
+	void Editor::setSongFile(const std::string& filename)
+	{
+		songTarget = filename;
+		retrySong();
+	}
+
+	std::string Editor::getSongFilename() const
 	{
 		// The name comes from somebody else, so it mustn't lead anywhere
-		std::string name = song.name;
+		std::string name = missingSong ? missingSong->name : "";
 		for (char& c : name)
 			if (static_cast<unsigned char>(c) < ' ' || std::string_view{ "/\\:*?\"<>|" }.find(c) != std::string_view::npos)
 				c = '_';
@@ -399,43 +417,80 @@ namespace MikuMikuWorld::Live
 			extension = ".mp3";
 		else
 			name.resize(name.size() - extension.size());
-		// Windows allows neither a space nor a dot at the end, and some names not at all
 		name = trimmed(shorten(name, 120));
-		uint64_t hash = 14695981039346656037ull;
-		for (const unsigned char byte : song.id)
-			hash = (hash ^ byte) * 1099511628211ull;
-		return hooks.songFolder + "/" + IO::formatString("%016llx", static_cast<unsigned long long>(hash)) + "/" +
-		       (name.empty() ? "song" : name) + extension;
+		return (name.empty() ? "song" : name) + extension;
+	}
+
+	std::string Editor::findSong(const Song& song) const
+	{
+		// The id ends with the size and the beginning of the file. The name may be another one here.
+		const auto contents = [](const std::string& id)
+		{
+			const size_t digest = id.rfind('/');
+			const size_t size = digest == std::string::npos || digest == 0 ? std::string::npos : id.rfind('/', digest - 1);
+			return size == std::string::npos ? id : id.substr(size);
+		};
+		std::vector<std::string> files = hooks.knownMusic ? hooks.knownMusic() : std::vector<std::string>{};
+		files.push_back(earlierSong);
+		files.insert(files.end(), config.receivedSongs.begin(), config.receivedSongs.end());
+		for (const auto& file : files)
+			if (const auto found = identifySong(file); found && contents(found->id) == contents(song.id))
+				return file;
+		return {};
 	}
 
 	void Editor::keepSong(const SongPost::Arrival& arrival)
 	{
 		if (arrival.bytes.empty() || !missingSong || missingSong->id != arrival.song)
 			return;
-		const std::string name = receivedFile(*missingSong);
 		try
 		{
+			std::filesystem::path path{ IO::mbToWideStr(songTarget) };
+			if (songTarget.empty())
+			{
+				const std::filesystem::path folder{ IO::mbToWideStr(config.songFolder.empty() ? hooks.songFolder : config.songFolder) };
+				const std::filesystem::path name{ IO::mbToWideStr(getSongFilename()) };
+				std::filesystem::create_directories(folder);
+				path = folder / name;
+				// Another song may have the same name
+				for (int i = 2; std::filesystem::exists(path); ++i)
+				{
+					path = folder / name.stem();
+					path += " (" + std::to_string(i) + ")";
+					path += name.extension();
+				}
+			}
 			// First under another name, so that there is never half a song
-			const std::filesystem::path path{ IO::mbToWideStr(name) };
 			std::filesystem::path part = path;
 			part += ".part";
-			std::filesystem::create_directories(path.parent_path());
 			std::ofstream file(part, std::ios::binary | std::ios::trunc);
 			file.write(arrival.bytes.data(), static_cast<std::streamsize>(arrival.bytes.size()));
 			file.close();
 			if (!file)
-				return;
+			{
+				std::error_code ignored;
+				std::filesystem::remove(part, ignored);
+				throw std::runtime_error("Not saved");
+			}
 			std::filesystem::rename(part, path);
+			songFile = IO::wideStringToMb(path.wstring());
 		}
 		catch (const std::exception&)
 		{
+			songUnsaved = true;
+			songTarget.clear();
 			return;
 		}
+		auto& received = config.receivedSongs;
+		std::erase(received, songFile);
+		received.insert(received.begin(), songFile);
+		if (received.size() > config.MAX_RECEIVED_SONGS)
+			received.resize(config.MAX_RECEIVED_SONGS);
 		openSong = missingSong;
-		songFile = name;
 		missingSong.reset();
 		songAsked.clear();
-		hooks.openMusic(name);
+		songTarget.clear();
+		hooks.openMusic(songFile);
 	}
 
 	void Editor::updateSong(bool busy)
@@ -468,31 +523,15 @@ namespace MikuMikuWorld::Live
 		{
 			wantedSong = wanted;
 			ownSong = false;
-			songAsked.clear();
+			songTarget.clear();
+			retrySong();
 			if (!openSong || openSong->id != wanted->id)
 			{
-				const std::string received = receivedFile(*wanted);
-				if (IO::File::exists(received))
+				if (const std::string file = findSong(*wanted); !file.empty())
 				{
-					songFile = received;
-					openSong = wanted;
-					hooks.openMusic(received);
-				}
-				std::vector<std::string> files = hooks.knownMusic ? hooks.knownMusic() : std::vector<std::string>{};
-				files.push_back(earlierSong);
-				for (const auto& file : files)
-				{
-					if (openSong && openSong->id == wanted->id)
-						break;
-					if (IO::File::getFilename(file) != wanted->name)
-						continue;
-					const auto found = identifySong(file);
-					if (!found || found->id != wanted->id)
-						continue;
 					songFile = file;
-					openSong = found;
+					openSong = wanted;
 					hooks.openMusic(file);
-					break;
 				}
 			}
 		}

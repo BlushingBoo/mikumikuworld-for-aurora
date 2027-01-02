@@ -163,6 +163,13 @@ namespace MikuMikuWorld
 			livePolling = std::clamp(jsonIO::tryGetValue<float>(live, "polling", 1.0f), 0.2f, 2.0f);
 			liveServer = jsonIO::tryGetValue<std::string>(live, "server", DEFAULT_LIVE_SERVER);
 			liveLastLink = jsonIO::tryGetValue<std::string>(live, "last_link", "");
+			songAskWhere = jsonIO::tryGetValue<bool>(live, "song_ask_where", false);
+			songFolder = jsonIO::tryGetValue<std::string>(live, "song_folder", "");
+			receivedSongs.clear();
+			if (live.contains("received_songs") && live["received_songs"].is_array())
+				for (const auto& file : live["received_songs"])
+					if (file.is_string() && receivedSongs.size() < MAX_RECEIVED_SONGS)
+						receivedSongs.push_back(file.get<std::string>());
 			chatPopups = jsonIO::tryGetValue<bool>(live, "chat_popups", true);
 			chatOpacity = std::clamp(jsonIO::tryGetValue<float>(live, "chat_opacity", 0.6f), 0.0f, 1.0f);
 			chatX = std::clamp(jsonIO::tryGetValue<float>(live, "chat_x", -1.0f), -1.0f, 1.0f);
@@ -502,6 +509,9 @@ namespace MikuMikuWorld
 			{ "polling", livePolling },
 			{ "server", liveServer },
 			{ "last_link", liveLastLink },
+			{ "song_ask_where", songAskWhere },
+			{ "song_folder", songFolder },
+			{ "received_songs", receivedSongs },
 			{ "chat_popups", chatPopups },
 			{ "chat_opacity", chatOpacity },
 			{ "chat_x", chatX },
@@ -661,6 +671,9 @@ namespace MikuMikuWorld
 		livePolling = 1.0f;
 		liveServer = DEFAULT_LIVE_SERVER;
 		liveLastLink = "";
+		songAskWhere = false;
+		songFolder.clear();
+		receivedSongs.clear();
 		chatPopups = true;
 		chatOpacity = 0.6f;
 		chatX = -1.0f;

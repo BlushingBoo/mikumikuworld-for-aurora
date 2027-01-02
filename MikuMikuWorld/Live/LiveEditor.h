@@ -43,7 +43,7 @@ namespace MikuMikuWorld::Live
 			std::function<void(const std::string& filename)> openMusic;
 			/// @brief Music files that were open before, to look for the song of a shared chart
 			std::function<std::vector<std::string>()> knownMusic;
-			/// @brief Where songs from others are kept
+			/// @brief Where songs from others go unless the person picks a folder
 			std::string songFolder;
 		};
 
@@ -95,7 +95,16 @@ namespace MikuMikuWorld::Live
 		/// @brief Whether anyone there has it
 		bool canAskForSong() const;
 		/// @brief Ask for the song again
-		void retrySong() { songAsked.clear(); }
+		void retrySong();
+		/// @brief Whether somebody could send the song, but the person has to choose a place for it first
+		bool needsSongFile() const;
+		/// @brief Whether the song came, but couldn't be saved
+		bool hasSongSaveFailed() const { return songUnsaved; }
+		/// @brief Save the song under this name as soon as it is here
+		void setSongFile(const std::string& filename);
+		/// @brief The name of the missing song as a file name
+		std::string getSongFilename() const;
+		const std::string& getDefaultSongFolder() const { return hooks.songFolder; }
 
 		/// @brief A short notice for the status, such as that one has left because another chart was opened
 		std::string notice;
@@ -139,8 +148,11 @@ namespace MikuMikuWorld::Live
 		void takeStep(const MikuMikuWorld::Score& from, const MikuMikuWorld::Score& to);
 		void updateSong(bool busy);
 		void askForSong();
-		/// @brief Where a song from others is kept
-		std::string receivedFile(const Song& song) const;
+		/// @brief The place that was chosen for the missing song
+		std::string songTarget;
+		bool songUnsaved{};
+		/// @brief Look for a song among the files that were open or came from others before
+		std::string findSong(const Song& song) const;
 		void keepSong(const SongPost::Arrival& arrival);
 	};
 

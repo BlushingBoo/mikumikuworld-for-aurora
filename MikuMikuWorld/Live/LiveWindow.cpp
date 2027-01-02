@@ -8,7 +8,9 @@
 #include "ImGui/imgui_internal.h"
 #include "ImGui/imgui_stdlib.h"
 
+#include "../Application.h"
 #include "../ApplicationConfiguration.h"
+#include "../File.h"
 #include "../IconsFontAwesome5.h"
 #include "../IO.h"
 #include "../Localization.h"
@@ -193,6 +195,10 @@ namespace MikuMikuWorld::Live
 			lastWhy = live.getWhy();
 			open = open || lastWhy != Why::None;
 		}
+		// So does the question where to save the song
+		const bool needsSong = live.needsSongFile() || live.hasSongSaveFailed();
+		open = open || (needsSong && !neededSong);
+		neededSong = needsSong;
 		if (live.notice != lastNotice)
 		{
 			lastNotice = live.notice;
@@ -268,13 +274,21 @@ namespace MikuMikuWorld::Live
 			}
 			else if (const auto& song = live.getMissingSong())
 			{
-				const bool canAsk = live.canAskForSong();
-				hint((std::string(getString(canAsk && live.hasSongFailed() ? "live_song_failed" : "live_song_missing")) + " " + song->name).c_str(), true);
-				const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
-				if (canAsk && ImGui::Button(getString("live_song_again"), { half, 0 }))
-					live.retrySong();
-				if (canAsk)
+				const bool canAsk = live.canAskForSong(), needsFile = live.needsSongFile();
+				const char* text = live.hasSongSaveFailed() ? "live_song_unsaved" : needsFile ? "live_song_waiting" :
+				                   canAsk && live.hasSongFailed() ? "live_song_failed" : "live_song_missing";
+				hint((std::string(getString(text)) + " " + song->name).c_str(), true);
+				if (needsFile)
+				{
+					if (ImGui::Button(getString("live_song_save"), full))
+						chooseSongFile(live);
+				}
+				else if (canAsk)
+				{
+					if (ImGui::Button(getString("live_song_again"), { (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f, 0 }))
+						live.retrySong();
 					ImGui::SameLine();
+				}
 				if (ImGui::Button(getString("live_open_song"), full))
 					openSong();
 			}
@@ -286,6 +300,15 @@ namespace MikuMikuWorld::Live
 
 		drawSettings(live);
 		ImGui::End();
+	}
+
+	void Window::chooseSongFile(Editor& live)
+	{
+		IO::FileDialog dialog("Save Song", Application::windowState.windowHandle);
+		dialog.inputFilename = live.getSongFilename();
+		dialog.defaultExtension = IO::File::getFileExtension(dialog.inputFilename);
+		if (dialog.saveFile() == IO::FileDialogResult::OK)
+			live.setSongFile(dialog.outputFilename);
 	}
 
 	void Window::drawPeople(Editor& live, ScoreContext& context, ScoreEditorTimeline& timeline)
@@ -357,6 +380,30 @@ namespace MikuMikuWorld::Live
 		ImGui::EndDisabled();
 		UI::tooltip(getString("live_server_hint"));
 		ImGui::NextColumn();
+
+		UI::propertyLabel(getString("live_songs"));
+		const char* places[]{ getString("live_songs_folder"), getString("live_songs_ask") };
+		int place = config.songAskWhere;
+		if (ImGui::Combo("##live_songs", &place, places, 2))
+			config.songAskWhere = place == 1;
+		ImGui::NextColumn();
+
+		if (!config.songAskWhere)
+		{
+			UI::propertyLabel(getString("live_song_folder"));
+			ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - UI::btnSmall.x - ImGui::GetStyle().ItemSpacing.x);
+			ImGui::InputTextWithHint("##live_song_folder", live.getDefaultSongFolder().c_str(), &config.songFolder);
+			UI::tooltip((config.songFolder.empty() ? live.getDefaultSongFolder() : config.songFolder).c_str());
+			ImGui::SameLine();
+			if (ImGui::Button("...##live_song_folder_pick", UI::btnSmall))
+			{
+				IO::FileDialog dialog("Choose Folder", Application::windowState.windowHandle);
+				dialog.initialDirectory = config.songFolder;
+				if (dialog.openFolder() == IO::FileDialogResult::OK)
+					config.songFolder = dialog.outputFilename;
+			}
+			ImGui::NextColumn();
+		}
 
 		UI::propertyLabel(getString("chat_opacity"));
 		float opacity = config.chatOpacity * 100;

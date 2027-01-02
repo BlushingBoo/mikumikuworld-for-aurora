@@ -367,5 +367,12 @@ live_server_hint,Paylaştığın chartları saklayan Aurora Eclipse Editor adres
 live_song_hint,Şarkı doğrudan bir kişiden diğerine gider. Bunun için ikisi birbirinin IP adresini öğrenir.
 live_song_missing,Bu chartın şarkısı burada açık değil:
 live_unsaved,Açık chartta kaydedilmemiş değişiklikler var. Paylaşılan charta katılmadan önce kaydedilsin mi?
+live_songs,Başkalarından gelen şarkılar
+live_songs_folder,Tek klasöre kaydet
+live_songs_ask,Her şarkı için sor
+live_song_folder,Şarkı klasörü
+live_song_waiting,Buradaki biri sana bu chartın şarkısını gönderebilir:
+live_song_save,Nereye kaydedileceğini seç
+live_song_unsaved,Şarkı oraya kaydedilemedi. Başka bir yer seç:
 chat_reset,Sohbeti zaman çizelgesine geri taşı
 live_song_failed,Şarkı doğrudan gönderilemedi. Tekrar dene ya da dosyayı kendin aç:

@@ -43,6 +43,7 @@ namespace MikuMikuWorld::Live
 		bool settingsRead{ false };
 		Why lastWhy{};
 		double copiedUntil{ 0 };
+		bool neededSong{ false };
 		std::string lastNotice;
 		double noticeUntil{ 0 };
 
@@ -63,6 +64,7 @@ namespace MikuMikuWorld::Live
 
 		void quickConnect(Editor& live);
 		void drawStatus(Editor& live);
+		void chooseSongFile(Editor& live);
 		void drawPeople(Editor& live, ScoreContext& context, ScoreEditorTimeline& timeline);
 		void drawSettings(Editor& live);
 		void join(Editor& live, const std::string& text);

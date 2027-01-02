@@ -220,6 +220,13 @@ namespace MikuMikuWorld
 		std::string liveServer{ DEFAULT_LIVE_SERVER };
 		/// @brief The invite link of the last shared chart
 		std::string liveLastLink;
+		/// @brief Whether to choose a place for each song that others send, and not put them all in one folder
+		bool songAskWhere{ false };
+		/// @brief Where songs from others go. Empty for a folder next to the program.
+		std::string songFolder;
+		/// @brief The songs that came from others, newest first, to find them again wherever they were saved
+		std::vector<std::string> receivedSongs;
+		static constexpr size_t MAX_RECEIVED_SONGS = 50;
 		bool chatPopups{ true };
 		float chatOpacity{ 0.6f };
 		/// @brief Where the chat is in the window, as a share of its size. Below 0 for the corner of the timeline.

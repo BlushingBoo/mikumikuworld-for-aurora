@@ -643,5 +643,12 @@ live_server_hint,The address of the Aurora Eclipse Editor that stores the charts
 live_song_hint,The song goes directly from one person to the other. For that, the two learn each other’s IP address.
 live_song_missing,The song of this chart isn't open here:
 live_unsaved,The open chart has unsaved changes. Save it before joining the shared chart?
+live_songs,Songs from others
+live_songs_folder,Save in one folder
+live_songs_ask,Ask for each song
+live_song_folder,Song folder
+live_song_waiting,Someone here can send you the song of this chart:
+live_song_save,Choose where to save it
+live_song_unsaved,The song could not be saved there. Choose another place:
 chat_reset,Move the chat back to the timeline
 live_song_failed,The song could not be sent directly. Try again, or open the file yourself:

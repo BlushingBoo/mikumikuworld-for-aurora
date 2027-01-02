@@ -81,6 +81,8 @@ namespace IO
 			{"Save Chart", {{"Aurora Score Files (*.gz)", "*"s + MikuMikuWorld::AURORA_EXTENSION}, {ALL_FILES_DISPLAY_NAME, ALL_FILES_FILTER_VALUE}}},
 			{"Open Chart", {{"Aurora Score Files (*.gz)", "*"s + MikuMikuWorld::AURORA_EXTENSION}, {ALL_FILES_DISPLAY_NAME, ALL_FILES_FILTER_VALUE}}},
 			{"Open Audio File", {{"Audio Files", "*.mp3;*.wav;*.flac;*.ogg;*.opus"}, {ALL_FILES_DISPLAY_NAME, ALL_FILES_FILTER_VALUE}}},
+			{"Save Song", {{"Audio Files", "*.mp3;*.wav;*.flac;*.ogg;*.opus"}, {ALL_FILES_DISPLAY_NAME, ALL_FILES_FILTER_VALUE}}},
+			{"Choose Folder", {}},
 			{"Open Image File", {{"Image Files", "*.jpg;*.jpeg;*.png"}, {ALL_FILES_DISPLAY_NAME, ALL_FILES_FILTER_VALUE}}},
 			{"Export Preview Video", {{"MP4 Video (*.mp4)", "*.mp4"}, {ALL_FILES_DISPLAY_NAME, ALL_FILES_FILTER_VALUE}}},
 		};
@@ -110,5 +112,6 @@ namespace IO
 
 		FileDialogResult openFile();
 		FileDialogResult saveFile();
+		FileDialogResult openFolder();
 	};
 }

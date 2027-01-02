@@ -240,7 +240,7 @@ namespace IO
 		{
 			if (dialogTitle == "Open Chart" || dialogTitle == "Save Chart")
 				return &MikuMikuWorld::config.lastChartDir;
-			if (dialogTitle == "Open Audio File")
+			if (dialogTitle == "Open Audio File" || dialogTitle == "Save Song")
 				return &MikuMikuWorld::config.lastMusicDir;
 			if (dialogTitle == "Open Image File")
 				return &MikuMikuWorld::config.lastBackgroundDir;
@@ -471,6 +471,12 @@ namespace IO
 			else if (!inputFilename.empty())
 				startPath = inputFilename;
 
+			if (selectType == DialogSelectType::Folder)
+			{
+				outputFilename = pfd::select_folder(title, startPath, pfd::opt::force_path).result();
+				return outputFilename.empty() ? FileDialogResult::Cancel : FileDialogResult::OK;
+			}
+
 			auto openDlg = pfd::open_file(
 				title,
 				startPath,
@@ -505,5 +511,10 @@ namespace IO
 	FileDialogResult FileDialog::saveFile()
 	{
 		return showFileDialog(DialogType::Save, DialogSelectType::File);
+	}
+
+	FileDialogResult FileDialog::openFolder()
+	{
+		return showFileDialog(DialogType::Open, DialogSelectType::Folder);
 	}
 }

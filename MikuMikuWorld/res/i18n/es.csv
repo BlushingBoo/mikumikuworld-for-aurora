@@ -367,5 +367,12 @@ live_server_hint,La dirección del Aurora Eclipse Editor que guarda los charts q
 live_song_hint,La canción va directamente de una persona a otra. Para ello, ambas conocen la dirección IP de la otra.
 live_song_missing,La canción de este chart no está abierta aquí:
 live_unsaved,El chart abierto tiene cambios sin guardar. ¿Guardarlo antes de unirte al chart compartido?
+live_songs,Canciones de otros
+live_songs_folder,Guardar en una carpeta
+live_songs_ask,Preguntar por cada canción
+live_song_folder,Carpeta de canciones
+live_song_waiting,Alguien aquí puede enviarte la canción de este chart:
+live_song_save,Elegir dónde guardarla
+live_song_unsaved,La canción no se pudo guardar ahí. Elige otro lugar:
 chat_reset,Devolver el chat a la línea de tiempo
 live_song_failed,La canción no se pudo enviar directamente. Inténtalo de nuevo o abre el archivo tú mismo:

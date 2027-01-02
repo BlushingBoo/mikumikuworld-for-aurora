@@ -368,5 +368,12 @@ live_server_hint,共有する譜面を保存する Aurora Eclipse Editor のア�
 live_song_hint,曲は相手に直接送られます。そのため、互いのIPアドレスが相手に伝わります。
 live_song_missing,この譜面の曲がここでは開かれていません：
 live_unsaved,開いている譜面に未保存の変更があります。共有譜面に参加する前に保存しますか？
+live_songs,相手から届いた曲
+live_songs_folder,1つのフォルダーに保存
+live_songs_ask,曲ごとに確認
+live_song_folder,曲のフォルダー
+live_song_waiting,この譜面の曲を送ってもらえます：
+live_song_save,保存先を選ぶ
+live_song_unsaved,そこには曲を保存できませんでした。別の場所を選んでください：
 chat_reset,チャットをタイムラインに戻す
 live_song_failed,曲を直接送れませんでした。もう一度試すか、自分でファイルを開いてください：
